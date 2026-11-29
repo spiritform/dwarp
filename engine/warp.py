@@ -197,6 +197,10 @@ class RenderJob:
     h3_trims: list = field(default_factory=list)   # [start, end] per extra clip, [] for all of it
     # Denoise at the last frame, if it should climb (or fall) across the clip; -1 holds it still.
     style_end: float = -1.0
+    # Stop rather than fill the card: checked before the models load and at every frame, in GB of
+    # VRAM in use across the whole machine. 0 turns it off. See engine/vram.py for why a reading
+    # over the line is not enough on its own to stop a render.
+    vram_ceiling: float = 0.0
     # A layer stack, topmost first: {path, mode, opacity, matte, black, mid, white, invert}. When
     # there is one it is flattened to a single clip before upload (engine/layers.py) and that clip
     # becomes <Video 1>, so the arrangement is in the pixels rather than in the prompt.
@@ -210,6 +214,7 @@ class RenderJob:
 
 
 from engine import layers as layerlib   # noqa: E402  (pure stdlib + PIL, nothing heavy)
+from engine import vram                 # noqa: E402  (asks the driver, imports nothing of its own)
 
 
 # ------------------------------------------------------------------ frames
@@ -1197,6 +1202,9 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
 
     progress("loading", 0, total, "loading models")
     fetch_missing(job, log)
+    # Before the weights go on: a card another program has already filled is worth saying so about
+    # now, rather than a minute and a half from now with eight gigabytes loaded on top of it.
+    vram.check(job.vram_ceiling, "before loading")
     pipe = cached_pipeline(job, device, log)
     apply_lora(pipe, job, log)
     ip_embeds = style_embeds(pipe, job, device, log)
@@ -1265,6 +1273,9 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         if cancelled():
             log("cancelled")
             break
+        # Between frames is where the card is fullest and where stopping is cheapest: everything up
+        # to here is already written to disk, so the run survives the stop with the frames it got.
+        vram.check(job.vram_ceiling, f"at frame {i + 1}")
         upd = live()
         # The three dials the loop already reads per frame, or nearly: Denoise, Frame Lock and
         # Source mix. style_next is worked out once before the loop, so it is worked out again here.

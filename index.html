@@ -917,6 +917,8 @@
   #h3Refs { margin-bottom: 14px; }
   .setrow input[type=text], .setrow input[type=password] { width: 100%; box-sizing: border-box; background: var(--panel-2); color: var(--text); border: 0;
                border-radius: var(--radius); padding: 8px 10px; font: 12px ui-monospace, Consolas, monospace; }
+  .setrow input[type=number] { width: 86px; background: var(--panel-2); color: var(--text); border: 0;
+                               border-radius: var(--radius-sm); padding: 7px 9px; font: inherit; }
   .setrow input:focus { outline: 0; background: #2d2c33; }
   /* a key where the path rows have their folder button, so the fields line up */
   .setrow .keyicon { color: var(--dim); padding: 4px; display: flex; flex: none; }
@@ -1255,10 +1257,11 @@
     <div class="seg" id="frameMode" style="grid-template-columns:1fr 1fr;margin-bottom:14px">
       <button data-f="warp" title="Carry the paint along the footage's motion: strokes stick to things">Warp</button>
       <button data-f="fresh" title="Boil: every frame is repainted from its source with its own noise, so the strokes boil like hand-painted animation">Boil</button>
-      <button data-f="motion" title="Motion (AnimateDiff, SD 1.5): a motion model renders 16 frames at a time, so the frames move together — smooth, coherent motion, a softer look">Motion</button>
+      <button data-f="motion" title="ADiff (AnimateDiff, SD 1.5): a motion model renders 16 frames at a time, so the frames move together — smooth, coherent motion, a softer look">ADiff</button>
     </div>
     <div id="adBox" hidden>
-      <div class="ons" style="margin:0 0 6px"><span>Motion</span><div class="seg" id="adSpeed" style="grid-template-columns:1fr 1fr"><button data-s="quality">Quality</button><button data-s="fast">Fast</button></div></div>
+      <!-- no label: the button above already says ADiff, and the row is this card -->
+      <div class="ons" style="margin:0 0 6px"><div class="seg" id="adSpeed" style="grid-template-columns:1fr 1fr"><button data-s="quality">Quality</button><button data-s="fast">Fast</button></div></div>
       <div class="adnote" id="adModule"></div>
       <div id="mloraPane">
         <div class="sublabel" title="Image mode: a motion LoRA moves the picture (camera moves, effects). In Video mode the clip is the motion">Motion LoRA</div>
@@ -1536,11 +1539,14 @@
           <div class="hint" id="refSizeHint"></div>
         </div>
         <div class="slider"><div class="slider-head"><b title="How much new noise goes in: low polishes, high repaints. A tile repainted near 1 is invented from nothing but the prompt and whatever the tile ControlNet holds">Denoise</b><span id="refDenoiseV"></span></div>
-          <input type="range" id="refDenoise" min="0.1" max="1" step="0.01"></div>
-        <div class="slider" id="refHoldBox"><div class="slider-head"><b title="How tightly each tile sticks to the run's frames (tile ControlNet): high keeps shapes and colour, low lets the prompt wander">Hold</b><span id="refHoldV"></span></div>
-          <input type="range" id="refHold" min="0" max="1" step="0.05"></div>
+          <input type="range" id="refDenoise" min="0.1" max="1" step="0.01">
+          <div class="hint">How much is repainted.</div></div>
+        <div class="slider" id="refHoldBox"><div class="slider-head"><b title="How tightly each tile sticks to the run's frames: high keeps shapes and colour, low lets the prompt wander">ControlNet Weight</b><span id="refHoldV"></span></div>
+          <input type="range" id="refHold" min="0" max="1" step="0.05">
+          <div class="hint">How tightly each tile is held to the run's frames.</div></div>
         <div class="slider"><div class="slider-head"><b title="How much of the last refined frame, warped into this one, the next frame starts from. It steadies a clip — and it is also what makes a long one go soft, because every frame is resampled once more than the one before it. At 0 each frame is detailed from the run's own frame and nothing accumulates">Carry</b><span id="refCarryV"></span></div>
-          <input type="range" id="refCarry" min="0" max="1" step="0.05"></div>
+          <input type="range" id="refCarry" min="0" max="1" step="0.05">
+          <div class="hint">How much of the last frame each one starts from. Above 0 a long clip softens.</div></div>
         <div class="hint" id="refNote" style="margin:-2px 0 8px" hidden></div>
         <div class="row">
           <div class="label">Prompt <a class="randlink" id="refPromptReset" title="Back to the run's own prompt">run's prompt</a></div>
@@ -1593,7 +1599,7 @@
     <a id="enhanceLink" class="hide">Enhance run</a>
     <a id="loadRun" class="hide" title="Copy this run's settings into the panel: its look, prompt, keyframes, sliders, model, seed and clip">Copy settings</a>
     <a id="copyPrompt" class="hide" title="Copy only this run's words into the panel — its prompt, its keyframes and its negative. Nothing else moves: your model, sliders, seed, clip and stack stay as they are">Copy prompt</a>
-    <a id="animateLink" class="hide" title="Take the frame under the transport — of a Frame or out of a render — into Image mode as the picture, with Motion on (SD 1.5): press Preview to see it move">Use frame</a>
+    <a id="animateLink" class="hide" title="Take the frame under the transport — of a Frame or out of a render — into Image mode as the picture, with ADiff on (SD 1.5): press Preview to see it move">Use frame</a>
     <a id="mp4Link" class="hide" title="Download the run's mp4">Download mp4</a>
     <a id="gifLink" class="hide" title="Download the run as a looping gif">Download gif</a>
     <span class="outputs" id="outputs"></span>
@@ -1766,6 +1772,14 @@ const runQ = () => qs({ output_dir: INFO.output_dir, batch_name: INFO.batch_name
 const BOOT = Date.now().toString(36), runGen = {};
 const img = (run, layer, frame, thumb) =>
   `/api/runs/${run}/${thumb ? 'thumbnail' : 'image'}?${qs({ layer, frame, output_dir: INFO.output_dir, batch_name: INFO.batch_name, v: `${BOOT}.${runGen[run] || 0}` })}`;
+// A run card's thumbnail, addressed by when the frame was written rather than by when the page
+// loaded. The per-load token above is what makes a full-size frame always current; on a thumbnail
+// it meant the browser threw away every picture it already had and asked for all of them again on
+// every single boot. A run's own time is what moves when its picture moves -- a reused id included,
+// since a new run writes new frames -- so it is the whole of what the cache needs to be told.
+const thumbSrc = r => `/api/runs/${r.id}/thumbnail?${qs({ layer: 'output', frame: r.last_frame,
+  output_dir: INFO.output_dir, batch_name: INFO.batch_name,
+  t: Math.round(r.modified), g: runGen[r.id] || 0 })}`;
 
 // ---------------------------------------------------------------- status
 function setStatus(text, cls = '') { $('status').className = 'status ' + cls; $('statusText').textContent = text; $('logBtn').title = `${text}\n\nThe renderer log (L)`; }
@@ -1774,10 +1788,22 @@ function showError(summary, log) {
 }
 
 // ---- the GPU chip: polled every 2 s while the page is in view
+// How big the card is, in GB, once it has said. A render stops rather than fill it (engine/vram.py),
+// and the line it stops at is a number of gigabytes rather than a share of the card: what matters is
+// how much room is left over, and a twentieth of 24 GB is not the same amount of room as a twentieth
+// of 12. Set from the card the first time we hear about it, then it is yours to move.
+var GPU_TOTAL = 0;
+const vramCeiling = () => +state.vram || 0;            // 0, or unset: no ceiling at all
 async function pollSystem() {
   if (document.hidden) return;
   const r = await api('/api/system').catch(() => null), g = r?.gpu;
   if (!g || g.vram_total == null) { $('gpuChip').hidden = true; return; }
+  if (!GPU_TOTAL) {
+    GPU_TOTAL = g.vram_total / 1024;
+    // Unset means nobody has chosen: take the card's own size less a little, save it, and from here
+    // on it is a number in Settings like any other rather than a rule working behind the panel.
+    if (state.vram == null) { state.vram = Math.max(1, Math.round((GPU_TOTAL - 0.4) * 10) / 10); save(); }
+  }
   const frac = g.vram_used / g.vram_total, gb = v => (v / 1024).toFixed(1);
   $('gpuChip').hidden = false;
   $('gpuFill').style.width = `${100 - Math.round(frac * 100)}%`;   // the mask: what's still free
@@ -5644,7 +5670,7 @@ function paintSums() {
   const shDial = Object.keys(shd).filter(k => shapeDialAt(k) !== shd[k].default)
     .map(k => `${shd[k].label} ${shapeDialText(shapeDialAt(k))}`).join(' · ');
   set('shape', state.shape ? `${shDial ? shDial + ' · ' : ''}${state.shapeLoop && state.shape.video ? 'loop · ' : ''}${state.shapeInvert ? '◐ · ' : ''}${state.shapeFit && state.shapeFit !== 'stretch' ? state.shapeFit + ' · ' : ''}repaint ${(+(state.shapeRepaint ?? 1)).toFixed(2)}${shapeBg() ? ' · background' : ''}${state.shapeBlur ? ` · blur ${state.shapeBlur}` : ''}${(state.shapeOpacity ?? 1) < 1 ? ` · ${Math.round(state.shapeOpacity * 100)}%` : ''}${state.shapeIllu > 0 && (modeCfg().illusion?.have || modeCfg().illusion?.fetch) ? ` · QR ${(+state.shapeIllu).toFixed(2)}` : ''}` : '');
-  set('render', adOn() ? `${(+state.style).toFixed(2)} · Motion ${adProfile().label}${motionLora() ? ' · ' + loraName(MOTION.loras.find(m => m.path === motionLora())?.name || '') : ''}` :
+  set('render', adOn() ? `${(+state.style).toFixed(2)} · ADiff ${adProfile().label}${motionLora() ? ' · ' + loraName(MOTION.loras.find(m => m.path === motionLora())?.name || '') : ''}` :
     (+state.style).toFixed(2) + (rampOn() ? ` → ${(+state.styleEnd).toFixed(2)}` : '') + (state.edgePad ? ' · padded' : '') + (state.t2v ? ` · lock ${(+state.frameLock).toFixed(2)}` : state.fresh ? ' · Boil' : ` · lock ${(+state.frameLock).toFixed(2)} · Warp · mix ${(+state.srcMix).toFixed(2)}`));
   // every guide that's on, whichever tab is open (they combine: DepthDiff = where to repaint, ControlNet =
   // what shape): "ControlNet depth + edge · DepthDiff luma"; none on = blank
@@ -6097,15 +6123,15 @@ $('animateLink').onclick = async () => {
     const res = await api(`/api/runs/${viewRun}/as_input?${qs({ frame: at })}`, { method: 'POST' });
     await useInput(res);                                   // this frame as the picture
     // A picture that already has a length keeps it, and keeps the mode you put it in -- Camera,
-    // Boil or Motion. Turning Motion on here was right when this button was the only way to make a
+    // Boil or ADiff. Turning ADiff on here was right when this button was the only way to make a
     // still move; now the source can be painted frame by frame with a camera on it, and choosing
     // that and then having it undone by loading a frame is the panel arguing with you.
     const painted = stillClip();
     if (!painted && adAllowed() && !state.ad.on) { state.ad.on = true; applyAdProfile(true); }
     renderControls(); setControlTabs(); save();
-    setStatus(painted ? `frame loaded as the source — ${adOn() ? 'Motion' : state.fresh ? 'Boil' : 'Camera'}, press Render`
-            : adOn() ? 'ready to animate — Motion is on, press Preview'
-            : 'ready to animate — press Preview (Motion needs SD 1.5)', 'done');
+    setStatus(painted ? `frame loaded as the source — ${adOn() ? 'ADiff' : state.fresh ? 'Boil' : 'Camera'}, press Render`
+            : adOn() ? 'ready to animate — ADiff is on, press Preview'
+            : 'ready to animate — press Preview (ADiff needs SD 1.5)', 'done');
   } catch (e) { setStatus('could not send that frame: ' + e.message, 'bad'); }
 };
 async function useInput(res) {             // an uploaded (or run-fed) file on the server: the picture or the clip
@@ -6156,7 +6182,7 @@ addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
   const run = runDragData(e);
   if (run) return void (run.clip || setStatus('drop it on a slot — Source, a reference, a layer, '
-                                              + 'a video context or Motion', 'bad'));
+                                              + 'a video context or ADiff', 'bad'));
   if (droppedMedia(e)) setStatus('drop it on a slot — Source, a reference or a layer', 'bad');
 });
 
@@ -6287,7 +6313,7 @@ $('lora').onchange = e => { state.lora = e.target.value; renderLora(); save(); }
 $('loraW').oninput = e => { state.loraW = +e.target.value; $('loraWV').textContent = state.loraW.toFixed(2); save(); };
 $('embedVer').onchange = e => { state.embed = e.target.value; renderControls(); save(); };
 $('embedW').oninput = e => { state.embedW = +e.target.value; $('embedWV').textContent = state.embedW.toFixed(2); save(); };
-// ---- Motion (AnimateDiff, SD 1.5): the third way frames connect. Two choices per source, each a tested motion
+// ---- ADiff (AnimateDiff, SD 1.5): the third way frames connect. Two choices per source, each a tested motion
 // module + sampler settings. Video: TemporalDiff paints the style and follows the clip; AnimateLCM is ~2.5x faster,
 // the style weaker. Image: the v2 module + a motion LoRA moves the picture (TemporalDiff holds it too still);
 // Denoise 0.7 keeps the subject (0.8 invents a new one). AnimateLCM takes the same LoRAs at ~2x the speed.
@@ -6318,7 +6344,7 @@ function applyAdProfile(denoise = false) {        // the profile's steps / CFG (
 function renderMotion() {
   const on = adOn();
   $('adBox').hidden = !on;
-  if (!on) return;                         // Motion off: its modules are never scanned
+  if (!on) return;                         // ADiff off: its modules are never scanned
   needMotion();
   const tab = AD[adI2V() ? 'i2v' : 'v2v'];
   [...$('adSpeed').children].forEach(b => {
@@ -6346,7 +6372,7 @@ function renderControls() {
   renderMode(); renderEmbed(); renderSampler(); renderLora(); renderH3();
   // The ramp row was only repainted from paintT2V(), which returns at once in Video mode -- so with
   // a clip or a still its note went stale the moment anything but its own slider moved Denoise
-  // (a Motion profile, for one), and it stayed on screen in Motion, where there is no ramp.
+  // (an ADiff profile, for one), and it stayed on screen in ADiff, where there is no ramp.
   renderRamp();
   // H3 has none of DWARP's own controls: no denoise, no ControlNet, no mask, no camera.
   // ...and with no clip loaded, the Text -> Video Size / Duration card is not Comfy's either: the
@@ -6398,13 +6424,13 @@ function renderControls() {
   // H3: nothing is painted here, so there is no ControlNet or DepthDiff to steer it
   applyCards(); paintSums();
   if (state.t2v) {                         // no warp to boil or mix; Image -> Video keeps ControlNet / DepthDiff
-    $('frameMode').hidden = !(state.i2v && adAllowed());   // Image mode: Warp · Motion
+    $('frameMode').hidden = !(state.i2v && adAllowed());   // Image mode: Warp · ADiff
     $('srcMixBox').hidden = true;
     $('nextBox').hidden = false;           // Frame Lock: later frames hold what's there (a high Denoise every frame cooks)
   } else {
     $('frameMode').hidden = false;
   }
-  // the row: Warp · Boil · Motion for a video, Warp · Motion for a picture; Motion only on SD 1.5
+  // the row: Warp · Boil · ADiff for a video, Warp · ADiff for a picture; ADiff only on SD 1.5
   const fmB = f => $('frameMode').querySelector(`[data-f="${f}"]`);
   const cams = state.t2v || stillClip();   // a still has no motion to follow, so the camera does the carrying
   // One name for the mode either way: what changes on a still is what carries the paint forward,
@@ -6415,7 +6441,7 @@ function renderControls() {
   $('frameMode').style.gridTemplateColumns = `repeat(${[...$('frameMode').children].filter(b => !b.hidden).length}, 1fr)`;
   if (ad) {                                // the motion model ties frames together: no warp settings, no Shape (Video: no camera)
     $('nextBox').hidden = $('srcMixBox').hidden = $('edgeBox').hidden = true;
-    if (!adI2V()) $('camBox').hidden = true;   // Image mode keeps the Camera: its move is baked into the frames Motion paints
+    if (!adI2V()) $('camBox').hidden = true;   // Image mode keeps the Camera: its move is baked into the frames ADiff paints
     $('shapeBox').hidden = true;
   } else {
     $('edgeBox').hidden = $('shapeBox').hidden = isH3();
@@ -6867,9 +6893,10 @@ async function buildConfig(kind) {
     lora: loraOn(), lora_weight: state.loraW, embed_weight: state.embedW, ...styleRefJob(),
     // Seed: the lock decides between the chosen seed and a fresh roll for this run.
     seed: state.seedLock ? state.seed : randomSeed(),
-    controlnets: t2v && !t2vSrc() ? [] : adOn() && adI2V() ? [] : controlnets,     // the prompt alone: nothing to follow; Motion on a still: the module moves it
+    controlnets: t2v && !t2vSrc() ? [] : adOn() && adI2V() ? [] : controlnets,     // the prompt alone: nothing to follow; ADiff on a still: the module moves it
     ...(adOn() ? { motion: motionPath(), motion_lora: motionLora(), motion_lora_weight: state.ad.loraW, motion_context: !!state.ad.context } : {}),
     depth_model: depthModel(),
+    vram_ceiling: vramCeiling(),           // stop rather than fill the card
     // DepthDiff: the source's luma / depth sets each pixel's share of the style strength
     diff_source: t2v && !t2vSrc() ? 'off' : state.dd.src, diff_invert: state.dd.invert,
     diff_black: state.dd.black, diff_white: state.dd.white, diff_gamma: state.dd.gamma,
@@ -7183,10 +7210,10 @@ const HELP = {
        Because of that, pressing <b>▶</b> on an H3 run plays its mp4 on the stage rather than stepping the frames,
        so you hear it. Every other mode steps PNGs, which have nothing to play.</p>
     <h4>It references, it doesn't repaint</h4>
-    <p>This is the important difference from the rest of DWARP. Warp and Motion take <i>your</i> frames and paint over
+    <p>This is the important difference from the rest of DWARP. Warp and ADiff take <i>your</i> frames and paint over
        them, so the result tracks your footage shot for shot. H3 <b>looks at</b> what you give it and makes a
        <i>new</i> clip that follows what it saw — the same character, the same look, the same kind of motion, but
-       not the same frames. If you want the motion locked to the source, use Warp or Motion instead.</p>
+       not the same frames. If you want the motion locked to the source, use Warp or ADiff instead.</p>
     <h4>What you give it</h4>
     <table>
       <tr><th></th><th>Where it comes from</th><th>Call it</th></tr>
@@ -7287,7 +7314,7 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        shimmer. ControlNet keeps
        it following the footage; lower Denoise or higher Hold calms the boil. It skips the optical flow, so it's a
        little faster.</p>
-    <h4>Motion (AnimateDiff)</h4>
+    <h4>ADiff (AnimateDiff)</h4>
     <p>The third choice next to Warp and Boil (SD 1.5, Video or Image mode). Instead of carrying paint from frame to
        frame, a <b>motion model</b> paints <b>16 frames at a time</b> and makes them move together: smooth, coherent motion
        with a softer, more animated look. Longer clips go in overlapping 16-frame windows, so frames arrive in
@@ -7295,9 +7322,9 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        clips</b> on, a long clip renders in one pass instead, the windows blended at every step so the whole clip shares one
        motion (no drift from window to window) — it needs more VRAM.</p>
     <p>From Text mode: press <b>Frame</b> until you have a still you like, then <b>Use frame</b> (under the stage) sends it
-       to Image mode as the picture, with Motion on. It works on any run — scrub a render to the frame you want and
+       to Image mode as the picture, with ADiff on. It works on any run — scrub a render to the frame you want and
        take that one. If the picture in the panel already has a <b>length</b>, the frame replaces it and keeps that
-       length and whatever mode you are in — Camera, Boil or Motion — rather than switching you to Motion.</p>
+       length and whatever mode you are in — Camera, Boil or ADiff — rather than switching you to ADiff.</p>
     <table>
       <tr><td><b>Quality</b></td><td>Video: <b>TemporalDiff</b> (follows the clip, strongest style). Image: <b>AnimateDiff v2</b>
           (moves a still, takes motion LoRAs). 20 steps, CFG 7.</td></tr>
@@ -7307,7 +7334,7 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
       <tr><td><b>Camera</b></td><td>Image mode: the Camera card's zoom / rotate / pan is baked into the frames first, and
           the motion model paints over that real movement.</td></tr>
     </table>
-    <p>Motion picks its own sampler (DPM++ 2M Karras, or LCM for Fast), so the Sampler menu doesn't apply. It works best
+    <p>ADiff picks its own sampler (DPM++ 2M Karras, or LCM for Fast), so the Sampler menu doesn't apply. It works best
        at <b>512</b>. Prompt, Look, Style ref, LoRA, embeddings, ControlNet, DepthDiff, keyframes and Live all work;
        Shape, Frame Lock, Source mix and Edges are Warp / Boil only.</p>
     <p><b>More movement</b> from a still: raise Denoise to 0.8–0.85 and drop the <b>same picture into Style ref</b> with
@@ -7437,8 +7464,8 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        or click it to type one.</p>
     <h4>Enhance</h4>
     <p><b>Refine</b> renders a finished run again with diffusion — at 1× as a second pass at the same size, or 1.5× / 2× bigger: <b>Denoise</b> sets how much new
-       detail goes in, the <b>prompt</b> what it looks like, <b>Hold</b> how tightly a tile ControlNet keeps it to the
-       run's frames. Big frames are painted in tiles, so the detail comes out at the scale the model knows, and the warp
+       detail goes in, the <b>prompt</b> what it looks like, <b>ControlNet Weight</b> how tightly a tile ControlNet
+       holds it to the run's frames. Big frames are painted in tiles, so the detail comes out at the scale the model knows, and the warp
        carries it from frame to frame. It makes a new run.</p>
     <p>Refine has its own <b>Model</b> — an SDXL one — because it always runs here on your card, whatever made the run:
        a Comfy Cloud result refines too, and the panel stays how you left it. A fast model (⚡) brings its own steps and
@@ -7464,7 +7491,7 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
       <li><a href="https://github.com/princeton-vl/RAFT" target="_blank">RAFT</a> optical flow (Teed &amp; Deng), via torchvision</li>
       <li><a href="https://github.com/fabiotosi92/ZipDepth" target="_blank">ZipDepth</a> (Fabio Tosi et al.), the light depth option; inference code as packaged by
           <a href="https://github.com/Hullabalo/ComfyUI-ZipDepth" target="_blank">ComfyUI-ZipDepth</a> (Hullabalo)</li>
-      <li>Motion: <a href="https://github.com/guoyww/AnimateDiff" target="_blank">AnimateDiff</a> (Guo et al.) and its v2 camera LoRAs,
+      <li>ADiff: <a href="https://github.com/guoyww/AnimateDiff" target="_blank">AnimateDiff</a> (Guo et al.) and its v2 camera LoRAs,
           <a href="https://huggingface.co/CiaraRowles/TemporalDiff" target="_blank">TemporalDiff</a> (Ciara Rowles),
           <a href="https://github.com/G-U-N/AnimateLCM" target="_blank">AnimateLCM</a> (Fu-Yun Wang et al.);
           smooth long clips: <a href="http://haonanqiu.com/projects/FreeNoise.html" target="_blank">FreeNoise</a> (Haonan Qiu et al.), via diffusers</li>
@@ -7539,7 +7566,7 @@ var TOUR = [
   { at: () => [document.querySelector('[data-card="render"]')], title: 'Sampler', text: () =>
     `<b>Denoise</b>: how much of each frame is repainted, from keeping the source to repainting it all. Then how frames connect:
      <b>Warp</b> carries the paint along the motion so strokes stick to things, <b>Boil</b> repaints every frame fresh
-     (a hand-painted shimmer), <b>Motion</b> (SD 1.5) animates 16 frames at a time for smooth movement.
+     (a hand-painted shimmer), <b>ADiff</b> (SD 1.5) animates 16 frames at a time for smooth movement.
      <b>Frame Lock</b> holds each frame to the one before it — it fine-tunes Warp, and with nothing loaded it is the dial that
      keeps a clip from cooking. <b>Source mix</b> is the other half of Warp.` },
   { at: () => [document.querySelector('[data-card="style"]')], title: 'Style', text: () =>
@@ -7692,12 +7719,21 @@ async function paintSettings() {
         : '<span class="bad">✗</span> no key — the H3 tab needs one to render'}</div>
     </div>
     <div class="setrow">
-      <h4>Motion</h4>
+      <h4>ADiff</h4>
       <label><input type="checkbox" id="setMotionCtx" ${state.ad?.context ? 'checked' : ''}> Smooth long clips <span class="note" style="margin:0">(experimental)</span></label>
       <div class="note">Clips longer than 16 frames render in one pass, the motion model's windows blended at every step (like
         ComfyUI's context options): smoother, one motion all the way through. <b>Needs more VRAM</b> — fine on 16 GB+;
         on 12 GB keep the size at 512 or below, and it runs without a Style ref (with one it falls back to window by
         window). Live edits don't apply while it renders.</div>
+    </div>
+    <div class="setrow">
+      <h4>VRAM ceiling</h4>
+      <div class="row"><input type="number" id="setVram" min="0" max="128" step="0.1" value="${(vramCeiling() || 0).toFixed(1)}">
+        <span class="note" style="margin:0">GB${GPU_TOTAL ? ` \u00b7 this card has ${GPU_TOTAL.toFixed(1)}` : ''} \u00b7 0 turns it off</span></div>
+      <div class="note">A render stops when the card goes past this and says so, instead of filling it. Checked before
+        the models load and at every frame \u2014 frames already painted are kept, so you get the part that rendered.
+        Running a card right to the top on Windows does not always fail politely: the driver starts spilling across
+        the bus to keep going and the whole machine can stall. Leave a few hundred megabytes.</div>
     </div>
     <div class="setrow">
       <h4>Depth</h4>
@@ -7715,6 +7751,11 @@ async function paintSettings() {
   };
   $('setClose').onclick = () => toggleSettings(false);
   $('setMotionCtx').onchange = e => { state.ad.context = e.target.checked; save(); setStatus(`smooth long clips ${state.ad.context ? 'on' : 'off'}`, 'done'); };
+  $('setVram').onchange = e => {
+    const v = Math.max(0, Math.min(128, +e.target.value || 0));
+    state.vram = v; save(); e.target.value = v.toFixed(1);
+    setStatus(v ? `a render stops at ${v.toFixed(1)} GB of VRAM` : 'no VRAM ceiling \u2014 a render runs until the card says no', 'done');
+  };
   const post = async body => {
     try {
       await api('/api/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -7827,7 +7868,7 @@ function rsCard(r) {
   const when = new Date(r.modified * 1000), b = RS.sizes[r.id];
   return `<div class="rs-card ${r.id === viewRun ? 'on' : ''} ${r.hidden ? 'hid' : ''} ${RS.sel.has(r.id) ? 'sel' : ''} ${RS.ask && RS.sel.has(r.id) ? 'doomed' : ''}" data-id="${r.id}"
     title="Double-click to open it on the stage${r.hidden ? ' (it stays out of the strip)' : ''}">
-    <div class="thumb">${r.frames ? `<img data-src="${img(r.id, 'output', r.last_frame, true)}" alt="">` : ''}${r.hidden ? '<span class="tag">hidden</span>' : ''}</div>
+    <div class="thumb">${r.frames ? `<img data-src="${thumbSrc(r)}" alt="">` : ''}${r.hidden ? '<span class="tag">hidden</span>' : ''}</div>
     <b>${runLabel(r.label, r.id)}</b>
     <span>#${r.id} \u00b7 ${r.frames}f \u00b7 ${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
     <span class="sz">${b != null ? fmtBytes(b) : '\u2026'}</span></div>`;
@@ -8255,7 +8296,7 @@ function setControlTabs(layers = runLayers) {
   const hasSrc = state.t2v ? t2vSrc() : !!state.clip;
   const entries = dd ? (hasSrc && state.dd.src !== 'off' ? [['mask', 'Diff']] : [])
                      : (noRun ? [] : layers.filter(l => (l.id !== 'control_diff' || state.t2v) && l.id !== 'control_shape' && l.id !== 'control_qr').map(l => [l.id, l.label]));   // no live Diff without a clip
-  if (state.shape && !adOn() && !isH3()) entries.push(['shape', 'Shape']);   // Motion and H3 don't use the Shape: no tab for it
+  if (state.shape && !adOn() && !isH3()) entries.push(['shape', 'Shape']);   // ADiff and H3 don't use the Shape: no tab for it
   controlTabs = Object.fromEntries(entries);
   $('view').querySelectorAll('[data-ctl]').forEach(b => b.remove());
   for (const [id, label] of [...entries].reverse())   // after Source: source, hints, output, split
@@ -9036,16 +9077,37 @@ async function refreshRuns() {
     complete: a => a.animatables.forEach(({ target }) => { target.style.transform = ''; target.style.opacity = ''; }) });
   fillRuns(gen, RUNS_FIRST);
 }
+// Is this job still going? Renders end "completed", a post job ends "completed" too, and the
+// tracker says "done" -- so the question is asked once, here, rather than spelled out at each of
+// the places that needs to know.
+const working = j => !!j && !['completed', 'cancelled', 'failed', 'done'].includes(j.state);
+// A frame's shape said the way people say it: the common ratios by name, anything else reduced
+// when that comes out tidy, and the dimensions themselves when it doesn't -- 512x288 is 16:9, and
+// for something that is not quite any of them, "107:60" would be worse than the numbers it came from.
+const ASPECTS = [[1, 1], [16, 9], [9, 16], [4, 3], [3, 4], [3, 2], [2, 3], [21, 9], [5, 4], [4, 5]];
+function aspectLabel(w, h) {
+  if (!w || !h) return '';
+  const r = w / h, near = ASPECTS.find(([a, b]) => Math.abs(r - a / b) < 0.02 * (a / b));
+  if (near) return `${near[0]}:${near[1]}`;
+  const gcd = (a, b) => b ? gcd(b, a % b) : a, d = gcd(w, h);
+  return w / d <= 32 && h / d <= 32 ? `${w / d}:${h / d}` : `${w}\u00d7${h}`;
+}
 // One run's card. Read at draw time, so a card appended a moment later still knows what is selected,
 // armed or on screen.
 function runCard(r) {
   const when = new Date(r.modified * 1000);
-  const live = job && job.run_id === r.id && !['completed', 'cancelled', 'failed'].includes(job.state);
-  const thumb = r.frames ? `<img src="${img(r.id, 'output', r.last_frame, true)}&t=${Math.round(r.modified)}" alt="" loading="lazy">` : '';
+  // An enhance works on the run it came from and only makes its own at the end, so while it runs
+  // the card to mark is the source's. It is the same badge a render gets: the strip is where you
+  // look to see what the machine is doing, whichever of the two is doing it.
+  const live = (working(job) && job.run_id === r.id) || (working(postJob) && postJob.run_id === r.id);
+  const doing = working(job) && job.run_id === r.id ? 'live' : postJob?.kind === 'cloud' ? 'cloud' : 'enhance';
+  const thumb = r.frames ? `<img src="${thumbSrc(r)}" alt="" loading="lazy">` : '';
+  const stamp = `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   return `<div class="run ${r.id === armedId ? 'armed' : ''} ${r.id === viewRun ? 'on' : ''} ${selected.has(r.id) ? 'sel' : ''} ${doomedIds.includes(r.id) ? 'doomed' : ''} ${removingIds.includes(r.id) ? 'removing' : ''}" data-id="${r.id}">
-      <div class="thumb">${thumb}${live ? '<span class="badge">● live</span>' : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x" title="${r.id === armedId ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'}">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
+      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf ${doing}</span>` : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x" title="${r.id === armedId ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'}">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
       <b>${runLabel(r.label, r.id)}</b>
-      <span>${r.frames}f · ${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`;
+      <span title="${stamp}">${[`${r.frames}f`, aspectLabel(r.width, r.height),
+          r.width && r.height ? Math.max(r.width, r.height) : stamp].filter(Boolean).join(' \u00b7 ')}</span></div>`;
 }
 // The rest of the strip, a chunk at a time while the page is idle. `gen` is the generation this
 // fill belongs to: a newer refresh has already replaced the strip, so an older one stops here
@@ -9445,7 +9507,7 @@ const refPrefs = () => {
 // Detail: the frame repainted a tile at a time, each tile at a size the model paints well at.
 // It has nothing to do with the output size -- a tile smaller than the frame means more invention
 // at 1x, which is the point of it. What holds the picture together then is the tile ControlNet
-// (Hold), not the denoise: a tile at 0.9 with Hold at 0 is a tile that has been replaced.
+// (ControlNet Weight), not the denoise: a tile at 0.9 with that at 0 has been replaced, not detailed.
 // Off still splits a frame bigger than the family's safe size, because that is about memory.
 function refTile() { const r = refPrefs(), rf = refineCfg().refine || {}; return +r.detail || rf.tile || 0; }
 function refOverlap() { const d = +refPrefs().detail; return d ? Math.max(64, Math.round(d * 0.25 / 8) * 8) : 128; }
@@ -9530,12 +9592,10 @@ function paintRefine() {
     b.title = dead ? `At ${W}×${H} a ${b.dataset.v} bite is the whole frame — raise Scale to use it`
                    : b.dataset.tip;
   });
-  // One line, and only when it is the thing most likely to be wrong with what comes back. Softness
-  // first, because that is what an under-sized pass or an under-powered one actually looks like.
+  // One line, and only when it is the thing most likely to be wrong with what comes back.
   $('refNote').textContent =
-      side < 768 ? `Each pass paints ${side} across — under the size SDXL draws well, which comes back soft. 1024 tiles at 1.5× or 2× are four native-size paints of the same frame.`
-    : real < 4 ? `Denoise ${(+r.denoise).toFixed(2)} is ${real} real step${real > 1 ? 's' : ''} of ${steps} — not enough to put detail in, whatever else is set.`
-    : r.denoise >= 0.6 && !r.hold && rf.controlnet?.have ? 'Hold is at 0, so nothing is holding the picture — at this Denoise each tile is replaced rather than detailed.'
+      real < 4 ? `Denoise ${(+r.denoise).toFixed(2)} is ${real} real step${real > 1 ? 's' : ''} of ${steps} — not enough to put detail in, whatever else is set.`
+    : r.denoise >= 0.6 && !r.hold && rf.controlnet?.have ? 'ControlNet Weight is at 0, so nothing is holding the picture — at this Denoise each tile is replaced rather than detailed.'
     : r.carry >= 0.5 && refSrc.frame_count > 1 ? 'Carry is high: each frame starts from the last one warped, so the clip softens as it goes.'
     : r.denoise >= 0.7 && refSrc.frame_count > 1 ? 'At this Denoise each frame is painted from noise, so the frames stop agreeing — one frame will look its best, a clip will boil.'
     : '';
@@ -9614,13 +9674,16 @@ async function stampEnhance(runId, used) {
 }
 function followPost(runId, used) {
   setButtons(true); paintEnhanceSafe(); setProgress(0);
+  refreshRuns();                              // so the run it is working on wears the badge
   $('cancelLink').classList.remove('hide');
   $('cancelLink').onclick = () => postJob && api(`/api/post/${postJob.id}/cancel`, { method: 'POST' }).catch(() => {});
   const tick = async () => {
     try { postJob = await api(`/api/post/${postJob.id}`); } catch { setTimeout(tick, 2000); return; }
     if (postJob.logs) setLog(postJob.logs);     // an upscale has as much to say as a render does
     if (postJob.state === 'running' || postJob.state === 'queued') {
-      setStatus(`enhance · ${postJob.message}`, 'live'); setTimeout(tick, 1000); return;
+      setStatus(`enhance · ${postJob.message}`, 'live');
+      setProgress(postJob.progress || 0);     // the same bar a render fills, counted the same way
+      setTimeout(tick, 1000); return;
     }
     const done = postJob.state === 'completed';
     setStatus(done ? `enhance ${postJob.message}` : `enhance ${postJob.state}`, done ? 'done' : postJob.state === 'failed' ? 'bad' : '');
@@ -9628,10 +9691,10 @@ function followPost(runId, used) {
     // an enhance makes its own run now (upscale / smooth, labelled after the one it came from):
     // show it, the way a finished render jumps to itself
     const made = done && postJob.run;
-    postJob = null; setButtons(false); $('cancelLink').classList.add('hide');
+    postJob = null; setButtons(false); setProgress(0); $('cancelLink').classList.add('hide');
     $('cancelLink').onclick = () => job && api(`/api/jobs/${job.id}/cancel`, { method: 'POST' }).catch(() => {});
     if (made) { await stampEnhance(made, used); await refreshRuns(); showRun(made); }
-    else if (viewRun === runId) renderOutputs(runId);
+    else { await refreshRuns(); if (viewRun === runId) renderOutputs(runId); }   // and the badge comes off
   };
   tick();
 }
@@ -9654,7 +9717,7 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   state.keys ||= []; state.keySel ??= -1; state.blend ??= 12;
   state.srcMix ??= 0.15;
   state.fresh ??= false;
-  state.ad = { on: false, speed: 'quality', lora: '', loraW: 1, ...(state.ad || {}) };   // Motion (AnimateDiff)
+  state.ad = { on: false, speed: 'quality', lora: '', loraW: 1, ...(state.ad || {}) };   // ADiff (AnimateDiff)
   // Frame Lock used to be its own absolute denoise for later frames, so lowering Denoise left it stranded
   // (Denoise 0.07 with lock 0.17 still repainted every frame after the first at 0.83). It's a share of
   // Denoise now: later frames = Denoise x (1 - lock), so Denoise alone rules the whole render.

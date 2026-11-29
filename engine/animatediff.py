@@ -23,6 +23,7 @@ import torch.nn.functional as F
 from modelscan import animatelcm_lora  # noqa: F401  (no torch: see modelscan)
 from PIL import Image
 
+from engine import vram
 from engine.warp import (_CACHE, Annotators, RenderJob, camera_move, colour_ref, diff_mask, encode_prompts, extract_frames,
                          load_lora, load_rgb, match_color, style_embeds, to_image, to_tensor, travel)
 
@@ -448,6 +449,9 @@ def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live
         if cancelled():
             log("cancelled")
             break
+        # Between windows: sixteen frames at a time is where a 12 GB card goes over, and the windows
+        # already painted are on disk, so stopping here keeps them.
+        vram.check(job.vram_ceiling, f"at window {w + 1}/{len(wins)}")
         upd = live()
         if upd:
             keys = sorted([int(f), str(p)] for f, p in upd.get("prompt_keys") or []) or keys

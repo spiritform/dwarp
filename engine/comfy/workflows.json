@@ -473,9 +473,7 @@
       "label": "Flux · creative or precise",
       "short": "flux",
       "model": "FLUX super-resolution (Black Forest Labs, partner API)",
-      "note": "Two minds in one node. <b>creative</b> restores and invents fine detail, which is what generated footage, texture and scenery want. <b>precise</b> sharpens what is there without changing it, for faces and real footage. A prompt steers the detail it invents; empty is a neutral upscale.",
       "cost": "Runs as a partner API node — billed per call, not against GPU time.",
-      "limits": "Takes 1 to 20 seconds of video, aspect between 1:4 and 4:1, and caps the frame at about 14.4 megapixels. It renders the result at 24 fps whatever went in, so a clip rendered on twos or threes comes back retimed — check the first one.",
       "saver": "3",
       "input": [
         "1",
@@ -519,8 +517,7 @@
           "kind": "text",
           "node": "2",
           "input": "prompt",
-          "default": "",
-          "note": "Describes the clip so the invented detail lands somewhere. Empty is neutral."
+          "default": ""
         }
       ]
     },

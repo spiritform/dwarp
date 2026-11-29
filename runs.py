@@ -360,21 +360,69 @@ def fps(run_id: str, meta: dict | None = None) -> float:
     return src / (2 if ui.get("kind") == "test" else 1)
 
 
+_ROWS: dict[str, tuple[tuple, dict]] = {}      # run id -> (the times it was read at, its strip row)
+
+
+def _frames_at(run_id: str) -> tuple[int, int | None, float]:
+    """How many output frames a run has, which is its last, and when the newest was written -- in a
+    single directory read. Asking with glob and then a stat per frame meant 4,855 questions to the
+    disk to draw a strip of 232 cards; a DirEntry already carries the times it was listed with, and
+    on Windows carrying them costs nothing at all."""
+    path = run_dir(run_id)
+    if is_legacy(run_id):                      # VibeWarp runs: frames sit loose in the run folder
+        frames = output_frames(run_id)
+        times = [p.stat().st_mtime for p in frames.values()]
+        return len(frames), (max(frames) if frames else None), (max(times) if times else 0.0)
+    fdir = path / "frames"
+    count, last, newest = 0, None, 0.0
+    with os.scandir(fdir) if fdir.is_dir() else _nothing() as it:
+        for e in it:
+            if not e.name.endswith(".png") or not e.name[:-4].isdigit():
+                continue
+            count += 1
+            n = int(e.name[:-4])
+            if last is None or n > last:
+                last = n
+            when = e.stat().st_mtime
+            if when > newest:
+                newest = when
+    return count, last, newest
+
+
 def summary(run_id: str) -> dict:
     path = run_dir(run_id)
-    frames = output_frames(run_id)
-    meta = read_meta(run_id)
     video = video_path(run_id)
-    mtimes = [p.stat().st_mtime for p in frames.values()] or [path.stat().st_mtime]
-    return {
-        "id": run_id, "label": meta.get("label", ""), "modified": max(mtimes),
-        "frames": len(frames), "last_frame": max(frames) if frames else None,
+    # A finished run never changes again, and the strip is rebuilt from nothing after every render --
+    # so this used to re-read every run's meta.json and job.json, and stat every frame of every run,
+    # to say exactly what it had said a moment earlier. The row is kept against the times of the four
+    # things it is made of: a run pays again only when one of them moves.
+    key = (_mtime(path), _mtime(path / "frames"), _mtime(path / "meta.json"),
+           _mtime(path / "job.json"), video.stat().st_mtime if video else 0.0)
+    known = _ROWS.get(run_id)
+    if known and known[0] == key:
+        return known[1]
+    count, last, newest = _frames_at(run_id)
+    meta = read_meta(run_id)
+    # The shape it was painted at, off its own job. A card that says 16:9 · 512 tells you more at a
+    # glance than the minute it finished does. Older runs and VibeWarp ones have no job to ask and
+    # get no size rather than a guess at one.
+    try:
+        job = json.loads((path / "job.json").read_text(encoding="utf-8"))
+        width, height = int(job.get("width") or 0), int(job.get("height") or 0)
+    except (OSError, ValueError, TypeError):
+        width = height = 0
+    row = {
+        "id": run_id, "label": meta.get("label", ""), "modified": newest or path.stat().st_mtime,
+        "frames": count, "last_frame": last,
+        "width": width or None, "height": height or None,
         "prompt": (meta.get("ui") or {}).get("prompt", ""),
         "video_available": bool(video), "video_modified": video.stat().st_mtime if video else None,
         "legacy": is_legacy(run_id), "fps": fps(run_id, meta),
         "sound": bool(video) and has_sound(run_id),
         "seed": (meta.get("ui") or {}).get("seed"),
     }
+    _ROWS[run_id] = (key, row)
+    return row
 
 
 def list_runs() -> list[dict]:
@@ -389,6 +437,8 @@ def list_runs() -> list[dict]:
             runs.append(summary(rid))
         except (RunNotFound, OSError):
             pass
+    for gone in set(_ROWS) - set(ids):         # a deleted run does not keep its row forever
+        _ROWS.pop(gone, None)
     return sorted(runs, key=lambda r: r["modified"], reverse=True)
 
 

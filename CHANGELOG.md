@@ -2,6 +2,62 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-11-29
+
+- **A render stops before it fills the card.** Running a 12 GB card right to the top on Windows
+  does not always fail politely — the driver starts spilling across the bus to keep going, and
+  the machine can stall hard enough to take the desktop with it. So there is a **VRAM ceiling** in
+  Settings now, which starts at a little under whatever card you have. The render is checked before
+  the models load and again at every frame (every window in ADiff), and if the card is past the
+  line it stops and says so instead of carrying on. Frames already painted stay on disk, so you
+  keep the part that rendered.
+
+  One subtlety worth knowing, because it decides whether a limiter like this is useful or just
+  annoying: the gauge reads what the driver has handed out, and torch holds on to blocks it has
+  finished with so it can reuse them. A long render sits near the top of the gauge as a matter of
+  course. So a reading over the line is never enough on its own — the cache is handed back first
+  and the card is read again, and only a card still over the line after that has actually run out.
+
+- **A run card says what shape it is.** Under the thumbnail: frames, aspect, size — `56f · 16:9 · 512`
+  — which is what you are looking for when you are hunting through two hundred of them. The date
+  it was made moved to the tooltip, and stays on the line for older runs that never recorded a size.
+
+- **An upscale shows up in the strip, like a render does.** It works on the run it came from and
+  only makes its own at the end, so until now nothing below the stage moved while it ran. The
+  source run wears the same badge a render wears, and the progress bar fills with its frames.
+
+- **Refine's dials say what they are.** <b>Hold</b> is called **ControlNet Weight**, because that is
+  what it is — the weight of the tile ControlNet — and each of the three sliders now carries one
+  line under it, the way the Upscale column's controls already did. Worth knowing, since it is the
+  thing most often set wrong: in a detail pass it is ControlNet Weight, not Denoise, that holds the
+  picture together. A tile at Denoise 0.9 with the weight at 0 has been replaced, not detailed.
+
+- **The Flux upscaler's card stopped explaining itself.** Three paragraphs about what creative and
+  precise do, what it accepts, and what to put in the prompt. The controls say which is which; the
+  card says what it costs.
+
+- **Motion (AnimateDiff) is now called ADiff.** Two different things were called Motion: the way
+  frames connect, and the paths a motion-control model follows. The one on the Warp / Boil row is
+  ADiff; Motion is the paths.
+
+
+- **The page comes up quickly again.** Two things were making a boot feel slow, and neither of them
+  was the picture.
+
+  Every run card's thumbnail URL carried a token minted when the page loaded, so no two loads ever
+  asked for the same address twice and the browser threw away every thumbnail it already had. A
+  strip of two hundred runs meant two hundred pictures fetched again from nothing, every single
+  time, for frames that had not changed in weeks. The URL says which run, which frame, and when
+  that frame was written — which is all a cache needs to be told, a reused run id included — and
+  the server now says to keep it. Measured on a strip of 245 runs: the last thumbnail landed 8.3 s
+  after the page opened, and now lands at 1.3 s with nothing at all fetched over the network.
+
+  And the listing behind the strip re-read every run's `meta.json` and `job.json` and asked the
+  disk about all 4,855 frame files, every time it was asked — at boot, and again after every
+  render finishes. A run that has finished never changes again, so each row is now kept against the
+  times of the four things it is made of, and rebuilt only when one of them moves. 288 ms to 75 ms
+  warm, and a great deal more than that on a cold disk at start-up.
+
 ## 2026-11-27
 
 - **A pulse layer is generated, not rendered.** It was an mp4: pick Clouds and ffmpeg drew five

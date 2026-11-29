@@ -696,7 +696,10 @@ def build_app() -> FastAPI:
         path = runs.thumbnail(run_id, layer, frame)
         if not path:
             raise HTTPException(404, detail="No image for that layer/frame")
-        return FileResponse(path, headers={"Cache-Control": "max-age=3600"})   # the URL changes when the run does
+        # The URL carries the time the frame was written, so a thumbnail at a given URL is that
+        # picture forever: the browser may keep it and never ask again. An hour was the old answer,
+        # which meant every boot after lunch fetched the whole strip over again.
+        return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @app.get("/api/runs/{run_id}/video")
     def run_video(run_id: str):
