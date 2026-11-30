@@ -23,6 +23,7 @@ import torch.nn.functional as F
 from modelscan import animatelcm_lora  # noqa: F401  (no torch: see modelscan)
 from PIL import Image
 
+from engine import layers as layerlib
 from engine import vram
 from engine.warp import (_CACHE, Annotators, RenderJob, camera_move, colour_ref, diff_mask, encode_prompts, extract_frames,
                          load_lora, load_rgb, match_color, style_embeds, to_image, to_tensor, travel)
@@ -367,6 +368,14 @@ def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live
         src_paths = extract_frames(job, out / "src")
     if job.shape:
         log("note: Shape isn't used with Motion (AnimateDiff) — Warp or Boil take it")
+    # The stack is composited frame by frame by the warp, over the frame it has just painted. A
+    # motion model paints sixteen at a time and there is no such moment, so a stack sent here is
+    # not laid down at all. In Text -> Video the part of it that covers the frame is already in
+    # `init_image` (the page flattens it and sends it as the picture), and only what sits ABOVE
+    # the coverer arrives in job.layers -- so this fires on exactly the layers that go missing.
+    if getattr(job, "layers", None) and layerlib.plan(layerlib.clean(job.layers)):
+        log("note: the layer stack isn't composited with Motion (AnimateDiff) — Warp or Boil lay it over "
+            "each frame. In Text -> Video a layer that covers the frame IS used: it is the picture.")
     total = len(src_paths)
     log(f"extracted {total} frames at {job.width}x{job.height} (every {job.nth}) in {time.time() - t0:.1f}s")
 

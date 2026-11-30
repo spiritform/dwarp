@@ -1880,8 +1880,17 @@ function depthQ(kind) { return kind === 'depth' ? { depth_model: depthModel() } 
 function inputCard(inner, sum) {
   return `<div class="card" data-card="input">
     <div class="card-head" title="What this renders from: a video, a picture, or nothing at all">
-      <span class="title">Input</span><span class="sum">${sum || ''}</span><span class="chev">▾</span></div>
+      <span class="title">Input</span><span class="sum" id="sum_input">${sum || ''}</span><span class="chev">▾</span></div>
     <div class="card-body">${inner}</div></div>`;
+}
+// Nothing loaded is not the same as nothing to render. A layer stack standing on nothing is an
+// input you built rather than one you imported, so the card says that instead of "nothing yet".
+function inputSum() {
+  if (state.image) return `${state.image.width}×${state.image.height} · animated`;
+  if (!stackSrc()) return 'nothing yet · the prompt paints it';
+  return stackClip() ? `the layer stack · ${laneFrames()} frames`
+       : PLATE_ERR ? 'the layer stack · could not be flattened'
+       : 'the layer stack · flattening…';
 }
 function emptySlot() {
   return `<div class="clip-empty" id="pick" title="A video, or a picture — a picture is animated, or give it a length in Layers and it is painted instead">
@@ -1903,9 +1912,7 @@ function imageCard() {
 function renderT2V() {
   // Nothing loaded is where you start, so the slot to load something is here too -- it was not,
   // back when Text -> Video was a tab you had to pick on purpose.
-  $('clipBox').innerHTML = inputCard(imageCard(), state.image
-    ? `${state.image.width}×${state.image.height} · animated`
-    : 'nothing yet · the prompt paints it') + `<div class="card" data-card="length">
+  $('clipBox').innerHTML = inputCard(imageCard(), inputSum()) + `<div class="card" data-card="length">
     <div class="card-head"><span class="title">Size / Duration</span><span class="sum" id="t2vLenV"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="slider"><input type="range" id="t2vLen" min="1" max="30" step="0.5"></div>
@@ -1974,7 +1981,9 @@ function h3Config(kind) {
 // in it to carry the paint along, which is what Warp means. So for a still the first choice on that
 // row is the Camera: the paint travels because the camera moves, and the sequence is still a
 // sequence, so the overlays land on every frame of it while it generates.
-function camOn() { return !state.t2v && stillClip() && !state.fresh && !adOn(); }
+// A source with no motion of its own -- a picture given a length, or a layer stack standing on
+// nothing -- has nothing for the warp to follow, so the camera is what carries the paint along.
+function camOn() { return (stillClip() || !!stackClip()) && !state.fresh && !adOn(); }
 // The Camera card as engine values (per frame): a job's start, or a Live edit to a running one
 function camJob() {
   const c = state.cam;
@@ -3480,39 +3489,32 @@ function stillLen() {
 // A pulse is a pulse whether it is drawn or used as a matte: making it a matte changes what
 // the picture is FOR, not what the picture does. It still beats, so it still has a beat.
 function beats(L) { return !!(L && L.pulse); }
-// A layer that is `normal` at full opacity with nothing matting it COVERS the frame: nothing
-// below it, and nothing it is laid over, can show through. That is only a statement about
-// compositing until you ask what it is laid over -- and in Text -> Video that is the painting so
-// far. So a layer like this does not sit on the render, it throws the render away and puts itself
-// there instead, every frame, and the paint never gets to build. Which is the proof that it was
-// never an overlay: it is the picture.
-function coversFrame(L) {
-  return !L.hidden && !L.matte && L.mode === 'normal' && (L.opacity ?? 1) >= 1;
-}
-// The stack cut in two where it stops being an overlay: [the picture, what goes over it].
+// (coversFrame lived here: "is this layer opaque enough to BE the picture?". It was how the stack
+// was cut in two, and the cut is gone -- the whole stack is the input now. Nothing asks any more,
+// because the bottom of a stack is the floor whatever it is made of: both compositors lay it down
+// as a surface, blend mode ignored, since there is nothing under it to blend with. A pulse alone
+// behaves exactly like a Solid alone, so no Solid has to be put under one.)
+// The stack cut in two where it stops being the source: [the source, what goes over it].
 //
-// Everything from the bottom up to and including the TOPMOST covering layer is the picture. It is
-// flattened once into frame 1 and the render carries on from it, the way Image -> Video starts
-// from a still -- which is what that stack was always describing. Only what sits above the
-// coverer stays a stack, composited onto every frame as it is painted, so a pulse over an opaque
-// picture still beats on every frame instead of being baked into the first one.
+// In Text -> Video nothing goes over it. A layer stack is an input you built instead of one you
+// loaded -- a Solid, some noise, a pulse, a clip, arranged -- and an input is read, not laid over
+// the painting. So the whole stack is the source: flattened to a clip at the render's size and the
+// render's length, and from there it is a clip like any other. Warp follows its motion, ADiff
+// reads it, ControlNet and DepthDiff see every frame of it, Boil and Source mix mean what they
+// always meant. No layers at all is the only thing Text -> Video was ever about: the prompt paints
+// it, and the camera carries the paint on.
 //
-// Not a mode and not a switch, because it is a tautology: if it covers, there is nothing for it to
-// be over. Take a point off its opacity, give it any blend but normal, or matte it, and it goes
-// back to being an overlay -- the paint shows through again, so there is something to be over.
-// Nowhere else: in Video mode the clip is the bottom of the stack and the picture is never in
-// question, and Image -> Video already has a still to flatten onto.
+// (It used to cut the stack at the topmost layer that covered the frame: that half became frame 1
+// and the rest was composited over each painting. Two meanings for one stack, decided by a point
+// of opacity -- and the half that was "the picture" was flattened to a single still, so a stack
+// that moved had its movement thrown away before the render ever saw it.)
+//
+// Nowhere else: in Video mode the clip is the bottom of the stack, and Image -> Video has a still
+// to flatten onto, so in both the stack already knows what it is standing on.
 function t2vSplit() {
   const st = layers().slice(0, LAYER_MAX).map(L => layerDefaults(L)).filter(L => !L.hidden);
   if (!state.t2v || isH3() || stillBase()) return [[], st];
-  for (let i = 0; i < st.length; i++) {
-    // The panel is topmost-first and a matte belongs to the layer directly below it, so a matte at
-    // i - 1 punches holes in this one and it does not cover after all. Scanned from the top down,
-    // the first one that survives both tests is the one with nothing above it that matters.
-    if (st[i].matte || !coversFrame(st[i]) || (i > 0 && st[i - 1].matte)) continue;
-    return [st.slice(i), st.slice(0, i)];
-  }
-  return [[], st];
+  return st.some(L => !L.matte) ? [st, []] : [[], st];
 }
 // Is the stack in Text -> Video a picture rather than an overlay? The one question the rest of the
 // page asks of the split.
@@ -4544,7 +4546,7 @@ function renderLayers() {
 // With a stack on, the thing being rendered is not the clip -- it is the clip with everything laid
 // over it. So Source shows that. The server composites it and names it after what is in it, so this
 // asks on every change and gets the same file back unless something actually moved.
-var PLATE = null, PLATE_WANT = '', plateTimer = null;
+var PLATE = null, PLATE_WANT = '', PLATE_ERR = '', plateTimer = null;
 function plateKey() {
   const st = plateJob();
   // The picture half and the render half flatten through different endpoints at different sizes,
@@ -4571,15 +4573,22 @@ function needPlate(now) {
   if (!want) { PLATE = null; return repaintSource(); }
   plateTimer = setTimeout(() => {
     const asked = want;
+    PLATE_ERR = '';
     setStatus('compositing the layers\u2026', 'live');
     // A picture has no length, so both of the cases that make one go through the same endpoint:
     // a still dropped into Image -> Video with the stack over it, and a stack in Text -> Video
     // that turned out to be a picture in its own right.
-    const asPic = stillBase() || t2vPicture();
+    const asPic = stillBase();
     api(asPic ? '/api/layers/still' : '/api/layers/plate',
         { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify(asPic
             ? { layers: plateJob(), width: t2vDims(state.size)[0], height: t2vDims(state.size)[1] }
+            // Standing on nothing, the stack has no size and no length of its own, so both are the
+            // render's: the size the panel is set to and the length Size / Duration asks for. This
+            // clip IS the input -- it is not a preview of one.
+            : state.t2v
+              ? { layers: plateJob(), width: t2vDims(state.size)[0], height: t2vDims(state.size)[1],
+                  frames: laneFrames(), fps: T2V_FPS }
             // A picture at the bottom is one frame, so the flatten cannot read the length off it:
             // the length is the one the picture was given, and it has to be said out loud.
             : stillClip()
@@ -4589,10 +4598,28 @@ function needPlate(now) {
       .then(r => {
         if (asked !== PLATE_WANT) return;            // something moved while it was compositing
         PLATE = r; setStatus(`plate \u00b7 ${r.layers} layers \u00b7 ${r.width}\u00d7${r.height}`, 'done');
-        repaintSource();
+        repaintSource(); plateLanded();
       })
-      .catch(e => { PLATE = null; setStatus('could not composite the layers: ' + e.message, 'bad'); });
+      .catch(e => {
+        if (asked !== PLATE_WANT) return;          // something moved; that request owns the answer
+        // A flatten that failed is not a flatten still running, and the key it failed on would
+        // match for ever -- so nothing would ever ask again. Forget it, and let the next change
+        // to the stack have another go.
+        PLATE = null; PLATE_ERR = e.message || 'the flatten failed'; PLATE_WANT = '';
+        setStatus('could not composite the layers: ' + PLATE_ERR, 'bad');
+        plateLanded();
+      });
   }, now ? 0 : 900);   // a flatten is ffmpeg over the whole clip: not once per nudge
+}
+// In Text -> Video the flatten IS the input: until it lands there is no source, and the moment it
+// does there is one. That changes what the panel offers -- Warp / Boil / ADiff, Source mix, Frame
+// Lock, the Camera -- and none of it is reached by the redraw that put the stack on the stage. So
+// the panel is asked again here, once per flatten, rather than being left a beat behind the thing
+// it is describing. (The Size row learned this the hard way: a late callback that rebuilt half the
+// panel and left the other half saying what used to be true.)
+function plateLanded() {
+  if (!state.t2v || stillBase()) return;
+  renderControls(); paintSums(); updateEst();
 }
 // Touching the stack while a run is on the stage shows you nothing: the thing you are adjusting is
 // the source. Cheap to call on every slider event -- it only does anything when it has to.
@@ -5656,12 +5683,13 @@ function paintSums() {
                  emb && (+state.embedW === 1 ? emb : `${emb} ${(+state.embedW).toFixed(2)}`),
                  lo && `${lo.name} ${(+state.loraW).toFixed(2)}`,
                  state.styleRef && modeCfg().style_ref && `ref ${(+state.styleRefW).toFixed(2)}`].filter(Boolean).join(' · '));
+  if (state.t2v) set('input', inputSum());
   const lay = drawnLayers().length;
   set('layers', !layersOn() || !layers().length ? ''
     : [`${lay + (state.clip ? 1 : 0)} layer${lay + (state.clip ? 1 : 0) === 1 ? '' : 's'}`,
        // Worth a word, because it changes what the stack IS rather than how it looks: the panel
        // should not quietly mean two different things depending on one layer's opacity.
-       t2vPicture() && (t2vSplit()[1].length ? 'frame 1 \u00b7 then over' : 'frame 1'),
+       t2vPicture() && 'the input',
        layers().some(L => L.matte) && 'matted',
        drawnLayers().filter(L => L.mode && L.mode !== 'normal').map(L => L.mode)[0]]
       .filter(Boolean).join(' · '));
@@ -5962,8 +5990,17 @@ function syncLive(snap) {
 function paintLive() {
   $('liveBtn').classList.toggle('on', !!state.live);
   if (!liveOn()) liveRewrite = false;       // Live over: Enter adds again next time
+  // A motion model paints sixteen frames at a time, so there is no "the frame being rendered" to
+  // morph from: a prompt sent now joins the next window, up to sixteen frames away. It does work
+  // -- the engine takes the edit between windows -- but a promise of the next frame would be a
+  // lie, and a lie is what makes a working thing feel broken.
+  const win = adOn();
+  $('liveBtn').title = win
+    ? 'Live: starts a Render (or joins the running one); type a prompt and press Enter — ADiff paints 16 frames at a time, so it lands on the next window rather than the next frame (and is saved as a keyframe there). Live camera and live layers are not used by ADiff'
+    : 'Live: starts a Render (or joins the running one); type a prompt and press Enter — the video morphs into it from the frame being rendered (it\'s saved as a keyframe there)';
   $('promptHint').textContent = !liveOn() ? ''
     : liveRewrite ? 'live — Enter rewrites the playing keyframe (Esc: add new ones instead)'
+    : win ? 'live — Enter sends it into the next 16-frame window (Shift+Enter: new line)'
     : 'live — press Enter to send it into the render (Shift+Enter: new line)';
 }
 // ---- random prompt: content only (subject · action · place · detail · light); the look adds the style
@@ -6326,9 +6363,11 @@ const AD = {
   i2v: { quality: { mm: /mm_sd_v15_v2/i, label: 'AnimateDiff v2', steps: 20, cfg: 7 },
          fast:    { mm: /animatelcm|lcmmotion/i, label: 'AnimateLCM', steps: 6, cfg: 1.5 }, denoise: 0.7 },
 };
-const adAllowed = () => state.mode === 'sd15' && (!state.t2v || state.i2v);   // SD 1.5, a video or a picture
+// SD 1.5, and something to read: a clip, the clip a layer stack makes, or a picture in Image
+// mode. With nothing at all the motion module has no frames to paint over, so it is not offered.
+const adAllowed = () => state.mode === 'sd15' && (!!srcClip() || !!state.i2v);
 const adOn = () => !!state.ad?.on && adAllowed();
-const adI2V = () => !!state.t2v && !!state.i2v;
+const adI2V = () => !!state.t2v && !!state.i2v;   // a still to animate; a stack is a clip, so v2v
 const adProfile = () => AD[adI2V() ? 'i2v' : 'v2v'][state.ad.speed] || AD.v2v.quality;
 const adModule = prof => MOTION.modules.find(m => prof.mm.test(m.name));
 const motionPath = () => (adModule(adProfile()) || {}).path || '';
@@ -6422,8 +6461,8 @@ function renderControls() {
   paintGuideVis();   // Text -> Video: something to guide by only once the stack covers the frame
   // H3: nothing is painted here, so there is no ControlNet or DepthDiff to steer it
   applyCards(); paintSums();
-  if (state.t2v) {                         // no warp to boil or mix; Image -> Video keeps ControlNet / DepthDiff
-    $('frameMode').hidden = !(state.i2v && adAllowed());   // Image mode: Warp · ADiff
+  if (!srcClip()) {                        // nothing to read: the prompt paints it, the camera carries it
+    $('frameMode').hidden = !adAllowed();
     $('srcMixBox').hidden = true;
     $('nextBox').hidden = false;           // Frame Lock: later frames hold what's there (a high Denoise every frame cooks)
   } else {
@@ -6431,12 +6470,12 @@ function renderControls() {
   }
   // the row: Warp · Boil · ADiff for a video, Warp · ADiff for a picture; ADiff only on SD 1.5
   const fmB = f => $('frameMode').querySelector(`[data-f="${f}"]`);
-  const cams = state.t2v || stillClip();   // a still has no motion to follow, so the camera does the carrying
+  const cams = !srcClip() || stillClip() || !!stackClip();   // nothing to follow: the camera does the carrying
   // One name for the mode either way: what changes on a still is what carries the paint forward,
   // not what the mode is. (It used to say Camera here, which read as a second Camera card.)
   fmB('warp').title = cams ? "Warp on a picture: there is no footage motion to follow, so the Camera card's move carries the paint on — and Source mix is how much of the stack lands on each frame"
                            : "Carry the paint along the footage's motion: strokes stick to things";
-  fmB('fresh').hidden = !!state.t2v; fmB('motion').hidden = !adAllowed();
+  fmB('fresh').hidden = !srcClip(); fmB('motion').hidden = !adAllowed();
   $('frameMode').style.gridTemplateColumns = `repeat(${[...$('frameMode').children].filter(b => !b.hidden).length}, 1fr)`;
   if (ad) {                                // the motion model ties frames together: no warp settings, no Shape (Video: no camera)
     $('nextBox').hidden = $('srcMixBox').hidden = $('edgeBox').hidden = true;
@@ -6446,6 +6485,7 @@ function renderControls() {
     $('edgeBox').hidden = $('shapeBox').hidden = isH3();
   }
   renderMotion();
+  paintLive();            // the Live hint says where a prompt lands, and ADiff moves it
   [...$('ddSel').children].forEach(b => b.classList.toggle('on', b.dataset.d === dd.src));
   $('ddBox').classList.toggle('off', dd.src === 'off');
   $('ddInvert').classList.toggle('off', dd.src === 'off');
@@ -6579,7 +6619,9 @@ function clipMode() { return !!state.clip && !state.t2v && (!viewRun || view ===
 // that covers the frame and so is the picture in its own right. The second only counts once its
 // flatten has landed, because until then there is no file for the stage to show.
 function picMode() {
-  return state.t2v && !viewRun && ((state.i2v && !!state.image) || (t2vPicture() && !!PLATE));
+  // Only Image -> Video. A stack has its own Source view (stackMode below), which composites it in
+  // the browser over the render's length -- a still of it would be one frame of a clip.
+  return state.t2v && !viewRun && state.i2v && !!state.image;
 }
 // Text -> Video has nothing in the input slot, so for a long time the Source tab had nothing to be
 // and showed whatever was last on the stage, usually a run. But there IS a source: the stack. It is
@@ -6592,6 +6634,18 @@ function picMode() {
 // a frame that never exists.
 function stackSrc() { return !!state.t2v && !stillBase() && !isH3() && plateStack().length > 0; }
 function stackMode() { return stackSrc() && view === 'src' && !shapeMode(); }
+// The stack once it has been flattened: a clip, in the shape everything else here expects a clip
+// to be in. Null until the flatten lands -- there is no input until there is a file.
+function stackClip() {
+  return stackSrc() && PLATE && PLATE.frames > 0
+    ? { path: PLATE.path, name: 'layers', stack: true,
+        source: { width: PLATE.width, height: PLATE.height, fps: PLATE.fps || T2V_FPS, frames: PLATE.frames } }
+    : null;
+}
+// What the render reads. One question, asked everywhere, so the panel and the job cannot disagree
+// about whether there is a source: the clip you loaded, the clip your layers make, or neither --
+// and neither is the prompt painting it alone.
+function srcClip() { return state.clip || stackClip(); }
 // Is there a picture to guide by? A still dropped into Image -> Video, or -- since the stack became
 // a picture in its own right -- a stack that covers the frame. Either way the engine is doing
 // img2img from frame 1 and carrying it on, so ControlNet and DepthDiff have something to read, and
@@ -6698,12 +6752,18 @@ function drawMask() {
   requestAnimationFrame(() => { maskQueued = false; paintMask(); });
 }
 function paintMask() {
-  if (view !== 'mask' || !$('cvMask') || !(clipMode() || picMode() || viewRun) || state.dd.src === 'off') return;
+  const stack = !viewRun && stackClip();   // the layer stack: a clip, scrubbed on its own transport
+  if (view !== 'mask' || !$('cvMask') || !(clipMode() || picMode() || stack || viewRun) || state.dd.src === 'off') return;
   const kind = state.dd.src;
   const src = clipMode()
     ? { key: ['clip', state.clip.path, clipFrame, ...renderSize(), kind].join('|'), url: clipFrameUrl(kind) }
     : picMode()
     ? { key: ['pic', state.image.path, ...t2vDims(state.size), kind].join('|'), url: picFrameUrl(kind) }
+    : stack
+    ? { key: ['stack', stack.path, t2vFrame, ...t2vDims(state.size), kind].join('|'),
+        url: `/api/diff/base?${qs({ path: stack.path, frame: Math.min(t2vFrame, stack.source.frames - 1),
+                                    width: t2vDims(state.size)[0], height: t2vDims(state.size)[1],
+                                    kind, ...depthQ(kind) })}` }
     : { key: ['run', viewRun, frames[frameIdx], kind].join('|'),
         url: `/api/diff/base?${qs({ run: viewRun, frame: frames[frameIdx], kind, ...depthQ(kind) })}` };
   if (maskBase.key !== src.key) {         // new frame / source: fetch (debounced for scrubs), keep the old one meanwhile
@@ -6819,20 +6879,27 @@ async function buildConfig(kind) {
   const nth = kind === 'frame' ? 1 : kind === 'test' ? Math.max(TEST.nth, on) : on;
   const hold = kind !== 'frame' && on > 1 ? nth : 1;
   const size = state.size;                 // all three at one size: the same seed paints the same frame 1 (noise depends on size)
-  const t2v = !!state.t2v;
+  // What this reads. A loaded clip, or the one the layer stack was flattened to -- the panel asks
+  // the same question (srcClip) so the two cannot disagree. Neither is the prompt on its own.
+  const src = srcClip();
+  const t2v = !src;
   let W, H, start = 0, end = -1, t2vN = 0;
-  if (t2v) {                                // no clip: a length on T2V_FPS, drawings every nth frame
+  if (t2v) {                                // no source: a length on T2V_FPS, drawings every nth frame
     [W, H] = t2vDims(size);
     const n = Math.floor((laneFrames() - 1) / nth) + 1;
     t2vN = kind === 'frame' ? 1 : kind === 'test' ? Math.min(n, 12) : n;
   } else {
-    const probe = await api(`/api/video/probe?${qs({ path: state.clip.path, max_size: size, extract_nth_frame: nth })}`);
-    const [fa, fb] = rangeFrames();
+    const probe = await api(`/api/video/probe?${qs({ path: src.path, max_size: size, extract_nth_frame: nth })}`);
+    // The layer stack was flattened at the render's own size and length, so it is already exactly
+    // the render: there is no trim to take out of it, and the playhead that means anything is the
+    // stack's own transport rather than a clip's.
+    const [fa, fb] = state.clip ? rangeFrames() : [0, probe.max_frame * nth];
     // Frame renders the frame under the playhead (with the prompt keyframe in effect there): the
     // clip's in Source / Diff, the run frame's source frame in Output / Split; else the range's first frame
-    const here = kind === 'frame' ? playheadFrame() : null;
+    const here = kind !== 'frame' ? null
+               : state.clip ? playheadFrame() : Math.min(Math.floor(t2vFrame / nth), probe.max_frame);
     start = here ?? Math.floor(fa / nth);
-    end = state.range[1] >= 1 ? probe.max_frame : Math.floor(fb / nth);
+    end = !state.clip || state.range[1] >= 1 ? probe.max_frame : Math.floor(fb / nth);
     if (kind === 'test') end = Math.min(end, start + TEST.frames - 1);
     if (kind === 'frame') end = start;
     end = Math.min(end, probe.max_frame);
@@ -6861,7 +6928,7 @@ async function buildConfig(kind) {
     weight: +(c.hold[0] + (c.hold[1] - c.hold[0]) * h).toFixed(3),
   }));
   const job = {
-    video: t2v ? '' : state.clip.path,
+    video: src ? src.path : '',
     // The stack, topmost first, the clip its base. The engine flattens it to a clip-shaped mp4 and
     // paints that instead, so trim, range and fps all behave exactly as they did.
     layers: layerJob(),
@@ -6907,7 +6974,7 @@ async function buildConfig(kind) {
   // Frame with a keyframe selected: that keyframe's prompt, whatever the frame
   const sel = kind === 'frame' && state.keySel >= 0 ? state.keys[state.keySel] : null;
   if (sel) { job.prompt = withLook(sel.prompt); job.prompt_keys = []; }
-  const fps = (t2v ? T2V_FPS : (state.clip.source.fps || 24)) / nth;
+  const fps = (src ? (src.source.fps || 24) : T2V_FPS) / nth;
   return { job, total: t2v ? t2vN : end - start + 1, size, fps };
 }
 
@@ -7314,7 +7381,8 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        it following the footage; lower Denoise or higher Hold calms the boil. It skips the optical flow, so it's a
        little faster.</p>
     <h4>ADiff (AnimateDiff)</h4>
-    <p>The third choice next to Warp and Boil (SD 1.5, Video or Image mode). Instead of carrying paint from frame to
+    <p>The third choice next to Warp and Boil (SD 1.5, with a clip or a picture to animate — a still in Image
+       mode, or a layer stack that covers the frame, a <b>Solid</b> being the plainest one). Instead of carrying paint from frame to
        frame, a <b>motion model</b> paints <b>16 frames at a time</b> and makes them move together: smooth, coherent motion
        with a softer, more animated look. Longer clips go in overlapping 16-frame windows, so frames arrive in
        batches rather than one by one, and even a short Preview renders one full window. With <b>Settings → Smooth long
@@ -7578,9 +7646,10 @@ var TOUR = [
      Each layer has a blend mode, an <b>opacity</b> and a
      <b>blur</b>, and a black-and-white layer can act as a matte for the one below it. The stack is flattened before a frame is
      painted or anything is uploaded, and the stage shows it as you build it.
-     ${state.t2v && !stillBase() ? `In <b>Text → Video</b> there is no source under the stack: what it goes over is the frame being
-     painted — grey to begin with, then the picture so far, carried on by the camera. So a pulse lands on the paint every frame
-     instead of being dragged along by it. Nothing to show on the stage until it renders; the layer's own tile plays the beat.` : ''}` },
+     ${state.t2v && !stillBase() ? `In <b>Text → Video</b> the stack has nothing under it, so it <i>is</i> the input: it
+     flattens to a clip at this render's size and length, and everything downstream reads it as one — Warp follows whatever
+     motion is in it, ADiff and the Guidance card see every frame. With no layers at all there is no input, and the prompt
+     paints it alone with the Camera card carrying the paint forward.` : ''}` },
   { at: () => [$('guideBox')], title: 'Guidance', text: () =>
     `How much of the source's structure survives. <b>ControlNet</b> holds shapes (<b>depth</b> the 3-D layout, <b>edge</b> the
      outlines) and <b>Hold</b> sets how tightly. <b>DepthDiff</b> is DWARP's own: the source's brightness or depth decides

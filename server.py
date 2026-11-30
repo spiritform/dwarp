@@ -954,7 +954,10 @@ def build_app() -> FastAPI:
         stack = layerlib.clean(body.get("layers") or [])
         for L in stack:
             # A generated layer has no file to be missing: it is drawn into the flatten itself.
-            if not L["noise"] and not os.path.isfile(L["path"]):
+            # Noise and a pulse are both drawn, and asking after only one of them meant a stack
+            # with a pulse at the bottom was refused as "no layer at " -- a 404 naming no file,
+            # because there was no file to name. layers.generated() is the one that knows.
+            if not layerlib.generated(L) and not os.path.isfile(L["path"]):
                 raise HTTPException(404, detail=f"no layer at {L['path']}")
         if not layerlib.plan(stack):
             raise HTTPException(422, detail="a plate needs a layer that is not a matte")

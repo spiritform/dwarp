@@ -4,6 +4,35 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-11-29
 
+- **Live says where a prompt will land.** It works under ADiff — the engine takes the edit
+  between windows — but a motion model paints sixteen frames at a time, so there is no "frame
+  being rendered" to morph from: it joins the next window, up to sixteen frames away. The button
+  and the hint said the next frame, which is what made a working thing feel broken. They say
+  window now, and the tooltip adds the two things ADiff really does ignore: live camera and live
+  layers.
+
+- **A pulse at the bottom of the stack no longer 404s.** The flatten endpoint excused a generated
+  layer only when it was noise, so a stack whose lowest layer was a pulse came back
+  `no layer at ` — naming no file, because a pulse has no file and never had one. It only showed
+  up once a stack became an input, since the endpoint that flattens a stack to a still never had
+  the guard. A failed flatten now says so in the Input card and is tried again on the next change,
+  instead of sitting at *flattening…* for ever.
+
+- **A layer stack is an input you built.** No layers is Text → Video: the prompt paints it and the
+  Camera card carries the paint forward. Add any layer — a Solid, some noise, a pulse, a clip — and
+  the stack flattens to a clip at this render's size and the length Size / Duration asks for, and
+  that clip is the input. From there it is a source like any other: Warp follows whatever motion is
+  in it, **ADiff** reads it, ControlNet and DepthDiff see every frame of it, Boil and Source mix
+  mean what they always meant. The Input card says so, and the Layers card says *the input*.
+
+  What it replaces: a stack used to be cut in two at the topmost layer that covered the frame. That
+  half was flattened to a single **still** and became frame 1; the rest was composited over each
+  painting as it was made. Two meanings for one stack, decided by a point of opacity — and a stack
+  that moved had its movement thrown away before the render saw it. Two things go with it. A pulse
+  in Text → Video no longer beats over the paint as it is laid down; it is in the source now, and
+  the paint goes over *it*. And layers in Text → Video are baked when the render starts, so moving a
+  layer dial mid-render no longer lands on the frames still to come — in Video mode it still does.
+
 - **Wan 2.2 Creative is back in Enhance, on trial.** It was pulled on 22 November when the
   WanVideoWrapper sampler called an attribute ComfyUI core had dropped — a run queued, waited for
   a GPU, sampled for a minute and died. The pack registers cleanly in the cloud's catalog again,
