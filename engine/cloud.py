@@ -176,6 +176,13 @@ def upscale_caps(w: dict) -> dict:
     return {"id": w["id"], "label": w.get("label") or w["id"], "short": w.get("short") or w["id"],
             "model": w.get("model", ""), "note": w.get("note", ""), "cost": w.get("cost", ""),
             "limits": w.get("limits", ""),
+            # How long a clip each one takes. Some are video models and a single frame gives them
+            # nothing to follow; one is a picture upscaler whose node takes exactly one image. Both
+            # only say so after the upload, with the credits already spent getting there -- and the
+            # panel knows how long a run is before the button is pressed, so the numbers travel
+            # with it. 0 means no limit at that end.
+            "min_frames": int(w.get("min_frames") or 0),
+            "max_frames": int(w.get("max_frames") or 0),
             "controls": [{k: c[k] for k in keep if k in c} for c in (w.get("controls") or [])]}
 
 

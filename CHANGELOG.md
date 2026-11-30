@@ -4,6 +4,37 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-11-29
 
+- **Wan 2.2 Creative is back in Enhance, on trial.** It was pulled on 22 November when the
+  WanVideoWrapper sampler called an attribute ComfyUI core had dropped — a run queued, waited for
+  a GPU, sampled for a minute and died. The pack registers cleanly in the cloud's catalog again,
+  but it always did: that failure was at sample time, so the only way to know is to run one. The
+  graph is restored and it is in the picker. If it still dies, it comes straight back out.
+
+
+- **A cloud upscaler says no before it spends anything.** Each one has ends it does not say out
+  loud. Topaz is a video model and wants at least five frames: give it one and it takes the upload,
+  spends the credits, and comes back `input_frame_count (1) needs to be >= 5`. Magnific is the
+  opposite — its node takes exactly one image, so a clip comes back `Exactly one input image is
+  required`, having cost just as much to find out. Both ends are declared per upscaler now, the
+  panel checks them against the run's length before the button is pressed, and the button is off
+  with the reason under the picker.
+
+- **The cloud upscaler cards say nothing at all now.** Magnific's was four paragraphs — what it
+  is, what it costs, its megapixel ceiling, why invented detail shimmers across a clip. All of it
+  is gone, on every upscaler, and so is the line of advice under Refine's dials. What is left is
+  the part that acts: the button goes dead and says **Takes one frame** or **Needs at least 5
+  frames**, with the numbers on hover. A control that refuses is better at explaining itself than
+  a paragraph above it.
+
+- **Size comes back selected after a refresh.** It was a race with the page's own start-up. The
+  Size row is rebuilt whenever the model row is, and the list of checkpoints arrives a moment after
+  the page loads and rebuilds it — so the row was built, marked, and then built a second time with
+  nothing marked and nobody left to mark it. Your size was never lost, only unlit. Each button is
+  built knowing whether it is the one, the way the mode row beside it always was. A saved size the
+  current mode doesn't offer now moves to that mode's default on load, as it already did when you
+  switch mode by hand.
+
+
 - **A render stops before it fills the card.** Running a 12 GB card right to the top on Windows
   does not always fail politely — the driver starts spilling across the bus to keep going, and
   the machine can stall hard enough to take the desktop with it. So there is a **VRAM ceiling** in

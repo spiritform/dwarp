@@ -1547,7 +1547,6 @@
         <div class="slider"><div class="slider-head"><b title="How much of the last refined frame, warped into this one, the next frame starts from. It steadies a clip — and it is also what makes a long one go soft, because every frame is resampled once more than the one before it. At 0 each frame is detailed from the run's own frame and nothing accumulates">Carry</b><span id="refCarryV"></span></div>
           <input type="range" id="refCarry" min="0" max="1" step="0.05">
           <div class="hint">How much of the last frame each one starts from. Above 0 a long clip softens.</div></div>
-        <div class="hint" id="refNote" style="margin:-2px 0 8px" hidden></div>
         <div class="row">
           <div class="label">Prompt <a class="randlink" id="refPromptReset" title="Back to the run's own prompt">run's prompt</a></div>
           <textarea id="refPrompt" spellcheck="false"></textarea>
@@ -6250,7 +6249,8 @@ function renderMode() {
   $('model').innerHTML = ckptOptions(state.mode);
   $('model').value = state.ckpt[state.mode] || '';
   if (CKPT_READY && $('model').value !== (state.ckpt[state.mode] || '')) { state.ckpt[state.mode] = ''; $('model').value = ''; }
-  $('size').innerHTML = modeCfg().sizes.map(s => `<button data-s="${s}">${s}</button>`).join('');
+  $('size').innerHTML = modeCfg().sizes.map(s =>
+    `<button data-s="${s}" class="${s === state.size ? 'on' : ''}">${s}</button>`).join('');
   // a fresh install: the checkpoint in use isn't on disk yet, but DWARP knows where to get it
   const ck = checkpointPath(), ckName = ck.split('/').pop(), ckOn = CHECKPOINTS.some(c => c.path === ck);
   $('ckptFetch').hidden = ckOn || !FETCHABLE[ckName];
@@ -6393,7 +6393,6 @@ function renderControls() {
   [...$('shapeFit').children].forEach(b => b.classList.toggle('on', b.dataset.v === (state.shapeFit || 'stretch')));
   $('srcMixBox').hidden = $('nextBox').hidden = !!state.fresh;    // nothing is carried, so nothing to mix
   $('hold').value = state.hold; $('holdV').textContent = state.hold;
-  [...$('size').children].forEach(b => b.classList.toggle('on', +b.dataset.s === state.size));
   $('steps').value = state.steps; $('stepsV').textContent = state.steps;
   $('cfg').value = state.cfg; $('cfgV').textContent = (+state.cfg).toFixed(1);
   // A mode with a single ControlNet has no "depth + edge".
@@ -9460,13 +9459,29 @@ function paintCloudUp() {
     cloudParams()[b.dataset.c] = typeof was === 'boolean' ? !!b.dataset.v : b.dataset.v;
     save(); paintCloudUp();
   });
-  // it spends: say so, and say what it is before the button is pressed
+  // These have ends. A video model has nothing to follow in one frame; a picture upscaler takes
+  // one image and no more. Both only say so after the clip has gone up and the credits have gone
+  // with it -- and the run's length is known right here, before the button is pressed.
+  const have = (runsCache.find(x => x.id === viewRun) || {}).frames || 0;
+  const wrong = !u || !have ? ''
+    : u.min_frames && have < u.min_frames
+      ? `${u.label} needs at least ${u.min_frames} frames and this run has ${have} — it reads a clip, not a frame`
+    : u.max_frames && have > u.max_frames
+      ? `${u.label} takes ${u.max_frames === 1 ? 'one frame' : `${u.max_frames} frames`} and this run has ${have} — render a Frame, or pick one that reads a clip`
+    : '';
+  // Nothing is described here. What is left is the two things that stop the button working, and
+  // they are only here because a dead button with no reason is worse than a line of text.
   $('enhCloudHint').innerHTML = !u ? 'no cloud upscalers installed'
-    : `<span class="cost">☁ ${u.cost || 'Runs on Comfy Cloud — it spends credits.'}</span>` +
-      (POST_OPTS.cloud_key ? '' : '<br>no Comfy Cloud API key — add one in Settings') +
-      (u.note ? `<br>${u.note}` : '') + (u.limits ? `<br>${u.limits}` : '');
-  $('enhGo').disabled = !!postJob || !u || !POST_OPTS.cloud_key;
-  $('enhGo').textContent = postJob ? 'working…' : 'Upscale on Comfy Cloud';
+    : !POST_OPTS.cloud_key ? 'no Comfy Cloud API key — add one in Settings' : '';
+  $('enhCloudHint').hidden = !$('enhCloudHint').innerHTML;
+  $('enhGo').disabled = !!postJob || !u || !POST_OPTS.cloud_key || !!wrong;
+  // The run is the wrong length for this one: the button says which way, since it is the button
+  // that is refusing. Hovering it gives the numbers.
+  $('enhGo').title = wrong || '';
+  $('enhGo').textContent = postJob ? 'working…'
+    : wrong && u.min_frames ? `Needs at least ${u.min_frames} frames`
+    : wrong ? `Takes ${u.max_frames === 1 ? 'one frame' : `${u.max_frames} frames`}`
+    : 'Upscale on Comfy Cloud';
 }
 $('enhWhere').onclick = e => {
   const v = e.target.closest('button')?.dataset.v;
@@ -9568,7 +9583,6 @@ function paintRefine() {
   $('refHold').value = r.hold; $('refHoldV').textContent = (+r.hold).toFixed(2);
   $('refCarry').value = r.carry; $('refCarryV').textContent = (+r.carry).toFixed(2);
   $('refHoldBox').hidden = !rf.controlnet?.have;
-  $('refNote').hidden = true;                 // nothing to warn about until the sizes are worked out
   $('refGo').disabled = true;
   if (!CKPT_READY) { needCkpts(); $('refSizeHint').textContent = 'looking for checkpoints…'; return; }
   if (!CHECKPOINTS.some(c => c.family === m)) {
@@ -9592,14 +9606,6 @@ function paintRefine() {
     b.title = dead ? `At ${W}×${H} a ${b.dataset.v} bite is the whole frame — raise Scale to use it`
                    : b.dataset.tip;
   });
-  // One line, and only when it is the thing most likely to be wrong with what comes back.
-  $('refNote').textContent =
-      real < 4 ? `Denoise ${(+r.denoise).toFixed(2)} is ${real} real step${real > 1 ? 's' : ''} of ${steps} — not enough to put detail in, whatever else is set.`
-    : r.denoise >= 0.6 && !r.hold && rf.controlnet?.have ? 'ControlNet Weight is at 0, so nothing is holding the picture — at this Denoise each tile is replaced rather than detailed.'
-    : r.carry >= 0.5 && refSrc.frame_count > 1 ? 'Carry is high: each frame starts from the last one warped, so the clip softens as it goes.'
-    : r.denoise >= 0.7 && refSrc.frame_count > 1 ? 'At this Denoise each frame is painted from noise, so the frames stop agreeing — one frame will look its best, a clip will boil.'
-    : '';
-  $('refNote').hidden = !$('refNote').textContent;
   $('refGo').disabled = !!busy || !!postJob;
 }
 $('refModel').onchange = e => { refPrefs().ckpt[refineMode()] = e.target.value; refModelDefaults(); save(); paintRefine(); };
@@ -9741,6 +9747,7 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   state.cam = { zoom: 1, rotate: 0, x: 0, y: 0, d3: false, yaw: 0, pitch: 0, ...(state.cam || {}) };
   state.sampler ??= 'dpmpp_2m'; state.schedule ??= 'karras';                    // older saves: 0 was the only behaviour, 0.15 stops the build-up
   if (!MODES[state.mode]) state.mode = 'sd15';
+  if (!modeCfg().sizes.includes(state.size)) state.size = modeCfg().default_size;
   } catch (e) { setStatus('backend not reachable: ' + e.message, 'bad'); return; }
   // What is left is what the page needs before it can paint anything at all, and all of it answers
   // in milliseconds. The model folders — loras, embeddings, motion modules, checkpoints — are not
