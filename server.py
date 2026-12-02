@@ -306,6 +306,44 @@ def build_app() -> FastAPI:
             out.append(e)
         return {"embeddings": sorted(out, key=lambda e: e["name"].lower())}
 
+    @app.post("/api/train/captions")
+    async def read_captions(request: Request):
+        """What each of these pictures is captioned, for the training panel.
+
+        The caption lives in <picture>.txt beside the picture, which is where AUTOMATIC1111 keeps
+        it -- so a set captioned anywhere else is already captioned for this, and one captioned
+        here can be trained anywhere else.
+        """
+        from engine.train_ti import caption_of
+
+        paths = [str(x) for x in ((await request.json()).get("paths") or [])][:400]
+        return {"captions": {p: c for p in paths if (c := caption_of(p))}}
+
+    @app.post("/api/train/caption")
+    async def write_caption(request: Request):
+        """Caption these pictures, or clear them with an empty text.
+
+        Only ever writes a .txt next to a picture that is really there: the page sends paths, and a
+        path from a page is not a reason to write anywhere on the disk.
+        """
+        body = await request.json()
+        text = " ".join(str(body.get("text") or "").split())[:300]
+        paths = [Path(str(x)) for x in (body.get("paths") or [])][:400]
+        done = []
+        for f in paths:
+            if not f.is_file() or f.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
+                continue
+            txt = f.with_suffix(".txt")
+            try:
+                if text:
+                    txt.write_text(text, encoding="utf-8")
+                elif txt.is_file():
+                    txt.unlink()
+                done.append(str(f))
+            except OSError as exc:
+                raise HTTPException(500, detail=[{"message": f"could not write {txt.name}: {exc}"}]) from None
+        return {"captioned": done, "text": text}
+
     @app.post("/api/embeddings/delete")
     async def delete_embedding(request: Request):
         """Delete every file a trigger word answers to: the final one, every step of it, its log.

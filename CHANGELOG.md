@@ -4,7 +4,7 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-01
 
-- **Train a word of your own.** `+New`, beside **Embedding** in the Style card, opens a panel over
+- **Style / subject training with custom embeddings.** `+Create`, beside **Embedding** in the Style card, opens a panel over
   the stage: drop 20 to 30 pictures of one style or one subject, make up a trigger word, press
   **Start Training**. What comes out is a word — put it in any prompt, keyframe, Look or negative,
   with the Strength dial already beside it. Nothing in the model changes: textual inversion adds a
@@ -29,6 +29,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   step of it and its log. Both are refused for a word that clashes across formats: the picker keys
   on the file NAME, so a `waterpaint.pt` from 2023 and a new `waterpaint.safetensors` are one word
   with two files and one of them invisible.
+
+- **Captions, for a style that is a style.** Click a picture in the training panel and a *Caption*
+  box takes a line about what is **in** it. Every step asks the model to rebuild a picture from a
+  sentence, and whatever the sentence leaves out is what the new word has to carry — so a style
+  trained on twenty portraits against "a painting in the style of ___" learns *portrait* along with
+  the look. Name the subject and the word is left with the style. Pick several pictures to caption
+  them at once. Saved as a `.txt` beside the picture, the way AUTOMATIC1111 keeps it, so a set
+  captioned elsewhere arrives captioned — drop its `.txt` files in with the pictures.
 
 - **The README and the ? guide cover training.** A section of its own in the README, and three
   paragraphs under Embeddings in the guide: what Style and Subject actually change, what the step

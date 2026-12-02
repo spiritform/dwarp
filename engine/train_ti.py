@@ -48,6 +48,21 @@ STYLE_TEMPLATES = [
     "a dark picture in the style of {}", "a weird picture in the style of {}", "a clean picture in the style of {}",
     "the style of {}", "art in the style of {}", "a work in the style of {}", "a frame in the style of {}",
 ]
+# The same two sets for a captioned picture: the caption says what is in it, so the trigger is left
+# with what the caption does not explain. This is the difference between a style word that means
+# "this look" and one that also quietly means "a portrait, head-on, on a dark background".
+STYLE_FILEWORDS = [
+    "a painting of {w}, art by {t}", "a rendering of {w}, art by {t}", "a picture of {w}, art by {t}",
+    "a drawing of {w}, in the style of {t}", "an illustration of {w}, in the style of {t}",
+    "a cropped painting of {w}, art by {t}", "a close-up painting of {w}, art by {t}",
+    "a dark picture of {w}, in the style of {t}", "a bright picture of {w}, in the style of {t}",
+    "{w}, art by {t}", "{w}, in the style of {t}", "a work depicting {w}, art by {t}",
+]
+SUBJECT_FILEWORDS = [
+    "a photo of a {t}, {w}", "a rendering of a {t}, {w}", "a cropped photo of the {t}, {w}",
+    "a close-up photo of a {t}, {w}", "a dark photo of the {t}, {w}", "a bright photo of the {t}, {w}",
+    "a photo of a {t} \u2014 {w}", "{t}, {w}", "a picture of the {t}, {w}",
+]
 SUBJECT_TEMPLATES = [
     "a photo of a {}", "a rendering of a {}", "a cropped photo of the {}", "the photo of a {}",
     "a photo of a clean {}", "a photo of a dirty {}", "a dark photo of the {}", "a photo of my {}",
@@ -194,8 +209,19 @@ def save(path: Path, vecs: torch.Tensor) -> Path:
     return path
 
 
+def caption_of(path) -> str:
+    """What <picture>.txt says, or "". The A1111 convention, so a set captioned anywhere else --
+    a WebUI, a BLIP tool, Explorer -- is already captioned for this."""
+    try:
+        txt = Path(path).with_suffix(".txt")
+        return " ".join(txt.read_text(encoding="utf-8", errors="replace").split())[:300] if txt.is_file() else ""
+    except OSError:
+        return ""
+
+
 def _dataset(paths, size: int, flip: bool, rng: random.Random):
-    """The pictures as [-1, 1] tensors at the training size, cropped on the short side.
+    """The pictures as [-1, 1] tensors at the training size, cropped on the short side, each with
+    its caption (or "").
 
     Read once and kept in memory: a dataset here is a handful of pictures, and a few hundred
     megabytes of RAM is cheaper than decoding the same JPEG three thousand times.
@@ -207,16 +233,17 @@ def _dataset(paths, size: int, flip: bool, rng: random.Random):
             w, h = im.size
             k = size / min(w, h)                # short side to the training size, the rest cropped
             im = im.resize((max(size, round(w * k)), max(size, round(h * k))), Image.LANCZOS)
-            out.append(np.asarray(im, dtype=np.uint8))
+            out.append((np.asarray(im, dtype=np.uint8), caption_of(p)))
     if not out:
         raise TrainError("no pictures could be read")
     return out
 
 
-def _batch(arrs, size: int, flip: bool, rng: random.Random, device) -> torch.Tensor:
-    """One picture, cropped somewhere and maybe flipped. The crop is the only augmentation that
-    earns its place: the same pixels every step is how a 6-picture dataset is memorised."""
-    a = arrs[rng.randrange(len(arrs))]
+def _batch(arrs, size: int, flip: bool, rng: random.Random, device):
+    """One picture, cropped somewhere and maybe flipped, with its caption. The crop is the only
+    augmentation that earns its place: the same pixels every step is how a 6-picture dataset is
+    memorised."""
+    a, words = arrs[rng.randrange(len(arrs))]
     h, w = a.shape[:2]
     y = rng.randint(0, h - size) if h > size else 0
     x = rng.randint(0, w - size) if w > size else 0
@@ -224,7 +251,7 @@ def _batch(arrs, size: int, flip: bool, rng: random.Random, device) -> torch.Ten
     if flip and rng.random() < 0.5:
         a = a[:, ::-1]
     t = torch.from_numpy(np.ascontiguousarray(a)).to(device, torch.float32).permute(2, 0, 1)[None]
-    return t / 127.5 - 1.0
+    return t / 127.5 - 1.0, words
 
 
 def train(job: TrainJob, progress=lambda *a: None, cancelled: Callable[[], bool] = lambda: False,
@@ -371,10 +398,14 @@ def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable
     vae.enable_slicing()
 
     arrs = _dataset(job.images, job.size, job.flip, rng)
+    capped = sum(1 for _, w in arrs if w)
     log(f"{len(arrs)} picture{'s' * (len(arrs) > 1)} at {job.size}px, "
-        f"{'flipped both ways, ' if job.flip else ''}cropped fresh each step")
+        f"{'flipped both ways, ' if job.flip else ''}cropped fresh each step"
+        + (f", {capped} captioned" if capped else ""))
 
-    templates = STYLE_TEMPLATES if job.kind == "style" else SUBJECT_TEMPLATES
+    style = job.kind == "style"
+    templates = STYLE_TEMPLATES if style else SUBJECT_TEMPLATES
+    worded = STYLE_FILEWORDS if style else SUBJECT_FILEWORDS
     phrase = " ".join(names)                   # a multi-vector word is its tokens, in order
     # No weight decay: it pulls every number toward zero, and a token embedding near zero is a word
     # that says nothing. (The optimizer is handed the whole table because that is the one Parameter
@@ -398,9 +429,13 @@ def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable
             break
         if i % 25 == 0:
             vram.check(job.vram_ceiling, f"at step {i + 1}")
-        px = _batch(arrs, job.size, job.flip, rng, device)
-        text = tok(templates[rng.randrange(len(templates))].format(phrase),
-                   padding="max_length", truncation=True, max_length=tok.model_max_length,
+        px, words = _batch(arrs, job.size, job.flip, rng, device)
+        # A captioned picture gets a sentence with room for its caption; an uncaptioned one gets the
+        # plain template. Mixing the two in one set is fine -- each picture is asked the question it
+        # can answer.
+        sentence = (worded[rng.randrange(len(worded))].format(w=words, t=phrase) if words
+                    else templates[rng.randrange(len(templates))].format(phrase))
+        text = tok(sentence, padding="max_length", truncation=True, max_length=tok.model_max_length,
                    return_tensors="pt").input_ids.to(device)
         with torch.no_grad():
             lat = vae.encode(px.float()).latent_dist.sample() * vae.config.scaling_factor

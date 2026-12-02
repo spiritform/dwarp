@@ -1120,6 +1120,9 @@
   #tnGrid .tnadd b { color: var(--faint); font-weight: 600; }
   #tnGrid .tnadd:hover b { color: var(--text); }
   #trainPanel .tnset select.model { margin-top: 0; }
+  /* A filename is grey because nobody reads it; a caption is the thing you wrote, so it is not. */
+  #tnGrid .sl-card b { color: var(--faint); font-weight: 500; }
+  #tnGrid .sl-card b.cap { color: var(--text); font-weight: 600; }
   #trainPanel .tndesc { font-size: 12px; color: var(--dim); margin-top: 10px; }
   #trainPanel .tntaken { margin-top: 7px; font-size: 11px; color: var(--faint); }
   #trainPanel .tntaken[hidden] { display: none; }
@@ -1372,7 +1375,7 @@
       <div class="slider-head"><b>Strength</b><span id="loraWV"></span></div>
       <input type="range" id="loraW" min="0" max="1.5" step="0.05">
     </div>
-    <div class="sublabel">Embedding<a id="trainBtn" class="randlink" title="Train a custom embedding of your own from a handful of pictures (textual inversion, SD 1.5 / 2.x)">+Create</a></div>
+    <div class="sublabel">Embedding<a id="trainBtn" class="randlink" title="Train a custom embedding from 20 to 30 pictures of a style or a subject (textual inversion, SD 1.5 / 2.x)">+Create</a></div>
     <div class="embrow">
       <select class="model" id="embed" title="A textual-inversion embedding (SD 1.5 / 2.1, trained for that family): its name is added to every prompt — or to the negative, for negative embeddings"></select>
       <select class="model" id="embedVer" title="Which training step of this embedding" hidden></select>
@@ -1558,7 +1561,7 @@
     <div class="helppanel" id="shapeLib" hidden></div>
     <div class="helppanel" id="maskLib" hidden></div>
     <div class="helppanel" id="trainPanel" hidden></div>
-    <input type="file" id="trainFile" accept="image/*" multiple hidden>
+    <input type="file" id="trainFile" accept="image/*,.txt" multiple hidden>
     <input type="file" id="shapeLibFile" accept="image/*,video/*" multiple hidden>
     <div class="helppanel enh" id="enh" hidden>
       <button class="logbtn close" id="enhClose">✕</button>
@@ -7184,28 +7187,26 @@ const HELP = {
        that one word shout rather than adding more of the style. Under <b>1</b> it reads honestly as less of it, and
        past about <b>1.3</b> it starts drowning the rest of the prompt — so it earns its keep mostly on an embedding
        that is too strong at <b>1</b>. Writing <code>(name:1.2)</code> in the prompt does nothing; this is the knob.</p>
-    <h4>Training a word of your own</h4>
-    <p><b>+Create</b>, beside Embedding in the Style card, trains one from a handful of pictures — 20 to 30 of one
-       style, or one subject. Nothing in the model changes: a new token is added to the vocabulary and its few rows of
-       the embedding table are the only thing trained, which is why this takes about a quarter of an hour on your own
-       GPU and comes out a few hundred kilobytes. SD 1.5 and SD 2.x only — SDXL has two text encoders, so its
-       embeddings need two sets of vectors and DWARP does not load them.</p>
-    <p><b>Style or Subject</b> is the choice that matters most. A style is trained against sentences that say nothing
-       about the subject (“a painting in the style of —”); a subject against sentences that say nothing about the
-       style (“a photo of a —”). Each is the other’s negative space, and picking the wrong one is the usual way a
-       word comes out looking like nothing in particular. <b>Quality</b> or <b>Fast</b> is the same recipe at a
-       different length. Pictures are scaled and cropped square, fresh every step, at <b>512</b> or <b>768</b> — any
-       size in is fine; drop them anywhere in the panel, shift-click picks a stretch, Delete removes them.</p>
-    <p>It saves as it goes — <b>word-250</b>, <b>word-500</b> and so on, which is the step dropdown beside the
-       Embedding picker: a style that overcooks by the end can be used from the middle, and a crash costs 250 steps
-       rather than all of them. The trigger is the file name, so a word that already exists says so as you type it,
-       with what it was trained as, and the button becomes <b>Retrain</b> — the old files go only once the new run
-       has written its own. <b>delete</b> takes the word, every step of it, and its log.</p>
-    <p>Test a new word away from the footage first: one <b>Frame</b> with ControlNet and DepthDiff off and Denoise up
-       near 1, so what you are looking at is the word rather than the clip, and phrase it the way it was trained
-       (“a painting in the style of myword”). Then put it back in a render and expect less of it — at Denoise 0.5
-       with ControlNet holding the layout there is not much room for it to act. Train against the checkpoint you mean
-       to render with: a word travels across finetunes of the same architecture, but the look drifts.</p>
+    <h4>Style / subject training</h4>
+    <p><b>+Create</b>, beside Embedding in the Style card, trains a custom embedding from 20 to 30 pictures of one
+       style, or one subject — about a quarter of an hour on your own GPU, SD 1.5 and SD 2.x. <b>Style or Subject</b>
+       is the choice that matters most: a style is trained against sentences that say nothing about the subject
+       (“a painting in the style of —”), a subject against sentences that say nothing about the style (“a photo of
+       a —”), and the wrong one is the usual reason a word comes out looking like nothing in particular. It saves as
+       it goes (<b>word-250</b>, <b>word-500</b>…) into the step dropdown, so a style that overcooks by the end can be
+       used from the middle.</p>
+    <p><b>Captions</b> are what makes a style word a style rather than a style plus whatever its pictures had in
+       common. Click a picture and the <b>Caption</b> box in the right column takes a line about what is <i>in</i> it
+       — “a woman’s face, underwater”, not “dark and grainy”. Every step asks the model to rebuild a picture from a
+       sentence, and whatever the sentence leaves out is what the new word is made to carry: name the subject and the
+       word is left with the look. Pick several pictures to caption them together. Each one is saved as a
+       <b>.txt</b> beside the picture, the way AUTOMATIC1111 keeps it — drop a captioned set’s .txt files in with the
+       pictures and they arrive with them. Captioned and uncaptioned pictures mix freely in one set.</p>
+    <p>Test a new word away from the footage: one <b>Frame</b> with ControlNet and DepthDiff off and Denoise near
+       <b>1</b>, phrased the way it was trained (“a painting in the style of myword”), so what you see is the word and
+       not the clip. Back in a render expect less of it — at Denoise 0.5 with ControlNet holding the layout there is
+       little room for it to act. Train against the checkpoint you mean to render with: a word travels across
+       finetunes of the same architecture, but the look drifts.</p>
     <h4>Sampler and Schedule</h4>
     <p>The <b>sampler</b> is how each step moves toward the image; <b>DPM++ 2M</b> with <b>Karras</b> is a sharp, steady
        default. <b>Euler a</b> and <b>DPM++ 2M SDE</b> add fresh noise every step — looser and more textured, and they
@@ -9113,7 +9114,7 @@ $('shapeLibBtn').onclick = () => toggleShapeLib();
 // It runs through the render queue, because there is one GPU: the log, the progress and Cancel are
 // the ones the page already has. It watches its own job though, on its own stream, so a training
 // never touches the run on the stage.
-var TRAIN = { job: null, es: null, log: [], busy: false, sel: new Set(), last: -1 };
+var TRAIN = { job: null, es: null, log: [], busy: false, sel: new Set(), last: -1, caps: {} };
 const trainState = () => (state.train ||= { pics: [], token: '', kind: 'style', speed: 'quality' });
 // Blank follows the model: SD 1.5 was trained at 512, SD 2.x-768 at 768. Clicking either pins it.
 const trainSize = () => trainState().size || (state.mode === 'sd2' ? 768 : 512);
@@ -9121,6 +9122,9 @@ const trainSize = () => trainState().size || (state.mode === 'sd2' ? 768 : 512);
 // keyed on file names, which is what a prompt matches, so darkdream-250 is darkdream's.
 const trainTaken = tok => !tok || trainBad(tok) ? [] : EMBEDS.filter(e => embedBase(e.name) === tok);
 const tnEsc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+// Captions are typed by hand and land in attributes, so quotes have to go too.
+const tnQ = t => String(t == null ? '' : t).replace(/[&<>"]/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // The saved steps are the lines you scan for afterwards, choosing which one to keep.
 const tnLogHtml = lines => tnEsc(lines.slice(-400).join('\n')).replace(/^(.*\bsaved .*)$/gm, '<b>$1</b>');
 // The model a word is trained against. It starts as the Model card's pick and follows it, until
@@ -9153,6 +9157,7 @@ function toggleTrain(open = $('trainPanel').hidden) {
   if (!$('shapeLib').hidden) toggleShapeLib(false);
   $('maskLib').hidden = true; $('enh').hidden = true;
   paintTrain();
+  loadTrainCaps();
   // A training already running is this panel's business again: one this page started and lost the
   // stream to, or one from another tab or from before a reload.
   if (TRAIN.job && TRAIN.busy && !TRAIN.es) trainWatch(TRAIN.job);
@@ -9170,10 +9175,12 @@ function paintTrain() {
   if ($('trainPanel').hidden) return;
   const t = trainState(), [steps, vecs] = TRAIN_PLAN[t.kind][t.speed];
   const running = TRAIN.busy, n = t.pics.length, px = trainSize(), taken = trainTaken(t.token);
+  const capped = t.pics.filter(p => TRAIN.caps[p.path]).length, capText = trainCapText();
   const card = (pic, i) => `<div class="sl-card${TRAIN.sel.has(i) ? ' on' : ''}" data-pic="${i}">
       <div class="thumb"><img src="/api/image/file?${qs({ path: pic.path })}" alt="" loading="lazy">
         ${running ? '' : '<button class="x" title="Take it out">\u2715</button>'}</div>
-      <b>${pic.name}</b></div>`;
+      <b class="${TRAIN.caps[pic.path] ? 'cap' : ''}" title="${tnQ(TRAIN.caps[pic.path] || pic.name)}">${
+        tnQ(TRAIN.caps[pic.path] || pic.name)}</b></div>`;
   const seg = (id, k, opts) => `<div class="seg" id="${id}" style="--n:${opts.length}">${opts.map(([v, label, title]) =>
       `<button data-v="${v}" class="${t[k] === v ? 'on' : ''}" title="${title}">${label}</button>`).join('')}</div>`;
   const ready = n >= 3 && !trainBad(t.token);
@@ -9216,6 +9223,13 @@ function paintTrain() {
           <button data-v="512" class="${px === 512 ? 'on' : ''}" title="What SD 1.5 was trained at, and the usual size for a word">512</button>
           <button data-v="768" class="${px === 768 ? 'on' : ''}" title="What SD 2.x-768 was trained at. About twice as long a step, and it only pays on a 768 model">768</button>
         </div>
+        <label for="tnCap">Caption${capped ? ` \u00b7 ${capped} of ${n}` : ''}</label>
+        <input class="tntok" id="tnCap" value="${tnQ(capText)}" ${running || !TRAIN.sel.size ? 'disabled' : ''}
+               placeholder="${running || !TRAIN.sel.size ? 'click a picture' : TRAIN.sel.size > 1
+                              ? `${TRAIN.sel.size} pictures` : 'what is in this one'}"
+               title="What is IN this picture, not how it looks \u2014 “a woman\u2019s face, underwater”. Whatever the
+sentence does not account for is what the trigger word learns, so naming the subject here leaves it the style.
+Saved as a .txt beside the picture, which is where AUTOMATIC1111 keeps it. Pick several to caption them together">
         ${running ? '' : `<button class="setbtn tngo" id="tnGo" ${ready ? '' : 'disabled'}
             title="${n < 3 ? 'at least 3 pictures' : trainBad(t.token) ? 'a trigger word first' : `trains against ${shortName(trainCkpt())}`}">${
             'Start Training'}</button>`}
@@ -9240,6 +9254,18 @@ function paintTrain() {
   bindTrainDrop();
   $('tnCkpt') && ($('tnCkpt').onchange = e => { trainState().ckpt = e.target.value; save(); paintTrain(); });
   $('tnGo') && ($('tnGo').onclick = startTrain);
+  // Typing must never repaint: the panel is rebuilt with innerHTML, which would take the caret with
+  // it. The card labels are updated in place instead, like picking does.
+  $('tnCap') && ($('tnCap').oninput = e => {
+    const text = e.target.value, picked = [...TRAIN.sel].map(i => t.pics[i]?.path).filter(Boolean);
+    picked.forEach(path => text ? (TRAIN.caps[path] = text) : delete TRAIN.caps[path]);
+    paintTrainCaps();
+    clearTimeout(TRAIN.capT);
+    TRAIN.capT = setTimeout(() => api('/api/train/caption', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paths: picked, text })
+    }).catch(err => setStatus(err.message, 'bad')), 500);
+  });
   paintTrainReady();
   $('tnGrid') && ($('tnGrid').onclick = e => {
     if (e.target.closest('.tnadd')) return $('trainFile').click();
@@ -9260,6 +9286,47 @@ function paintTrain() {
 function paintTrainSel() {
   document.querySelectorAll('#tnGrid [data-pic]').forEach(c =>
     c.classList.toggle('on', TRAIN.sel.has(+c.dataset.pic)));
+  const cap = $('tnCap'), del = $('tnDel');
+  if (cap) {
+    cap.disabled = TRAIN.busy || !TRAIN.sel.size;
+    cap.value = trainCapText();
+    cap.placeholder = cap.disabled ? 'click a picture'
+                    : TRAIN.sel.size > 1 ? `${TRAIN.sel.size} pictures` : 'what is in this one';
+  }
+  // Remove N appears and disappears with the selection, and it is in the header, not the grid.
+  if (!!del !== (!TRAIN.busy && TRAIN.sel.size > 0)) paintTrain();
+}
+
+// What the one caption box says for the current selection: a picture's caption, the caption every
+// picked picture shares, or nothing when they differ -- typing then sets them all to the same.
+function trainCapText() {
+  const paths = [...TRAIN.sel].map(i => trainState().pics[i]?.path).filter(Boolean);
+  const first = TRAIN.caps[paths[0]] || '';
+  return paths.length && paths.every(p => (TRAIN.caps[p] || '') === first) ? first : '';
+}
+
+// Only the labels under the thumbnails, so typing a caption does not rebuild the panel.
+function paintTrainCaps() {
+  const pics = trainState().pics;
+  document.querySelectorAll('#tnGrid [data-pic] > b').forEach(b => {
+    const pic = pics[+b.parentElement.dataset.pic]; if (!pic) return;
+    const text = TRAIN.caps[pic.path] || pic.name;
+    b.textContent = text; b.title = text;
+    b.classList.toggle('cap', !!TRAIN.caps[pic.path]);
+  });
+  const lab = document.querySelector('label[for="tnCap"]');
+  const capped = pics.filter(p => TRAIN.caps[p.path]).length;
+  if (lab) lab.textContent = capped ? `Caption \u00b7 ${capped} of ${pics.length}` : 'Caption';
+}
+
+// What the pictures already say, read once when the panel opens and whenever pictures arrive.
+function loadTrainCaps(then) {
+  const paths = trainState().pics.map(p => p.path);
+  if (!paths.length) return then && then();
+  api('/api/train/captions', { method: 'POST', headers: { 'content-type': 'application/json' },
+                               body: JSON.stringify({ paths }) })
+    .then(r => { TRAIN.caps = r.captions || {}; then ? then() : paintTrain(); })
+    .catch(() => then && then());
 }
 // Deleting arms first, like a run card: one click to mean it, one to do it.
 function bindTrainDrop() {
@@ -9328,14 +9395,30 @@ $('trainFile').onchange = async e => { await addTrainPics([...e.target.files]); 
 async function addTrainPics(files) {
   const pics = files.filter(f => /^image\//.test(f.type));
   if (!pics.length) return;
+  // A picture dropped here is uploaded, so a .txt sitting beside the original cannot follow it --
+  // the browser hands over the files that were dropped and nothing around them. Drop the .txt files
+  // too and they are paired back up by name, which is how a set captioned in a WebUI arrives whole.
+  const stem = f => f.name.replace(/\.[^.]+$/, '');
+  const said = {};
+  await Promise.all(files.filter(f => /\.txt$/i.test(f.name)).map(async f => {
+    try { said[stem(f)] = (await f.text()).trim().slice(0, 300); } catch (err) { /* unreadable: skip */ }
+  }));
   setStatus(`uploading ${pics.length} picture${pics.length > 1 ? 's' : ''}\u2026`, 'live');
+  const brought = [];
   for (const f of pics) {
     try {
       const r = await api(`/api/upload?${qs({ filename: f.name })}`, { method: 'POST', body: f });
       trainState().pics.push({ path: r.path, name: f.name });
+      if (said[stem(f)]) brought.push({ paths: [r.path], text: said[stem(f)] });
     } catch (err) { setStatus(`${f.name}: ${err.message}`, 'bad'); }
   }
-  save(); paintTrain();
+  for (const c of brought) {
+    try { await api('/api/train/caption', { method: 'POST', headers: { 'content-type': 'application/json' },
+                                            body: JSON.stringify(c) }); } catch (err) { /* reported below */ }
+  }
+  save();
+  loadTrainCaps();
+  paintTrain();
   setStatus(`${trainState().pics.length} picture${trainState().pics.length > 1 ? 's' : ''} in the set`, 'done');
 }
 // Dropping on the panel adds to the set rather than loading a clip, which is what a drop anywhere
