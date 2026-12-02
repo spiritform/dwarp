@@ -170,6 +170,38 @@ DWARP paints silent PNGs, so sound is something it carries rather than makes —
 - **The Source tab is heard too**, stack and all: the layer at the bottom is the one you hear while the composite plays.
 - **A pulse layer can be paced by it** — the clip's soundtrack, or a track you import. [Above](#pulse-a-layer-that-moves-on-a-beat).
 
+## Train a word of your own
+
+**+Create**, beside Embedding in the Style card, trains a textual inversion from a handful of pictures — 20 to 30 of
+one style, or one subject. What comes out is a **word**: put it in any prompt, keyframe, Look or negative, with the
+Strength dial already beside it. Nothing in the model changes. A new token is added to CLIP's vocabulary and its few
+rows of the token-embedding table are the only thing trained, which is why a style costs a quarter of an hour and a
+few hundred kilobytes rather than a LoRA's hour.
+
+- **Style or Subject** is the choice that matters most. A style is trained against sentences that say nothing about
+  the subject ("a painting in the style of ___"), a subject against sentences that say nothing about the style
+  ("a photo of a ___"). Each is the other's negative space, and picking the wrong one is the usual way a word comes
+  out looking like nothing in particular.
+- **Quality or Fast** is the same recipe at a different length — 3000 steps and 8 vectors for a style, 1200 and 4 for
+  a quick one. The learning rate is not on offer: it is the one number that should not be guessed at.
+- Pictures are scaled on the short side and cropped square, fresh every step, at **512** or **768**. Any size in is
+  fine. Drop them anywhere in the panel, or click *pictures*; shift-click selects a stretch, Delete removes them.
+- It saves as it goes — `word-250`, `word-500` and so on, which is the second dropdown beside the Embedding picker.
+  A style that overcooks by the end can be used from the middle, and a machine that dies costs 250 steps instead of
+  all of them.
+- The trigger word is the **file name**, so a word that already exists says so under the box as you type it, with
+  what it was trained as (`style · 8 vectors · 3000 steps`, read back from its log) and a *delete* link. The button
+  becomes **Retrain**, and the files from the run before are only replaced once the new run has written its own.
+- The file is one tensor under `emb_params` — what AUTOMATIC1111 and Forge read, and what diffusers takes — so a word
+  trained here works in all three, and embeddings you trained in a WebUI years ago sit in the same folder and pick
+  from the same dropdown.
+- SD 1.5 and SD 2.x. SDXL has two text encoders, so its embeddings need two sets of vectors and DWARP does not load
+  them. Train against the checkpoint you mean to render with: a word travels across finetunes of the same
+  architecture, but the look drifts.
+
+A training writes its log to `models/embeddings/<word>.log` as it goes, so a crash or a power cut leaves the line you
+needed on disk.
+
 ## Comfy: the one mode that renders somewhere else
 
 Every other mode paints on your own card. The **Comfy** tab sends the job to
@@ -218,7 +250,8 @@ empty field. A render needs an active Comfy subscription.
 ## Features
 
 - SD 1.5, SD 2.1 and SDXL checkpoints — reads your ComfyUI models folder and sorts checkpoints by family from their headers. SD 2.1 reads the original 768-v / 512 `.ckpt` files (converted once, safely, to fp16 safetensors) and has depth + HED ControlNets
-- **Embeddings**: drop textual-inversion embeddings (your own trained styles too) into `models/embeddings` and pick one above Style, with its training step; DWARP reads which family each was trained for and lists it in that mode
+- **Embeddings**: drop textual-inversion embeddings into `models/embeddings` and pick one above Style, with its training step; DWARP reads which family each was trained for and lists it in that mode
+- **[Train a word of your own](#train-a-word-of-your-own)**: *+Create* trains a textual inversion from 20 to 30 pictures of a style or a subject, on your own GPU, in about a quarter of an hour — a trigger word you can put in any prompt, keyframe, Look or negative. The file it writes is the one A1111 and Forge read
 - Style presets, Denoise (how much it repaints), Frame Lock (how tightly later frames hold frame 1's look), Source mix (how much fresh source each frame gets back) and Hold (how tightly it follows the footage) sliders, sampler + schedule (DPM++ 2M / SDE, Euler, Euler a, UniPC, DDIM, Heun, LCM; Karras, exponential, beta, trailing), steps, CFG, lockable seed
 - **Prompt travel**: drop keyframes on the clip's timeline, give each its own prompt; the render morphs from one to the next over a Blend of frames
 - **Text → Video**: no video needed, in the spirit of [Deforum](https://github.com/deforum-art/deforum-stable-diffusion)'s animation mode. The prompt paints frame 1, a camera move (zoom, rotate, pan) carries every next frame on from the last, prompt keyframes and Live steer it — the camera too: move its sliders while it renders; set a length, aspect and FPS. Denoise paints frame 1 and Frame Lock sets how much later frames keep, so long runs don't overcook

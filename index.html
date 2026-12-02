@@ -7184,6 +7184,28 @@ const HELP = {
        that one word shout rather than adding more of the style. Under <b>1</b> it reads honestly as less of it, and
        past about <b>1.3</b> it starts drowning the rest of the prompt — so it earns its keep mostly on an embedding
        that is too strong at <b>1</b>. Writing <code>(name:1.2)</code> in the prompt does nothing; this is the knob.</p>
+    <h4>Training a word of your own</h4>
+    <p><b>+Create</b>, beside Embedding in the Style card, trains one from a handful of pictures — 20 to 30 of one
+       style, or one subject. Nothing in the model changes: a new token is added to the vocabulary and its few rows of
+       the embedding table are the only thing trained, which is why this takes about a quarter of an hour on your own
+       GPU and comes out a few hundred kilobytes. SD 1.5 and SD 2.x only — SDXL has two text encoders, so its
+       embeddings need two sets of vectors and DWARP does not load them.</p>
+    <p><b>Style or Subject</b> is the choice that matters most. A style is trained against sentences that say nothing
+       about the subject (“a painting in the style of —”); a subject against sentences that say nothing about the
+       style (“a photo of a —”). Each is the other’s negative space, and picking the wrong one is the usual way a
+       word comes out looking like nothing in particular. <b>Quality</b> or <b>Fast</b> is the same recipe at a
+       different length. Pictures are scaled and cropped square, fresh every step, at <b>512</b> or <b>768</b> — any
+       size in is fine; drop them anywhere in the panel, shift-click picks a stretch, Delete removes them.</p>
+    <p>It saves as it goes — <b>word-250</b>, <b>word-500</b> and so on, which is the step dropdown beside the
+       Embedding picker: a style that overcooks by the end can be used from the middle, and a crash costs 250 steps
+       rather than all of them. The trigger is the file name, so a word that already exists says so as you type it,
+       with what it was trained as, and the button becomes <b>Retrain</b> — the old files go only once the new run
+       has written its own. <b>delete</b> takes the word, every step of it, and its log.</p>
+    <p>Test a new word away from the footage first: one <b>Frame</b> with ControlNet and DepthDiff off and Denoise up
+       near 1, so what you are looking at is the word rather than the clip, and phrase it the way it was trained
+       (“a painting in the style of myword”). Then put it back in a render and expect less of it — at Denoise 0.5
+       with ControlNet holding the layout there is not much room for it to act. Train against the checkpoint you mean
+       to render with: a word travels across finetunes of the same architecture, but the look drifts.</p>
     <h4>Sampler and Schedule</h4>
     <p>The <b>sampler</b> is how each step moves toward the image; <b>DPM++ 2M</b> with <b>Karras</b> is a sharp, steady
        default. <b>Euler a</b> and <b>DPM++ 2M SDE</b> add fresh noise every step — looser and more textured, and they

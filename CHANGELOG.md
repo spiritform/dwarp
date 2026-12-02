@@ -30,6 +30,11 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   on the file NAME, so a `waterpaint.pt` from 2023 and a new `waterpaint.safetensors` are one word
   with two files and one of them invisible.
 
+- **The README and the ? guide cover training.** A section of its own in the README, and three
+  paragraphs under Embeddings in the guide: what Style and Subject actually change, what the step
+  files are for, and how to test a new word away from the footage (one Frame, ControlNet off,
+  Denoise near 1, phrased the way it was trained) before judging it in a render.
+
 - **A trained word says what it was trained as.** `already trained · 13 files` now reads
   `already trained · 13 files · style · 8 vectors · 3000 steps`, read back from the word's own log,
   with the set, the size and the checkpoint on hover. A style word and a subject word are the same
