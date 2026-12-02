@@ -286,9 +286,24 @@ def build_app() -> FastAPI:
 
     @app.get("/api/embeddings")
     def embeddings():
-        """Embeddings by name (what a prompt types), with the model family they were trained for."""
-        out = [{"name": name, "family": fam} for name, f in modelscan.embedding_files(embedding_dirs()).items()
-               if (fam := modelscan.embedding_family(f))]
+        """Embeddings by name (what a prompt types), with the model family they were trained for.
+
+        One trained here also carries what it was trained AS, read back from its log: a style word
+        and a subject word are the same shape on disk, and training a style with the subject
+        templates is the most common way a word comes out useless. The panel shows it beside the
+        trigger, so the mismatch is visible before Retrain rather than afterwards in a log.
+        """
+        from engine.train_ti import summary
+
+        out = []
+        for name, f in modelscan.embedding_files(embedding_dirs()).items():
+            if not (fam := modelscan.embedding_family(f)):
+                continue
+            e = {"name": name, "family": fam}
+            log = f.with_name(f"{name}.log")
+            if log.is_file() and (s := summary(log)):
+                e["trained"] = s
+            out.append(e)
         return {"embeddings": sorted(out, key=lambda e: e["name"].lower())}
 
     @app.post("/api/embeddings/delete")

@@ -9155,6 +9155,9 @@ function paintTrain() {
   const seg = (id, k, opts) => `<div class="seg" id="${id}" style="--n:${opts.length}">${opts.map(([v, label, title]) =>
       `<button data-v="${v}" class="${t[k] === v ? 'on' : ''}" title="${title}">${label}</button>`).join('')}</div>`;
   const ready = n >= 3 && !trainBad(t.token);
+  // Any full repaint -- a dropped picture, a changed setting -- would otherwise scroll the set
+  // back to the top, because innerHTML builds a fresh box with a fresh scrollTop.
+  const atY = document.querySelector('#trainPanel .tnbox.pics')?.scrollTop || 0;
   $('trainPanel').innerHTML = `<div class="rs-head">
       <h3>Train a custom embedding</h3>
       <div class="rs-info">${running ? `training <b>${TRAIN.job?.run_id?.replace(/^train-/, '') || ''}</b>`
@@ -9200,6 +9203,7 @@ function paintTrain() {
     ${running ? `<div id="tnBar"><i style="width:${(TRAIN.job?.progress || 0).toFixed(1)}%"></i></div>` : ''}
     ${TRAIN.log.length ? `<div class="tnbox log"><pre id="tnLog">${tnLogHtml(TRAIN.log)}</pre></div>` : ''}`;
   $('trainPanel').classList.toggle('running', running);
+  if (atY) { const box = document.querySelector('#trainPanel .tnbox.pics'); if (box) box.scrollTop = atY; }
   // A log you have to scroll to the bottom of is a log you are reading a minute late.
   const lg = $('tnLog'); if (lg) lg.parentElement.scrollTop = lg.parentElement.scrollHeight;
   $('tnClose').onclick = () => toggleTrain(false);
@@ -9225,8 +9229,15 @@ function paintTrain() {
     if (e.shiftKey && TRAIN.last >= 0) {
       for (let k = Math.min(TRAIN.last, i); k <= Math.max(TRAIN.last, i); k++) TRAIN.sel.add(k);
     } else TRAIN.sel.has(i) ? TRAIN.sel.delete(i) : TRAIN.sel.add(i);
-    TRAIN.last = i; paintTrain();
+    TRAIN.last = i; paintTrainSel();
   });
+}
+// Picking is the one thing that must not rebuild the grid: the box scrolls, and innerHTML would
+// send a set of thirty back to the top on every click. The cards are already there -- only the
+// class moves.
+function paintTrainSel() {
+  document.querySelectorAll('#tnGrid [data-pic]').forEach(c =>
+    c.classList.toggle('on', TRAIN.sel.has(+c.dataset.pic)));
 }
 // Deleting arms first, like a run card: one click to mean it, one to do it.
 function bindTrainDrop() {
@@ -9268,8 +9279,16 @@ function paintTrainReady() {
   if (box) {
     box.hidden = !taken.length || TRAIN.busy;
     if (!box.hidden) {
-      box.innerHTML = `already trained \u00b7 ${taken.length} file${taken.length > 1 ? 's' : ''}` +
+      // What it was trained AS, when the log says so: a word trained with the subject templates
+      // and one trained with the style templates are identical on disk, and the wrong set is the
+      // most common way a training comes out useless. Only a word trained here has a log to read.
+      const was = EMBEDS.find(e => e.name === t.token)?.trained;
+      const how = was ? ` \u00b7 ${[was.kind, was.vectors && `${was.vectors} vectors`,
+                                   was.done && `${was.done} steps`].filter(Boolean).join(' \u00b7 ')}` : '';
+      box.innerHTML = `already trained \u00b7 ${taken.length} file${taken.length > 1 ? 's' : ''}${how}` +
         `<a id="tnDrop" title="Delete them \u2014 the word stops working in any prompt that uses it">delete</a>`;
+      box.title = was ? `${was.when}, ${was.pictures || '?'} pictures at ${was.size || '?'}px`
+                      + (was.checkpoint ? `, against ${was.checkpoint}` : '') : '';
       bindTrainDrop();
     }
   }

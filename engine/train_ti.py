@@ -97,6 +97,33 @@ class TrainJob:
         return TrainJob(**{k: v for k, v in d.items() if k in known})
 
 
+def summary(logfile) -> dict | None:
+    """What the files beside this log were last trained as, or None if nothing finished.
+
+    The log is the only record: an embedding file is `vectors` x 768 numbers and says nothing about
+    the templates that shaped it. Runs are split on the banner `train` writes, and the last one with
+    a `wrote` line is the one whose files are on disk -- a run that failed or was stopped left the
+    previous run's files there, so it is not the one to report.
+    """
+    try:
+        text = Path(logfile).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    runs = [r for r in re.split(r"^=+ (?=\d{4}-)", text, flags=re.M) if " wrote " in r]
+    if not runs:
+        return None
+    run, out = runs[-1], {}
+    if m := re.search(r"(\d{4}-\d\d-\d\d) [\d:]+ \S+ \((.+?)\) =+", run):
+        out["when"], out["checkpoint"] = m.group(1), m.group(2)
+    if m := re.search(r"training (\d+) steps at lr \S+ \([a-z_]+\), (\w+) templates", run):
+        out["steps"], out["kind"] = int(m.group(1)), m.group(2)
+    if m := re.search(r"(\d+) pictures? at (\d+)px", run):
+        out["pictures"], out["size"] = int(m.group(1)), int(m.group(2))
+    if m := re.search(r" wrote \S+ \u00b7 (\d+) vectors? \u00b7 (\d+)/(\d+) steps", run):
+        out["vectors"], out["done"] = int(m.group(1)), int(m.group(2))
+    return out or None
+
+
 def plan(job: TrainJob) -> dict:
     """Steps and vectors for this job, without loading anything. The page shows it; `train` uses it."""
     prof = PROFILES.get(job.kind, PROFILES["style"])

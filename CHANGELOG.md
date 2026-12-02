@@ -30,6 +30,16 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   on the file NAME, so a `waterpaint.pt` from 2023 and a new `waterpaint.safetensors` are one word
   with two files and one of them invisible.
 
+- **A trained word says what it was trained as.** `already trained · 13 files` now reads
+  `already trained · 13 files · style · 8 vectors · 3000 steps`, read back from the word's own log,
+  with the set, the size and the checkpoint on hover. A style word and a subject word are the same
+  shape on disk, and training a style against the subject templates — "a photo of a {}" — is the
+  most common way a word comes out looking like nothing in particular. Now the mismatch is on
+  screen before Retrain rather than findable afterwards in a log.
+
+- **Picking pictures no longer scrolls the set back to the top.** Selecting rebuilt the panel, and
+  a rebuilt box starts at the top; it now only moves the class on the cards already there.
+
 - **Training against an SD 2 checkpoint works, and training over a word is no longer destructive.**
   The trainer loaded its checkpoint the way nothing else in DWARP does, so an SD 2.1 `.ckpt` — a
   pytorch-lightning pickle that PyTorch 2.6 refuses to unpickle by default — failed on a model that
