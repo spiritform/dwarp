@@ -291,6 +291,41 @@ def build_app() -> FastAPI:
                if (fam := modelscan.embedding_family(f))]
         return {"embeddings": sorted(out, key=lambda e: e["name"].lower())}
 
+    @app.post("/api/embeddings/delete")
+    async def delete_embedding(request: Request):
+        """Delete every file a trigger word answers to: the final one, every step of it, its log.
+
+        The picker keys on the file name, so `darkdream`, `darkdream-250` and `darkdream-3000` are
+        one word as far as a prompt is concerned. Deleting one of them and leaving the rest is how
+        you end up with a word that still fires and no longer means what you think.
+        """
+        import re as _re
+
+        name = str((await request.json()).get("name") or "")
+        if not _re.fullmatch(r"[A-Za-z][\w-]{1,62}", name):
+            raise HTTPException(422, detail=[{"message": "that is not a trigger word"}])
+        gone = []
+        for d in embedding_dirs():
+            folder = Path(d)
+            if not folder.is_dir():
+                continue
+            for f in folder.iterdir():
+                if not f.is_file():
+                    continue
+                stem, suffix = f.stem, f.suffix.lower()
+                if stem != name and not _re.fullmatch(_re.escape(name) + r"-\d+", stem):
+                    continue
+                if suffix not in (".safetensors", ".pt", ".bin", ".log"):
+                    continue
+                try:
+                    f.unlink()
+                    gone.append(f.name)
+                except OSError as exc:
+                    raise HTTPException(500, detail=[{"message": f"could not delete {f.name}: {exc}"}]) from None
+        if not gone:
+            raise HTTPException(404, detail=[{"message": f"nothing called {name} in the embeddings folder"}])
+        return {"deleted": sorted(gone)}
+
     _sys = {"t": 0.0, "v": None}
 
     @app.get("/api/system")
@@ -512,6 +547,35 @@ def build_app() -> FastAPI:
             depth_map(np.asarray(Image.open(io.BytesIO(data)).convert("RGB")), depth_model).convert("RGB").save(buf, "PNG")
             data = buf.getvalue()
         return StreamingResponse(iter([data]), media_type="image/png", headers={"Cache-Control": "max-age=600"})
+
+    # -------------------------------------------------------------- training a word
+    @app.post("/api/train", status_code=202)
+    async def train_embedding(request: Request):
+        """Train one textual-inversion embedding from a handful of pictures.
+
+        It goes through the same queue as a render -- one GPU, one job -- so the log, the progress
+        and Cancel are the ones the page already knows how to show. What it writes lands in the
+        embeddings folder under the trigger word, and the picker finds it on its next scan.
+        """
+        from engine import train_ti
+
+        body = await request.json()
+        job = dict(body.get("job") or {})
+        job["out_dir"] = embedding_dirs()[0]       # Settings' folder, else DWARP's own
+        tj = train_ti.TrainJob.from_dict(job)
+        # One GPU, and a training holds it for a quarter of an hour, so a second one is never what
+        # was meant: it is a double press, or a page that lost its stream and was pressed again.
+        # Refused here rather than queued, because a queued training looks exactly like a dead one.
+        busy = [j for j in jobs.list() if j["kind"] == "train" and j["state"] in ("queued", "running")]
+        if busy:
+            name = busy[0]["run_id"].replace("train-", "")
+            raise HTTPException(409, detail=[{"message":
+                f"{name} is already training \u2014 stop it first, or wait for it to finish"}])
+        try:                                        # everything that can be known before a model loads
+            train_ti.check(tj)
+        except train_ti.TrainError as exc:
+            raise HTTPException(422, detail=[{"message": str(exc)}]) from None
+        return jobs.submit("train", f"train-{tj.token}", {"job": job, **train_ti.plan(tj)}).snapshot()
 
     # -------------------------------------------------------------- jobs
     @app.post("/api/jobs", status_code=202)

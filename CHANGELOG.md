@@ -2,6 +2,46 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-01
+
+- **Train a word of your own.** `+New`, beside **Embedding** in the Style card, opens a panel over
+  the stage: drop 20 to 30 pictures of one style or one subject, make up a trigger word, press
+  **Start Training**. What comes out is a word — put it in any prompt, keyframe, Look or negative,
+  with the Strength dial already beside it. Nothing in the model changes: textual inversion adds a
+  few rows to CLIP's token-embedding table and trains only those, which is why a style costs about
+  fifteen minutes and a few hundred kilobytes rather than a LoRA's hour.
+
+  It writes `emb_params` into a `.safetensors` file, which is the one key A1111 and Forge look for
+  by name and the single key diffusers will take whatever it is called — so a word trained here
+  works in all three, and the embeddings you trained in a WebUI years ago sit in the same folder
+  and pick from the same dropdown.
+
+  The choices are a checkpoint, the word, **Style** or **Subject** (which set of prompt templates
+  it trains against), **Quality** or **Fast**, and 512 or 768. Learning rate, warmup and the save
+  interval live in the profile, because the learning rate is the one number that should not be
+  guessed at. It saves every 250 steps under `word-250`, `word-500` and so on — the second dropdown
+  beside the Embedding picker already reads that naming — so a style that overcooks by the end can
+  be used from the middle, and a crash costs 250 steps rather than all of them.
+
+  A trigger word already trained says so under the box as you type it, the button becomes
+  **Retrain**, and the files from before are deleted when the training starts — a shorter retrain
+  cannot leave orphan steps behind that still answer to the word. **delete** takes the word, every
+  step of it and its log. Both are refused for a word that clashes across formats: the picker keys
+  on the file NAME, so a `waterpaint.pt` from 2023 and a new `waterpaint.safetensors` are one word
+  with two files and one of them invisible.
+
+- **A training writes its log to a file as it goes.** `<embeddings>/<word>.log`, flushed a line at
+  a time, with the traceback of anything that escapes. The job log lives in the server's memory, so
+  a machine that locks up or loses power takes it with it — and the line you needed is the last
+  one. The panel shows the same log live under the pictures, because the panel covers the stage and
+  the log behind it cannot be reached.
+
+- **One press is one training.** The page and the server both refuse a second one while another is
+  queued or running: one GPU, a quarter of an hour, and a training queued behind another looks
+  exactly like a training that died. Closing the panel no longer kills the stream it is watching,
+  reopening picks it back up, and a dropped connection asks the job how it is rather than
+  announcing that it ended.
+
 ## 2026-11-29
 
 - **Live says where a prompt will land.** It works under ADiff — the engine takes the edit

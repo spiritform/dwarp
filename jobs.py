@@ -18,7 +18,7 @@ def _now() -> str:
 class Job:
     def __init__(self, kind: str, run_id: str, payload: dict):
         self.id = uuid.uuid4().hex
-        self.kind = kind                 # render | video
+        self.kind = kind                 # render | video | train
         self.run_id = run_id
         self.payload = payload
         self.state = self.stage = "queued"
@@ -128,7 +128,7 @@ class JobManager:
                 with self._cond:
                     if job.cancel_requested:
                         job.state = job.stage = "cancelled"
-                        job.message = f"cancelled at frame {job.frame}"
+                        job.message = f"cancelled at {'step' if job.kind == 'train' else 'frame'} {job.frame}"
                     else:
                         job.state = job.stage = "completed"
                         job.progress = 100.0
@@ -148,6 +148,26 @@ class JobManager:
     def _run(self, job: Job):
         from engine.warp import RenderJob, assemble, render
         import runs
+
+        if job.kind == "train":
+            # A training is not a run: it writes one embedding into the models folder and nothing
+            # into renders/. Everything else about it is a job like any other, which is the whole
+            # reason it comes through here -- the queue, the log, Cancel and the SSE snapshot are
+            # already built, and a trainer that owned its own thread would have to grow all four.
+            from engine.train_ti import TrainJob, train
+
+            def tprogress(stage, step, total, message):
+                with self._cond:
+                    job.stage, job.message = stage, message
+                    job.frame, job.total_frames = step, total
+                    job.progress = step / total * 100 if total else 0.0
+                    self._touch(job)
+
+            out = train(TrainJob.from_dict(job.payload["job"]), progress=tprogress,
+                        cancelled=lambda: job.cancel_requested,
+                        log=lambda line: self._log(job, line))
+            job.payload["wrote"] = str(out)
+            return
 
         run_path = runs.run_dir(job.run_id)
         if job.kind == "video":

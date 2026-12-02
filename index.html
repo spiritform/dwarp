@@ -1085,6 +1085,61 @@
   .sl-tabs { display: flex; gap: 4px; }
   .sl-tabs .setbtn.on { background: rgba(255,106,61,.2); color: var(--text); }
   #shapeLib.dropping { box-shadow: inset 0 0 0 2px var(--accent); }
+  /* Train a word: the Shape library's grid for the dataset, and the few things a training asks */
+  .sublabel .randlink { margin-left: 8px; }
+  /* Two columns: the set in a box of its own, and what to make of it beside it. The box is the
+     drop target you can see, and it holds its height however many pictures are in it -- the grid
+     scrolls inside rather than pushing Train off the bottom of the stage. */
+  /* The two columns stretch to each other, so the set is exactly as tall as the choices beside
+     it whatever is in either -- and the bar and the log go under the pair of them. Starting a
+     training then changes what the panel says and not where anything is. */
+  #trainPanel .tnbody { display: grid; grid-template-columns: minmax(0, 1fr) 216px; gap: 26px;
+                        align-items: stretch; margin-top: 16px; max-width: 1000px; }
+  #trainPanel .tnbox { background: var(--panel-2); border-radius: var(--radius); padding: 14px;
+                       min-height: 268px; overflow: auto; }
+  /* The set takes its height FROM the column, never the other way round: 30 pictures would make a
+     box 750px tall and drag the choices down with it. Absolute inside a stretched wrapper means
+     the box fills the row exactly and scrolls within it, whatever is in it. */
+  #trainPanel .tnpics { position: relative; min-height: 268px; }
+  #trainPanel .tnbox.pics { position: absolute; inset: 0; min-height: 0; }
+  #trainPanel .tnbox.log { padding: 10px 12px; min-height: 0; max-height: 30vh;
+                           margin-top: 14px; max-width: 1000px; }
+  #trainPanel #tnLog { margin: 0; padding: 0; background: none; font-size: 11.5px; line-height: 1.55;
+                       font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; color: var(--dim);
+                       white-space: pre-wrap; word-break: break-word; }
+  #trainPanel #tnLog b { color: var(--accent-2); font-weight: 600; }
+  #trainPanel.dropping .tnbox { box-shadow: inset 0 0 0 2px var(--accent); }
+  #tnGrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 14px 11px; }
+  #tnGrid .sl-card .thumb { aspect-ratio: 1; }
+  #tnGrid .sl-card .x { display: block; }
+  /* Adding pictures is a tile in the grid, not a button somewhere else: the empty set is already
+     the thing you click, and it stays in place as the set grows. */
+  #tnGrid .tnadd .thumb { display: flex; align-items: center; justify-content: center; background: var(--line);
+                          color: var(--faint); font-size: 30px; font-weight: 200; line-height: 1; }
+  #tnGrid .tnadd:hover .thumb { color: var(--text); }
+  #tnGrid .tnadd b { color: var(--faint); font-weight: 600; }
+  #tnGrid .tnadd:hover b { color: var(--text); }
+  #trainPanel .tnset select.model { margin-top: 0; }
+  #trainPanel .tndesc { font-size: 12px; color: var(--dim); margin-top: 10px; }
+  #trainPanel .tntaken { margin-top: 7px; font-size: 11px; color: var(--faint); }
+  #trainPanel .tntaken[hidden] { display: none; }
+  #trainPanel .tntaken a { color: var(--accent-2); cursor: pointer; margin-left: 9px; font-weight: 600; }
+  #trainPanel .tntaken a:hover { color: var(--text); }
+  #trainPanel .tntaken a.armed { color: var(--bad); }
+  #trainPanel .tnset > label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+                               letter-spacing: .6px; color: var(--faint); margin: 17px 0 5px; }
+  #trainPanel .tnset > label:first-child { margin-top: 0; }
+  #trainPanel .seg { grid-template-columns: repeat(var(--n, 2), 1fr); }
+  #trainPanel .tntok { width: 100%; background: var(--panel-2); border: 0; border-radius: var(--radius-sm);
+                       color: var(--text); padding: 8px 11px; font: inherit; font-size: 12.5px; }
+  #trainPanel .tntok:focus { outline: 1px solid var(--accent); }
+  #trainPanel .tngo { width: 100%; height: 33px; margin-top: 22px; background: var(--accent);
+                      color: #180d08; font-weight: 700; }
+  #trainPanel .tngo:hover { background: #ff8257; }
+  #trainPanel .tngo:disabled { background: var(--panel-2); color: var(--faint); cursor: default; }
+  #tnBar { height: 3px; border-radius: 2px; background: var(--line); margin-top: 16px;
+           overflow: hidden; max-width: 1000px; }
+  #tnBar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s ease; }
   /* page intro: everything waits hidden until intro() builds it in (anime.js); a timer reveals it regardless */
   body.intro aside, body.intro main, body.intro footer { visibility: hidden; }
   .run.ghost.idle .thumb { background: #17171b; }                    /* no runs: still cells, no shimmer */
@@ -1317,7 +1372,7 @@
       <div class="slider-head"><b>Strength</b><span id="loraWV"></span></div>
       <input type="range" id="loraW" min="0" max="1.5" step="0.05">
     </div>
-    <div class="sublabel">Embedding</div>
+    <div class="sublabel">Embedding<a id="trainBtn" class="randlink" title="Train a custom embedding of your own from a handful of pictures (textual inversion, SD 1.5 / 2.x)">+New</a></div>
     <div class="embrow">
       <select class="model" id="embed" title="A textual-inversion embedding (SD 1.5 / 2.1, trained for that family): its name is added to every prompt — or to the negative, for negative embeddings"></select>
       <select class="model" id="embedVer" title="Which training step of this embedding" hidden></select>
@@ -1502,6 +1557,8 @@
     <div class="helppanel" id="runsPanel" hidden></div>
     <div class="helppanel" id="shapeLib" hidden></div>
     <div class="helppanel" id="maskLib" hidden></div>
+    <div class="helppanel" id="trainPanel" hidden></div>
+    <input type="file" id="trainFile" accept="image/*" multiple hidden>
     <input type="file" id="shapeLibFile" accept="image/*,video/*" multiple hidden>
     <div class="helppanel enh" id="enh" hidden>
       <button class="logbtn close" id="enhClose">✕</button>
@@ -9025,6 +9082,299 @@ function toggleShapeLib(open = $('shapeLib').hidden) {
   else { clearTimeout(SL.timer); SL.armed = null; }
 }
 $('shapeLibBtn').onclick = () => toggleShapeLib();
+// ---------------------------------------------------------------- Train a word (textual inversion)
+// A new word, trained from a handful of pictures. Nothing in the model changes: a token is added to
+// CLIP's vocabulary and only its rows are trained, which is why this fits on the same card that
+// renders and why what comes out is a WORD -- it goes in a prompt, a keyframe, a Look or the
+// negative like any other, with the Strength dial already beside it.
+//
+// It runs through the render queue, because there is one GPU: the log, the progress and Cancel are
+// the ones the page already has. It watches its own job though, on its own stream, so a training
+// never touches the run on the stage.
+var TRAIN = { job: null, es: null, log: [], busy: false, sel: new Set(), last: -1 };
+const trainState = () => (state.train ||= { pics: [], token: '', kind: 'style', speed: 'quality' });
+// Blank follows the model: SD 1.5 was trained at 512, SD 2.x-768 at 768. Clicking either pins it.
+const trainSize = () => trainState().size || (state.mode === 'sd2' ? 768 : 512);
+// Every file a trigger word already answers to: the final one and every step of it. EMBEDS is
+// keyed on file names, which is what a prompt matches, so darkdream-250 is darkdream's.
+const trainTaken = tok => !tok || trainBad(tok) ? [] : EMBEDS.filter(e => embedBase(e.name) === tok);
+const tnEsc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+// The saved steps are the lines you scan for afterwards, choosing which one to keep.
+const tnLogHtml = lines => tnEsc(lines.slice(-400).join('\n')).replace(/^(.*\bsaved .*)$/gm, '<b>$1</b>');
+// The model a word is trained against. It starts as the Model card's pick and follows it, until
+// you choose another here -- training on base SD 1.5 while rendering with a finetune is a real
+// thing to want, and it is the one input a word cannot be moved off afterwards. Anything from
+// another family is dropped, so the family sent with the job always matches the file.
+function trainCkpt() {
+  const mine = trainState().ckpt;
+  return mine && CHECKPOINTS.some(c => c.family === state.mode && c.path === mine) ? mine : checkpointPath();
+}
+function trainCkptOptions() {
+  const cur = trainCkpt(), list = CHECKPOINTS.filter(c => c.family === state.mode);
+  const opt = path => `<option value="${path}" title="${path}"${path === cur ? ' selected' : ''}>${
+      isFast(path) ? '\u26a1 ' : ''}${shortName(path)}</option>`;
+  // A checkpoint that is listed to download but not on disk yet is still what the Model card says.
+  return (list.some(c => c.path === cur) ? '' : opt(cur)) + list.map(c => opt(c.path)).join('');
+}
+const TRAIN_PLAN = { style: { fast: [1200, 4], quality: [3000, 8] },
+                     subject: { fast: [1000, 2], quality: [2500, 4] } };   // mirrors engine/train_ti.PROFILES
+const trainBad = t => !/^[A-Za-z][\w-]{1,62}$/.test(t || '');
+
+function toggleTrain(open = $('trainPanel').hidden) {
+  $('trainPanel').hidden = !open; $('trainBtn').classList.toggle('on', open);
+  TRAIN.sel.clear(); TRAIN.last = -1;
+  // A training runs whether or not you are watching it, so closing the panel leaves the stream
+  // alone -- the status line and the Embedding picker still want to hear how it ended.
+  if (!open) return;
+  toggleHelp(false); toggleSettings(false);
+  if (!$('runsPanel').hidden) toggleRunsPanel(false);
+  if (!$('shapeLib').hidden) toggleShapeLib(false);
+  $('maskLib').hidden = true; $('enh').hidden = true;
+  paintTrain();
+  // A training already running is this panel's business again: one this page started and lost the
+  // stream to, or one from another tab or from before a reload.
+  if (TRAIN.job && TRAIN.busy && !TRAIN.es) trainWatch(TRAIN.job);
+  else if (!TRAIN.job) api('/api/jobs').then(js => {
+    // The one that is running, not merely the first one that has not finished: a job still queued
+    // has no logs and no progress, and watching it looks exactly like a training that died.
+    const live = (js || []).filter(j => j.kind === 'train' && !['completed', 'cancelled', 'failed'].includes(j.state));
+    const t = live.find(j => j.state === 'running') || live[0];
+    if (t) trainWatch(t);
+  }).catch(() => {});
+}
+$('trainBtn').onclick = () => toggleTrain();
+
+function paintTrain() {
+  if ($('trainPanel').hidden) return;
+  const t = trainState(), [steps, vecs] = TRAIN_PLAN[t.kind][t.speed];
+  const running = TRAIN.busy, n = t.pics.length, px = trainSize(), taken = trainTaken(t.token);
+  const card = (pic, i) => `<div class="sl-card${TRAIN.sel.has(i) ? ' on' : ''}" data-pic="${i}">
+      <div class="thumb"><img src="/api/image/file?${qs({ path: pic.path })}" alt="" loading="lazy">
+        ${running ? '' : '<button class="x" title="Take it out">\u2715</button>'}</div>
+      <b>${pic.name}</b></div>`;
+  const seg = (id, k, opts) => `<div class="seg" id="${id}" style="--n:${opts.length}">${opts.map(([v, label, title]) =>
+      `<button data-v="${v}" class="${t[k] === v ? 'on' : ''}" title="${title}">${label}</button>`).join('')}</div>`;
+  const ready = n >= 3 && !trainBad(t.token);
+  $('trainPanel').innerHTML = `<div class="rs-head">
+      <h3>Train a custom embedding</h3>
+      <div class="rs-info">${running ? `training <b>${TRAIN.job?.run_id?.replace(/^train-/, '') || ''}</b>`
+        : `<b>${n}</b> picture${n === 1 ? '' : 's'} \u00b7 ${px}px \u00b7 ${steps} steps \u00b7 ${vecs} vectors`}</div>
+      <span class="rs-btns">
+        ${running || !TRAIN.sel.size ? '' : `<button class="setbtn danger" id="tnDel" title="Take these out of the set (Delete)">Remove ${TRAIN.sel.size}</button>`}
+        ${running ? '<button class="setbtn danger" id="tnStop" title="Stop \u2014 what has trained so far is still saved">Stop</button>' : ''}
+      </span>
+      <button class="logbtn close" id="tnClose" title="Close">\u2715</button>
+    </div>
+    <div class="tndesc">20 to 30 pictures of one style, or one subject. What comes out is a word — put it in any prompt, keyframe, Look or negative.</div>
+    <div class="tnbody">
+      <div class="tnpics"><div class="tnbox pics"><div class="sl-grid" id="tnGrid">
+          ${running ? '' : `<div class="sl-card tnadd" title="Pick pictures \u2014 or drop them anywhere in here. Any size: each one is scaled on its short side and cropped square at the training size">
+            <div class="thumb">+</div><b>pictures</b></div>`}
+          ${t.pics.map(card).join('')}
+      </div></div></div>
+      <div class="tnset">
+        <label for="tnCkpt">Checkpoint</label>
+        <select class="model" id="tnCkpt" ${running ? 'disabled' : ''} title="The model this word is trained against. A word works best on the model it was trained on; on another model of the same family it still reads — they share a text encoder — but the look drifts. Base SD 1.5 travels furthest">${trainCkptOptions()}</select>
+        <label for="tnTok">Trigger word</label>
+        <input class="tntok" id="tnTok" value="${(t.token || '').replace(/"/g, '&quot;')}" placeholder="waterpaint"
+               spellcheck="false" ${running ? 'disabled' : ''}
+               title="What you type in a prompt to use it. It is the file name too, so: letters, digits, - and _, starting with a letter. Make one up \u2014 a real English word trains over a word the model already knows">
+        <div class="tntaken" id="tnTaken" hidden></div>
+        <label>What it learns</label>
+        ${seg('tnKind', 'kind', [['style', 'Style', 'A way of looking \u2014 trained against sentences that say nothing about the subject, so it can be put on anything'],
+                                 ['subject', 'Subject', 'One thing or one face \u2014 trained against sentences that say nothing about the style']])}
+        <label>How long</label>
+        ${seg('tnSpeed', 'speed', [['quality', 'Quality', `${TRAIN_PLAN[t.kind].quality[0]} steps, ${TRAIN_PLAN[t.kind].quality[1]} vectors`],
+                                   ['fast', 'Fast', `${TRAIN_PLAN[t.kind].fast[0]} steps, ${TRAIN_PLAN[t.kind].fast[1]} vectors`]])}
+        <label>Picture size</label>
+        <div class="seg" id="tnSize" style="--n:2">
+          <button data-v="512" class="${px === 512 ? 'on' : ''}" title="What SD 1.5 was trained at, and the usual size for a word">512</button>
+          <button data-v="768" class="${px === 768 ? 'on' : ''}" title="What SD 2.x-768 was trained at. About twice as long a step, and it only pays on a 768 model">768</button>
+        </div>
+        ${running ? '' : `<button class="setbtn tngo" id="tnGo" ${ready ? '' : 'disabled'}
+            title="${n < 3 ? 'at least 3 pictures' : trainBad(t.token) ? 'a trigger word first' : `trains against ${shortName(trainCkpt())}`}">${
+            'Start Training'}</button>`}
+
+      </div>
+    </div>
+    ${running ? `<div id="tnBar"><i style="width:${(TRAIN.job?.progress || 0).toFixed(1)}%"></i></div>` : ''}
+    ${TRAIN.log.length ? `<div class="tnbox log"><pre id="tnLog">${tnLogHtml(TRAIN.log)}</pre></div>` : ''}`;
+  $('trainPanel').classList.toggle('running', running);
+  // A log you have to scroll to the bottom of is a log you are reading a minute late.
+  const lg = $('tnLog'); if (lg) lg.parentElement.scrollTop = lg.parentElement.scrollHeight;
+  $('tnClose').onclick = () => toggleTrain(false);
+  $('tnStop') && ($('tnStop').onclick = () => TRAIN.job && api(`/api/jobs/${TRAIN.job.id}/cancel`, { method: 'POST' }).catch(() => {}));
+  $('tnTok') && ($('tnTok').oninput = e => { trainState().token = e.target.value.trim(); save(); paintTrainReady(); });
+  for (const [id, k] of [['tnKind', 'kind'], ['tnSpeed', 'speed'], ['tnSize', 'size']]) {
+    const el = $(id); if (!el) continue;
+    el.onclick = e => { const v = e.target.dataset.v; if (!v) return;
+                        trainState()[k] = k === 'size' ? +v : v; save(); paintTrain(); };
+  }
+  $('tnDel') && ($('tnDel').onclick = () => dropTrainPics([...TRAIN.sel]));
+  bindTrainDrop();
+  $('tnCkpt') && ($('tnCkpt').onchange = e => { trainState().ckpt = e.target.value; save(); paintTrain(); });
+  $('tnGo') && ($('tnGo').onclick = startTrain);
+  paintTrainReady();
+  $('tnGrid') && ($('tnGrid').onclick = e => {
+    if (e.target.closest('.tnadd')) return $('trainFile').click();
+    const c = e.target.closest('[data-pic]'); if (!c || running) return;
+    const i = +c.dataset.pic;
+    if (e.target.closest('.x')) return dropTrainPics([i]);
+    // Click picks, shift-click picks everything between: the Runs panel's gesture, so a stretch of
+    // a set comes out in one go instead of one x at a time.
+    if (e.shiftKey && TRAIN.last >= 0) {
+      for (let k = Math.min(TRAIN.last, i); k <= Math.max(TRAIN.last, i); k++) TRAIN.sel.add(k);
+    } else TRAIN.sel.has(i) ? TRAIN.sel.delete(i) : TRAIN.sel.add(i);
+    TRAIN.last = i; paintTrain();
+  });
+}
+// Deleting arms first, like a run card: one click to mean it, one to do it.
+function bindTrainDrop() {
+  const a = $('tnDrop'); if (!a) return;
+  a.onclick = () => {
+    const taken = trainTaken(trainState().token);
+    if (!a.classList.contains('armed')) {
+      a.classList.add('armed');
+      a.textContent = `delete ${taken.length} file${taken.length > 1 ? 's' : ''}?`;
+      return void setTimeout(() => { if (a.isConnected) { a.classList.remove('armed'); a.textContent = 'delete'; } }, 4000);
+    }
+    api('/api/embeddings/delete', { method: 'POST', headers: { 'content-type': 'application/json' },
+                                    body: JSON.stringify({ name: trainState().token }) })
+      .then(r => {
+        setStatus(`${r.deleted.length} file${r.deleted.length > 1 ? 's' : ''} deleted`, 'done');
+        delete ONCE['/api/embeddings'];
+        api('/api/embeddings').then(x => { EMBEDS = x.embeddings || []; EMBEDS_READY = true; renderControls(); paintTrain(); });
+      })
+      .catch(err => setStatus(err.message, 'bad'));
+  };
+}
+function dropTrainPics(idx) {
+  const kill = new Set(idx);
+  trainState().pics = trainState().pics.filter((_, i) => !kill.has(i));
+  TRAIN.sel.clear(); TRAIN.last = -1; save(); paintTrain();
+}
+// Shift-click would select the page's text otherwise, and a thumbnail would drag as an image.
+$('trainPanel').addEventListener('mousedown', e => { if (e.target.closest('#tnGrid .sl-card')) e.preventDefault(); });
+addEventListener('keydown', e => {
+  if ($('trainPanel').hidden || TRAIN.busy || !TRAIN.sel.size) return;
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+  if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;   // typing the trigger word
+  e.preventDefault(); dropTrainPics([...TRAIN.sel]);
+});
+// The Train button and what the word already is, without rebuilding the panel: retyping the
+// trigger should not take the caret out of the box you are typing in.
+function paintTrainReady() {
+  const t = trainState(), go = $('tnGo'), taken = trainTaken(t.token), box = $('tnTaken');
+  if (box) {
+    box.hidden = !taken.length || TRAIN.busy;
+    if (!box.hidden) {
+      box.innerHTML = `already trained \u00b7 ${taken.length} file${taken.length > 1 ? 's' : ''}` +
+        `<a id="tnDrop" title="Delete them \u2014 the word stops working in any prompt that uses it">delete</a>`;
+      bindTrainDrop();
+    }
+  }
+  if (!go) return;
+  const ready = t.pics.length >= 3 && !trainBad(t.token);
+  go.disabled = !ready;
+  // A word that exists is retrained over -- there is nothing else Train could mean -- so the
+  // button says so rather than asking.
+  go.textContent = taken.length ? 'Retrain' : 'Start Training';
+  go.title = t.pics.length < 3 ? 'at least 3 pictures' : trainBad(t.token) ? 'a trigger word first'
+           : taken.length ? `trains over ${t.token} against ${shortName(trainCkpt())}`
+           : `trains against ${shortName(trainCkpt())}`;
+}
+$('trainFile').onchange = async e => { await addTrainPics([...e.target.files]); e.target.value = ''; };
+async function addTrainPics(files) {
+  const pics = files.filter(f => /^image\//.test(f.type));
+  if (!pics.length) return;
+  setStatus(`uploading ${pics.length} picture${pics.length > 1 ? 's' : ''}\u2026`, 'live');
+  for (const f of pics) {
+    try {
+      const r = await api(`/api/upload?${qs({ filename: f.name })}`, { method: 'POST', body: f });
+      trainState().pics.push({ path: r.path, name: f.name });
+    } catch (err) { setStatus(`${f.name}: ${err.message}`, 'bad'); }
+  }
+  save(); paintTrain();
+  setStatus(`${trainState().pics.length} picture${trainState().pics.length > 1 ? 's' : ''} in the set`, 'done');
+}
+// Dropping on the panel adds to the set rather than loading a clip, which is what a drop anywhere
+// else on the page means.
+['dragover', 'dragleave', 'drop'].forEach(ev => $('trainPanel').addEventListener(ev, e => {
+  if ($('trainPanel').hidden || TRAIN.busy) return;
+  e.preventDefault(); e.stopPropagation();
+  $('trainPanel').classList.toggle('dropping', ev === 'dragover');
+  if (ev === 'drop') addTrainPics([...(e.dataTransfer?.files || [])]);
+}));
+
+async function startTrain() {
+  // A second press before the first has answered is two trainings: the GPU takes one for a quarter
+  // of an hour and the other sits behind it, having been asked for by nobody.
+  if (TRAIN.busy) return;
+  TRAIN.busy = true; paintTrain();
+  const t = trainState();
+  const body = { job: { images: t.pics.map(p => p.path), token: t.token, kind: t.kind, speed: t.speed, size: trainSize(),
+                        checkpoint: trainCkpt(), family: state.mode, overwrite: trainTaken(t.token).length > 0,
+                        vram_ceiling: vramCeiling(), seed: state.seedLock ? state.seed : 0 } };
+  TRAIN.log = [];
+  try {
+    const snap = await api('/api/train', { method: 'POST', headers: { 'content-type': 'application/json' },
+                                           body: JSON.stringify(body) });
+    trainWatch(snap);
+  } catch (err) {
+    // The server refuses everything it can know before a model loads, as a sentence.
+    TRAIN.busy = false;
+    setStatus(err.message, 'bad');
+    TRAIN.log = [err.message]; paintTrain();
+  }
+}
+// The word it just wrote, in the picker and selected. needEmbeds() is memoised against its URL --
+// it asks once a session -- so the list is fetched straight and the memo dropped with it, otherwise
+// the first thing you would do after waiting half an hour is reload the page to see it.
+async function pickTrained(token) {
+  delete ONCE['/api/embeddings'];
+  try {
+    const r = await api('/api/embeddings');
+    EMBEDS = r.embeddings || []; EMBEDS_READY = true;
+    if (EMBEDS.some(e => e.name === token)) state.embed = token;   // the final file, not a step
+    save(); renderControls(); paintSums();
+  } catch { /* the picker rescans on the next reload */ }
+}
+function trainWatch(snap) {
+  // Whatever has been logged already comes with the snapshot. Waiting for the next line instead
+  // means an empty box for twenty seconds, which reads as nothing happening.
+  TRAIN.job = snap; TRAIN.busy = true; TRAIN.log = snap.logs || TRAIN.log;
+  setStatus(`training ${snap.run_id.replace(/^train-/, '')}\u2026`, 'live');
+  paintTrain();
+  if (TRAIN.es) TRAIN.es.close();
+  const es = TRAIN.es = new EventSource(`/api/jobs/${snap.id}/events`);
+  es.onmessage = ev => {
+    const s = JSON.parse(ev.data);
+    TRAIN.job = s; TRAIN.log = s.logs || [];
+    const over = ['completed', 'cancelled', 'failed'].includes(s.state);
+    TRAIN.busy = !over;
+    if (over) {
+      es.close(); TRAIN.es = null;
+      setStatus(s.state === 'completed' ? `${s.run_id.replace(/^train-/, '')} trained \u2014 it is in the Embedding picker`
+              : s.state === 'cancelled' ? `training stopped \u2014 saved as far as it got`
+              : `training failed: ${s.error || 'see the log'}`, s.state === 'failed' ? 'bad' : 'done');
+      if (s.state === 'completed') pickTrained(s.run_id.replace(/^train-/, ''));
+    }
+    paintTrain();
+  };
+  es.onerror = () => {
+    es.close(); if (TRAIN.es === es) TRAIN.es = null;
+    // Twenty minutes is a long time to hold a connection open; a dropped one says nothing about
+    // the training. Ask the job how it is, and either pick the stream back up or let it be over.
+    setTimeout(() => {
+      if (TRAIN.es || !TRAIN.job) return;
+      api(`/api/jobs/${TRAIN.job.id}`).then(j => {
+        if (['completed', 'cancelled', 'failed'].includes(j.state)) { TRAIN.job = j; TRAIN.busy = false; paintTrain(); }
+        else trainWatch(j);
+      }).catch(() => { TRAIN.busy = false; paintTrain(); });
+    }, 2000);
+  };
+}
+
 async function loadShapeLib(intro) {
   clearTimeout(SL.timer);
   try { SL.data = await api('/api/shapes'); }
