@@ -233,6 +233,23 @@ def train(job: TrainJob, progress=lambda *a: None, cancelled: Callable[[], bool]
             fh.close()
 
 
+def _sweep(stale: set, wrote: list, out_dir, token: str, log) -> None:
+    """Delete what the run before left behind that this one did not write over.
+
+    Only ever called once this run has a final file on disk, so a training that fails or is stopped
+    early leaves the old word exactly as it was.
+    """
+    kept = {f.name for f in wrote}
+    gone = [n for n in stale if n not in kept]
+    for n in gone:
+        try:
+            (Path(out_dir) / n).unlink()
+        except OSError:
+            pass
+    if gone:
+        log(f"cleared {len(gone)} file{'s' * (len(gone) > 1)} left over from the previous {token}")
+
+
 def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable[[str], None]) -> Path:
     """Train `job.token` on `job.images` and write it into the embeddings folder.
 
@@ -250,24 +267,44 @@ def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable
     rng = random.Random(job.seed or 0)
     torch.manual_seed(job.seed or 0)
 
-    # Training over a word means replacing it, not layering on top of it: a previous run that went
-    # further would leave steps behind that this one never writes, and they would read as steps of
-    # the new word. They go first, now that check() has let the job through.
-    if job.overwrite and (old := existing(job)):
-        for f in old:
-            try:
-                f.unlink()
-            except OSError:
-                pass
-        log(f"replacing {job.token}: {len(old)} file{'s' * (len(old) > 1)} from before are gone")
+    # Training over a word replaces it, and the replacing happens at the END. Deleting first cost
+    # a finished word to a training that then could not load its checkpoint: twelve files gone and
+    # nothing to show for it. What this run writes overwrites by name as it goes; what is left of
+    # the run before -- steps past this one's length -- is cleared once there is something to clear
+    # it for. Nothing is deleted on a run that never got going.
+    stale = {f.name for f in existing(job)} if job.overwrite else set()
+    if stale:
+        log(f"training over {job.token}: {len(stale)} file{'s' * (len(stale) > 1)} from before, "
+            f"replaced as this run writes them")
+    wrote: list[Path] = []
 
     progress("loading", 0, steps, "loading the model")
     vram.check(job.vram_ceiling, "before loading")
+    # The same loading the renderer does, or a checkpoint that renders will not train. SD 2 needs
+    # the community architecture config (Stability took its repos off the Hub), and an SD 2 .ckpt
+    # is a pytorch-lightning pickle that diffusers' strict loader refuses outright -- it is
+    # converted once to fp16 safetensors under models/converted, which is the same cache a render
+    # fills and reads.
+    source, extra = job.checkpoint, {}
+    if job.family == "sd2":
+        from models import ckpt_to_safetensors, converted_path, sd2_prediction
+
+        v = sd2_prediction(Path(job.checkpoint)) == "v_prediction"
+        extra["config"] = "sd2-community/stable-diffusion-2-1" if v else "sd2-community/stable-diffusion-2-1-base"
+        if job.checkpoint.lower().endswith(".ckpt"):
+            conv = converted_path(Path(job.checkpoint), Path(__file__).resolve().parents[1] / "models" / "converted")
+            if not conv.is_file():
+                log(f"converting {Path(job.checkpoint).name} to safetensors (once)")
+            source = str(conv if conv.is_file() else ckpt_to_safetensors(Path(job.checkpoint), conv, log))
     pipe = diffusers.StableDiffusionPipeline.from_single_file(
-        job.checkpoint, torch_dtype=torch.float16, disable_mmap=True,     # mmap on a HDD = access violation
-        safety_checker=None, requires_safety_checker=False)
+        source, torch_dtype=torch.float16, disable_mmap=True,     # mmap on a HDD = access violation
+        safety_checker=None, requires_safety_checker=False, **extra)
     tok, enc, vae, unet = pipe.tokenizer, pipe.text_encoder, pipe.vae, pipe.unet
-    sched = diffusers.DDPMScheduler.from_config(pipe.scheduler.config)    # the training schedule, not the sampler's
+    sched_kw = {}
+    if job.family == "sd2":                      # 768-v models predict v, 512 base models noise
+        from models import sd2_prediction
+        sched_kw["prediction_type"] = sd2_prediction(Path(job.checkpoint))
+    sched = diffusers.DDPMScheduler.from_config(pipe.scheduler.config, **sched_kw)   # training's schedule, not the sampler's
     pred_type = getattr(sched.config, "prediction_type", "epsilon")
 
     # The new word, as `vectors` tokens: the trigger itself plus token_1, token_2... which is the
@@ -366,7 +403,7 @@ def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable
         if done % 10 == 0 or done == steps:
             progress("training", done, steps, f"step {done}/{steps}")
         if done % every == 0 and done < steps:
-            save(dest_path(job, done), table.detach()[ids])
+            wrote.append(save(dest_path(job, done), table.detach()[ids]))
             log(f"saved {job.token}-{done} · step {done} is pickable in the Embedding row")
         if time.time() - last > 20:
             mean = sum(losses[-200:]) / len(losses[-200:])
@@ -378,6 +415,9 @@ def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable
     if not done:
         raise TrainError("stopped before the first step — nothing was trained")
     out = save(dest_path(job), table.detach()[ids])
+    wrote.append(out)
+    # Only now, with a final file on disk, is anything of the run before deleted.
+    _sweep(stale, wrote, job.out_dir, job.token, log)
     took = time.time() - t0
     m, s = divmod(round(took), 60)
     log(f"wrote {out.name} · {vectors} vector{'s' * (vectors > 1)} · {done}/{steps} steps · {m}m {s:02d}s"

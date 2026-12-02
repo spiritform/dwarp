@@ -30,6 +30,20 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   on the file NAME, so a `waterpaint.pt` from 2023 and a new `waterpaint.safetensors` are one word
   with two files and one of them invisible.
 
+- **Training against an SD 2 checkpoint works, and training over a word is no longer destructive.**
+  The trainer loaded its checkpoint the way nothing else in DWARP does, so an SD 2.1 `.ckpt` — a
+  pytorch-lightning pickle that PyTorch 2.6 refuses to unpickle by default — failed on a model that
+  renders perfectly well. It now loads exactly the way a render does: the community architecture
+  config, and a one-time conversion to fp16 safetensors under `models/converted`, which is the same
+  cache a render fills and reads. It also takes `prediction_type` from the same place, which matters
+  more than the loading: a 768-v model predicts **v**, not noise, and training it against epsilon
+  would have produced a confident and useless word.
+
+  And **Retrain** cleared the old files before the model loaded, so a training that could never
+  start took a finished word with it. The run now writes over the old names as it goes, and only
+  once a final file is on disk does it sweep up what the run before left behind. A training that
+  fails, or is stopped before the first step, leaves the word exactly as it was.
+
 - **A training writes its log to a file as it goes.** `<embeddings>/<word>.log`, flushed a line at
   a time, with the traceback of anything that escapes. The job log lives in the server's memory, so
   a machine that locks up or loses power takes it with it — and the line you needed is the last
