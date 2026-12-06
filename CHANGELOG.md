@@ -2,6 +2,19 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-05
+
+- **Clouds and Ink mattes draw again.** Picking either of the two noise patterns for a matte or a
+  mask failed with `_fbm() takes 4 positional arguments but 5 positional arguments were given`.
+  They had never worked: the call passed a state dict and a random generator the noise does not
+  take, on the idea that a boiling field has to be carried from frame to frame. It does not — each
+  lattice is drawn from the seed and the frame it belongs to, so any frame can be painted on its
+  own. The other seven patterns were unaffected.
+
+- **A still rendered with AnimateDiff is as long as you set it.** The length on a picture source was
+  honoured by Warp and Boil but not by AnimateDiff, so a still came out a single frame whatever you
+  asked for.
+
 ## 2026-12-01
 
 - **Style / subject training with custom embeddings.** `+Create`, beside **Embedding** in the Style card, opens a panel over

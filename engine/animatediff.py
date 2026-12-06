@@ -366,6 +366,12 @@ def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live
             log(f"image -> video: animating {Path(job.init_image).name} for {n} frames (camera still: the motion module and prompt move it)")
     else:
         src_paths = extract_frames(job, out / "src")
+        # A picture as the source is one frame, and the length is the one you asked for -- the same
+        # repeat the warp does. Without it a still came out as a single frame: the one frame was
+        # padded to a 16-frame window below, which the motion module needs, and the fifteen padding
+        # frames are thrown away afterwards because they are not real source frames.
+        if len(src_paths) == 1 and job.source_frames > 1:
+            src_paths = src_paths * job.source_frames
     if job.shape:
         log("note: Shape isn't used with Motion (AnimateDiff) — Warp or Boil take it")
     # The stack is composited frame by frame by the warp, over the frame it has just painted. A

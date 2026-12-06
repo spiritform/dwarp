@@ -71,25 +71,26 @@ def legend(pattern: str) -> str:
     return ", ".join(f"{NAMES[i]} is <Video {i + 1}>" for i in range(int(p.get("colours", 2))))
 
 
+NOISE_SEED = 11          # the clouds/ink field is the same field every time, so a mask caches
+
+
 def _ease(t: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def _noise(img, pattern: str, e: float, w: int, h: int, amount: float, c0, c1, st: dict):
+def _noise(img, pattern: str, e: float, w: int, h: int, amount: float, c0, c1):
     """The two patterns that are a field rather than a shape, painted straight into the frame.
 
     The value noise is the pulse layers' own -- one module, one kind of noise, and a cloud here
-    boils at the same rate as a cloud there. `st` carries the lattices from frame to frame, which is
-    what makes it boil instead of flicker; it belongs to one clip and is made in make().
+    boils at the same rate as a cloud there. Nothing is carried from frame to frame: _fbm draws
+    each lattice from the seed and where `e` has got to, so any frame can be drawn on its own.
     """
     import numpy as np
     from PIL import Image
 
     from engine.pulse import _fbm              # the same value noise the pulse patterns are built on
 
-    if "rng" not in st:
-        st["rng"] = np.random.default_rng(11)
-    v = _fbm(st, w, h, e * 4.0, st["rng"], octaves=4, cells=3.0)
+    v = _fbm(w, h, e * 4.0, NOISE_SEED, octaves=4, cells=3.0)
     if pattern == "ink":
         y, x = np.ogrid[0:h, 0:w]
         far = max(1.0, math.hypot(w, h) / 2.0)
@@ -104,14 +105,14 @@ def _noise(img, pattern: str, e: float, w: int, h: int, amount: float, c0, c1, s
     img.paste(Image.fromarray(rgb))
 
 
-def _draw(img, d, pattern: str, t: float, w: int, h: int, amount: float, palette=None, st=None):
+def _draw(img, d, pattern: str, t: float, w: int, h: int, amount: float, palette=None):
     """One frame of the mask, in pixels. `t` is 0..1 through the clip, and every pattern is
     somewhere on its way from all of c0 to all of c1 as that runs."""
     e, s = _ease(t), min(w, h)
     c0, c1, c2 = palette or COLOURS
     far = math.hypot(w, h) / 2.0                 # the middle to a corner: this big covers everything
     if pattern in ("clouds", "ink"):
-        return _noise(img, pattern, e, w, h, amount, c0, c1, st if st is not None else {})
+        return _noise(img, pattern, e, w, h, amount, c0, c1)
     if pattern == "wipe":
         d.rectangle([0, 0, w, h], fill=c0)
         d.rectangle([0, 0, int(w * e * amount), h], fill=c1)
@@ -242,12 +243,11 @@ def make(dest_dir: Path, *, pattern: str = "circle", width: int = 848, height: i
         # flat colour, so the encoder is told to keep the edges rather than smooth them away
         cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "12", "-preset", "veryfast", str(tmp)]
         pipe = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-        st: dict = {}                            # the noise patterns' lattices, one clip's worth
         try:
             for i in range(frames):
                 img = Image.new("RGB", (dw, dh), palette[0])
                 _draw(img, ImageDraw.Draw(img), p["id"], i / max(1, frames - 1), dw, dh, amount,
-                      palette, st)
+                      palette)
                 pipe.stdin.write(img.tobytes())
         finally:
             pipe.stdin.close()
