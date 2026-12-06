@@ -361,6 +361,57 @@ def fps(run_id: str, meta: dict | None = None) -> float:
 
 
 _ROWS: dict[str, tuple[tuple, dict]] = {}      # run id -> (the times it was read at, its strip row)
+_CARDS: dict[str, tuple[tuple, dict]] = {}     # run id -> (the times it was read at, its catalog entry)
+_ROWS_FILE = RENDERS / ".rows.json"
+_ROWS_LOCK = threading.Lock()
+_ROWS_LOADED = False
+_ROWS_DIRTY = False
+
+
+def _rows_load() -> None:
+    """Bring the strip's rows and the grid's cards back from the last time the server ran.
+
+    The memo above already spares a finished run from being re-read, but it lives in the process:
+    every restart threw away every row and rebuilt the strip from nothing. That is cheap on an SSD
+    and dreadful on a spinning disk over USB, which is where a renders folder usually ends up --
+    a thousand runs meant enumerating every frame of every one of them before the page had a strip
+    to draw, and each of those is a seek -- the grid pays it over every run, hidden ones included.
+    Kept here, a cold start reads one file and then only stats the few things each entry is keyed
+    on; no run folder is listed unless its key moved.
+
+    The key does all the work of deciding what is still true, so a stale or hand-edited file costs
+    correctness nothing: a row whose key no longer matches is simply rebuilt, as it would have been.
+    """
+    global _ROWS_LOADED
+    if _ROWS_LOADED:
+        return
+    _ROWS_LOADED = True                        # a broken file is read once, not once per request
+    try:
+        saved = json.loads(_ROWS_FILE.read_text(encoding="utf-8"))
+        if saved.get("v") != 1:
+            return
+        for memo, name in ((_ROWS, "rows"), (_CARDS, "cards")):
+            for rid, pair in (saved.get(name) or {}).items():
+                memo.setdefault(rid, (tuple(pair["key"]), pair["row"]))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass                                   # no file yet, or one from another version: rebuild
+
+
+def _rows_save() -> None:
+    """Write the rows out, atomically, and only when they have moved."""
+    global _ROWS_DIRTY
+    if not _ROWS_DIRTY:
+        return
+    _ROWS_DIRTY = False
+    tmp = _ROWS_FILE.with_suffix(".json.part")
+    try:
+        out = {"v": 1}
+        for memo, name in ((_ROWS, "rows"), (_CARDS, "cards")):
+            out[name] = {rid: {"key": list(key), "row": row} for rid, (key, row) in memo.items()}
+        tmp.write_text(json.dumps(out), encoding="utf-8")
+        os.replace(tmp, _ROWS_FILE)            # a reader sees the old file or the new one, never half
+    except OSError:
+        tmp.unlink(missing_ok=True)            # a full or read-only disk: the strip still works
 
 
 def _frames_at(run_id: str) -> tuple[int, int | None, float]:
@@ -421,11 +472,16 @@ def summary(run_id: str) -> dict:
         "sound": bool(video) and has_sound(run_id),
         "seed": (meta.get("ui") or {}).get("seed"),
     }
+    global _ROWS_DIRTY
     _ROWS[run_id] = (key, row)
+    _ROWS_DIRTY = True
     return row
 
 
 def list_runs() -> list[dict]:
+    global _ROWS_DIRTY
+    with _ROWS_LOCK:
+        _rows_load()
     ids = list(index(fresh=True))
     if LEGACY.is_dir():
         ids += ["v" + p.name for p in LEGACY.iterdir() if p.is_dir() and p.name.isdigit()]
@@ -439,6 +495,9 @@ def list_runs() -> list[dict]:
             pass
     for gone in set(_ROWS) - set(ids):         # a deleted run does not keep its row forever
         _ROWS.pop(gone, None)
+        _ROWS_DIRTY = True
+    with _ROWS_LOCK:
+        _rows_save()
     return sorted(runs, key=lambda r: r["modified"], reverse=True)
 
 
@@ -473,9 +532,6 @@ class _nothing:
     def __exit__(self, *a): return False
 
 
-_CARDS: dict[str, tuple[tuple, dict]] = {}     # run id -> (the times it was read at, its catalog entry)
-
-
 def _mtime(path: Path) -> float:
     try:
         return path.stat().st_mtime
@@ -485,6 +541,9 @@ def _mtime(path: Path) -> float:
 
 def catalog() -> list[dict]:
     """Every run, hidden ones too, kept light (no per-frame stat) so a thousand runs list quickly."""
+    global _ROWS_DIRTY
+    with _ROWS_LOCK:
+        _rows_load()
     out = []
     ids = list(index(fresh=True))
     ids += ["v" + p.name for p in LEGACY.iterdir() if p.is_dir() and p.name.isdigit()] if LEGACY.is_dir() else []
@@ -511,11 +570,15 @@ def catalog() -> list[dict]:
             card = {"id": rid, "label": meta.get("label", ""), "kind": _kind(meta), "frames": len(frames),
                     "last_frame": frames[-1] if frames else None, "modified": key[0], "legacy": is_legacy(rid)}
             _CARDS[rid] = (key, card)
+            _ROWS_DIRTY = True
             out.append({**card, "hidden": is_hidden(rid)})
         except (RunNotFound, OSError, ValueError):
             pass
     for gone in set(_CARDS) - set(ids):
         _CARDS.pop(gone, None)
+        _ROWS_DIRTY = True
+    with _ROWS_LOCK:
+        _rows_save()
     # latest first by run number (new runs count up); old VibeWarp runs after
     return sorted(out, key=lambda r: (not r["legacy"], int(r["id"].lstrip("v"))), reverse=True)
 
@@ -635,7 +698,10 @@ def purge(run_id: str) -> int:
     freed = _SIZES.pop(run_id, (0, None))[1]
     if freed is None:
         freed = dir_size(path)
+    global _ROWS_DIRTY
     _CARDS.pop(run_id, None)
+    _ROWS.pop(run_id, None)
+    _ROWS_DIRTY = True                         # the saved copy must not outlive the run
     try:
         TRASH.mkdir(parents=True, exist_ok=True)
         os.rename(path, TRASH / f"{run_id}-{int(time.time() * 1000):x}")

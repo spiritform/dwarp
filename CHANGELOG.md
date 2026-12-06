@@ -2,6 +2,17 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-06
+
+- **The Runs strip and the media grid open at once after a restart.** Both were already remembered
+  against the times of the files they are built from, so a second look cost nothing — but that memory
+  lived in the server process, and every restart threw it away and read every run folder again. On a
+  renders folder sitting on an external drive that meant a wait before the page had anything to show.
+  The same memory is now kept in a file beside the runs, so a restart reads one file instead of
+  listing a thousand folders: measured here, the grid went from 33 seconds to 0.24, and the strip
+  from 9.6 to 0.13. Nothing is trusted blindly — a run whose files have moved since is read again,
+  exactly as before.
+
 ## 2026-12-05
 
 - **Clouds and Ink mattes draw again.** Picking either of the two noise patterns for a matte or a
