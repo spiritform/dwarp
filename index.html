@@ -1984,8 +1984,11 @@ function renderT2V() {
   $('t2vLen').oninput = e => { state.t2vLen = +e.target.value; paintT2V(); save(); };
   // Redrawn when the drag ends, not on every step of it: a drawn layer is cut to the render's
   // length, and recutting it per pixel of slider is ffmpeg forty times for one decision.
-  $('t2vLen').onchange = () => freshenLayers();
-  $('t2vAspect').onclick = e => { const a = e.target.dataset.a; if (!a) return; state.t2vAspect = a; paintT2V(); save(); freshenLayers(); };
+  $('t2vLen').onchange = () => freshenLayers().then(() => needPlate());
+  // The stack IS the source here, so the shape of the render is the shape it was flattened at:
+  // asking for the plate again is what makes the Aspect button mean anything.
+  $('t2vAspect').onclick = e => { const a = e.target.dataset.a; if (!a) return;
+    state.t2vAspect = a; paintT2V(); save(); freshenLayers().then(() => needPlate()); };
   $('onN').onclick = e => { const n = +e.target.dataset.n; if (!n) return; state.onN = n; paintT2V(); save(); };
   ($('pick') || $('swap'))?.addEventListener('click', () => $('fileInput').click());
   $('imgDel')?.addEventListener('click', () => {   // nothing loaded is the prompt on its own
@@ -4606,70 +4609,107 @@ function renderLayers() {
 // With a stack on, the thing being rendered is not the clip -- it is the clip with everything laid
 // over it. So Source shows that. The server composites it and names it after what is in it, so this
 // asks on every change and gets the same file back unless something actually moved.
-var PLATE = null, PLATE_WANT = '', PLATE_ERR = '', plateTimer = null;
+var PLATE = null, PLATE_WANT = '', PLATE_KEY = '', PLATE_ERR = '', plateTimer = null;
+// What the flatten is asked for: the stack, and the box and length to lay it in. Written once,
+// because the key below has to be the whole question -- Aspect moved and nothing in the stack did,
+// so a key made of the stack alone said "same plate" and the render went out at the old shape.
+function plateBody() {
+  const [w, h] = t2vDims(state.size);
+  // A picture has no length, so both of the cases that make one go through the same endpoint:
+  // a still dropped into Image -> Video with the stack over it, and a stack in Text -> Video
+  // that turned out to be a picture in its own right.
+  if (stillBase()) return { layers: plateJob(), width: w, height: h };
+  // Standing on nothing, the stack has no size and no length of its own, so both are the
+  // render's: the size the panel is set to and the length Size / Duration asks for. This
+  // clip IS the input -- it is not a preview of one.
+  if (state.t2v) return { layers: plateJob(), width: w, height: h, frames: laneFrames(), fps: T2V_FPS };
+  // A picture at the bottom is one frame, so the flatten cannot read the length off it:
+  // the length is the one the picture was given, and it has to be said out loud.
+  if (stillClip()) return { layers: plateJob(), width: state.clip.source.width,
+                            height: state.clip.source.height, frames: stillFrames(), fps: STILL_FPS };
+  return { layers: plateJob() };            // a clip: the flatten takes its size and length
+}
 function plateKey() {
   const st = plateJob();
   // The picture half and the render half flatten through different endpoints at different sizes,
   // so which half this is belongs in the key: a stack that stops covering is a different plate.
-  return st.length ? JSON.stringify([t2vPicture(), st]) : '';
+  return st.length ? JSON.stringify([t2vPicture(), stillBase(), plateBody()]) : '';
+}
+// The flatten in flight: the promise handed to anyone who cannot go on without the plate, and the
+// call that settles it. A later ask supersedes an earlier one and settles it either way, so nobody
+// waits for a flatten that was called off -- they look again and wait for the one that replaced it.
+var platePending = null, plateSettle = null;
+// Is there a plate to make at all? Text -> Video with the stack only laid OVER the frame has
+// nothing to flatten it onto: the composite belongs to the engine, frame by frame.
+function plateWanted() {
+  if (state.t2v && !stillBase() && !t2vPicture()) return false;
+  return plateKey() !== '';
+}
+// The plate on hand is not the plate this panel describes. Only asked where the plate IS the
+// render's input -- over a loaded clip it is a preview, and the engine composites the stack itself.
+function plateStale() { return stackSrc() && t2vPicture() && plateKey() !== PLATE_KEY; }
+function plateDrop() {                       // whatever was in flight is no longer owed to anyone
+  if (plateSettle) { plateSettle(); plateSettle = null; }
+  platePending = null;
 }
 function needPlate(now) {
   // Text -> Video has nothing to flatten the stack onto. The frame it is laid over is the one
   // being painted, so the composite belongs to the engine and happens frame by frame; there is no
   // plate to make and nothing on the stage for one to be. The layer's own tile plays the beat.
-  if (state.t2v && !stillBase() && !t2vPicture()) {
+  if (!plateWanted()) {
     const had = !!PLATE;
-    PLATE = null; PLATE_WANT = '';
+    PLATE = null; PLATE_WANT = ''; PLATE_KEY = '';
     // It was the picture a moment ago and the stage was showing it. With nothing to start from
     // there is nothing for the Source tab to be, so it goes back to the placeholder rather than
     // holding a still of a stack that is an overlay again.
     if (had && !viewRun && view === 'src') clearStage();
-    return;
+    return Promise.resolve();
   }
   const want = plateKey();
-  if (want === PLATE_WANT) return;
+  if (want === PLATE_WANT) {
+    // Already asking for exactly this one. Someone who needs it this instant brings it forward
+    // rather than sitting out the rest of the debounce.
+    if (now && plateTimer) { clearTimeout(plateTimer); plateTimer = setTimeout(plateGo, 0); }
+    return platePending || Promise.resolve();
+  }
   PLATE_WANT = want;
-  clearTimeout(plateTimer);
-  if (!want) { PLATE = null; return repaintSource(); }
-  plateTimer = setTimeout(() => {
-    const asked = want;
-    PLATE_ERR = '';
-    setStatus('compositing the layers\u2026', 'live');
-    // A picture has no length, so both of the cases that make one go through the same endpoint:
-    // a still dropped into Image -> Video with the stack over it, and a stack in Text -> Video
-    // that turned out to be a picture in its own right.
-    const asPic = stillBase();
-    api(asPic ? '/api/layers/still' : '/api/layers/plate',
-        { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(asPic
-            ? { layers: plateJob(), width: t2vDims(state.size)[0], height: t2vDims(state.size)[1] }
-            // Standing on nothing, the stack has no size and no length of its own, so both are the
-            // render's: the size the panel is set to and the length Size / Duration asks for. This
-            // clip IS the input -- it is not a preview of one.
-            : state.t2v
-              ? { layers: plateJob(), width: t2vDims(state.size)[0], height: t2vDims(state.size)[1],
-                  frames: laneFrames(), fps: T2V_FPS }
-            // A picture at the bottom is one frame, so the flatten cannot read the length off it:
-            // the length is the one the picture was given, and it has to be said out loud.
-            : stillClip()
-              ? { layers: plateJob(), width: state.clip.source.width, height: state.clip.source.height,
-                  frames: stillFrames(), fps: STILL_FPS }
-              : { layers: plateJob() }) })
-      .then(r => {
-        if (asked !== PLATE_WANT) return;            // something moved while it was compositing
-        PLATE = r; setStatus(`plate \u00b7 ${r.layers} layers \u00b7 ${r.width}\u00d7${r.height}`, 'done');
-        repaintSource(); plateLanded();
-      })
-      .catch(e => {
-        if (asked !== PLATE_WANT) return;          // something moved; that request owns the answer
-        // A flatten that failed is not a flatten still running, and the key it failed on would
-        // match for ever -- so nothing would ever ask again. Forget it, and let the next change
-        // to the stack have another go.
-        PLATE = null; PLATE_ERR = e.message || 'the flatten failed'; PLATE_WANT = '';
-        setStatus('could not composite the layers: ' + PLATE_ERR, 'bad');
-        plateLanded();
-      });
-  }, now ? 0 : 900);   // a flatten is ffmpeg over the whole clip: not once per nudge
+  clearTimeout(plateTimer); plateTimer = null;
+  plateDrop();
+  if (!want) { PLATE = null; PLATE_KEY = ''; repaintSource(); return Promise.resolve(); }
+  platePending = new Promise(settled => { plateSettle = settled; });
+  plateTimer = setTimeout(plateGo, now ? 0 : 900);   // a flatten is ffmpeg over the whole clip: not once per nudge
+  return platePending;
+}
+function plateGo() {
+  const asked = PLATE_WANT, settle = plateSettle, mine = platePending;
+  plateTimer = null; plateSettle = null;
+  PLATE_ERR = '';
+  setStatus('compositing the layers\u2026', 'live');
+  // A picture has no length, so both of the cases that make one go through the same endpoint:
+  // a still dropped into Image -> Video with the stack over it, and a stack in Text -> Video
+  // that turned out to be a picture in its own right.
+  const asPic = stillBase();
+  api(asPic ? '/api/layers/still' : '/api/layers/plate',
+      { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(plateBody()) })
+    .then(r => {
+      if (asked !== PLATE_WANT) return;            // something moved while it was compositing
+      PLATE = r; PLATE_KEY = asked;                // what this plate IS, so nothing reads a stale one
+      setStatus(`plate \u00b7 ${r.layers} layers \u00b7 ${r.width}\u00d7${r.height}`, 'done');
+      repaintSource(); plateLanded();
+    })
+    .catch(e => {
+      if (asked !== PLATE_WANT) return;          // something moved; that request owns the answer
+      // A flatten that failed is not a flatten still running, and the key it failed on would
+      // match for ever -- so nothing would ever ask again. Forget it, and let the next change
+      // to the stack have another go.
+      PLATE = null; PLATE_KEY = ''; PLATE_ERR = e.message || 'the flatten failed'; PLATE_WANT = '';
+      setStatus('could not composite the layers: ' + PLATE_ERR, 'bad');
+      plateLanded();
+    })
+    // Whoever was waiting for THIS flatten is let go, whether it landed or not; if another has
+    // been asked for since, that one is the pending flatten now and is left alone.
+    .finally(() => { if (platePending === mine) platePending = null; if (settle) settle(); });
 }
 // In Text -> Video the flatten IS the input: until it lands there is no source, and the moment it
 // does there is one. That changes what the panel offers -- Warp / Boil / ADiff, Source mix, Frame
@@ -6886,7 +6926,8 @@ $('size').onmouseover = e => {
 };
 // freshenLayers: in Text -> Video the frame's shape IS the render's, so a drawn layer that was cut
 // to the old one has to be cut again. Over a clip nothing is stale and it does nothing.
-$('size').onclick = e => { if (!e.target.dataset.s) return; state.size = +e.target.dataset.s; renderControls(); paintT2V(); save(); freshenLayers(); };
+$('size').onclick = e => { if (!e.target.dataset.s) return; state.size = +e.target.dataset.s;
+  renderControls(); paintT2V(); save(); freshenLayers().then(() => needPlate()); };
 
 function fmtDur(s) { return s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`; }
 function spf(size) {
@@ -8146,6 +8187,18 @@ async function startJob(kind) {
   if (kind !== 'refine' && isH3() && h3Vids().some(v => v.mask && maskStale(v))) {
     setStatus('redrawing the mask for this render…', 'live');
     await freshenMasks();                      // a map of the frame has to be the frame's own shape
+  }
+  // The stack IS the source here, and it was flattened into a clip of a particular shape and
+  // length -- the render's. Move Aspect or Size and hit Render inside the gap before the new
+  // flatten lands and the job goes out reading the old plate, so a 9:16 render comes out square.
+  // Same bargain as the field above: a second now, against a render wrong all the way through.
+  for (let i = 0; i < 3 && kind !== 'refine' && plateStale(); i++) {
+    setStatus('compositing the layers for this render\u2026', 'live');
+    await needPlate(true);
+  }
+  if (kind !== 'refine' && plateStale()) {
+    setStatus('could not composite the layers' + (PLATE_ERR ? ': ' + PLATE_ERR : ''), 'bad');
+    return;
   }
   setButtons(true);
   setStatus(`${name} · starting…`, 'live'); setBusy(true, 'starting…');

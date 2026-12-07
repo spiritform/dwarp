@@ -4,6 +4,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-06
 
+- **Aspect means something again when the layer stack is the source.** With a stack standing on
+  nothing, the thing rendered is the clip the stack is flattened into — and that flatten happens at
+  the render's own shape and length. The page decided whether to flatten again by looking only at
+  the layers, so moving Aspect to 9:16, or Size to 768, changed nothing it could see: the old square
+  plate stayed, and the render came out square. The shape and the length are part of that question
+  now, and Render waits for a flatten still in flight rather than going out reading the plate it
+  replaces.
+
 - **The Runs strip and the media grid open at once after a restart.** Both were already remembered
   against the times of the files they are built from, so a second look cost nothing — but that memory
   lived in the server process, and every restart threw it away and read every run folder again. On a
