@@ -1,0 +1,47 @@
+{
+  "423": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    },
+    "_meta": {
+      "title": "LoadImage (Picture 1)"
+    }
+  },
+  "424": {
+    "class_type": "Flux3ImageToVideoNode",
+    "inputs": {
+      "prompt": "",
+      "keyframes.image_0": [
+        "423",
+        0
+      ],
+      "placement": "spread across the clip",
+      "aspect_ratio": "auto",
+      "duration": "5",
+      "resolution": "720p",
+      "generate_audio": true,
+      "safety_tolerance": 2,
+      "seed": 42
+    },
+    "_meta": {
+      "title": "Flux 3 Image to Video"
+    }
+  },
+  "422": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "filename_prefix": "video/dwarp_flux3",
+      "format": "auto",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "424",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SaveVideo"
+    }
+  }
+}

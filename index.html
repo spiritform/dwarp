@@ -993,6 +993,11 @@
   .run.armed .xq { display: block; }
   .run b { display: block; font-size: 11px; font-weight: 600; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .run span { color: var(--faint); font-size: 10px; }
+  /* An enhance in flight, standing in the strip as the run it is about to make. There are no files
+     behind it yet, so there is nothing to click, drag, select or remove -- it is black with a badge,
+     which is what a render looks like in its first seconds too. */
+  .run.pending { pointer-events: none; }
+  .run.pending span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* first load: grey placeholder cells with a slow shimmer until the list arrives */
   .runs.loading { overflow: hidden; pointer-events: none; }
   .run.ghost .thumb, .run.ghost b, .run.ghost span { background: #1b1b20; position: relative; overflow: hidden; }
@@ -8171,7 +8176,12 @@ addEventListener('keydown', e => {
 async function startJob(kind) {
   const name = { frame: 'frame', test: 'preview', render: 'render', refine: 'refine' }[kind];   // shown in status + run labels
   if (kind !== 'refine' && !state.clip && !state.t2v && !isH3()) { setStatus('drop a video first', 'bad'); return; }
-  if (isH3() && !state.clip && !h3Refs().filter(Boolean).length) { setStatus('H3 needs a clip, or a reference picture', 'bad'); return; }
+  // A workflow with no clip slot starts from its pictures and nothing else, and its model node
+  // wants at least one -- so a clip sitting in the panel from the last workflow is not a source for
+  // this one, and saying so here costs nothing where finding out from the graph checker costs a job.
+  if (isH3() && !(wf().video && state.clip) && !h3Refs().filter(Boolean).length) {
+    setStatus(wf().video ? 'this workflow needs a clip, or a reference picture'
+                         : 'this workflow needs a reference picture', 'bad'); return; }
   // Comfy brings its own inputs; the Image -> Video slot belongs to the local modes and must not gate it
   if (kind !== 'refine' && state.i2v && !state.image && !isH3()) { setStatus('drop an image first', 'bad'); return; }
   if (job && !['completed', 'cancelled', 'failed'].includes(job.state)) return;
@@ -9661,7 +9671,7 @@ async function refreshRuns() {
   // A strip full of cards is a strip full of thumbnail requests, and the ones off the right-hand
   // edge are not being looked at yet. Draw what fits, then feed in the rest between frames.
   const gen = ++runsFill;
-  box.innerHTML = runsCache.slice(0, RUNS_FIRST).map(runCard).join('');
+  box.innerHTML = pendingCard() + runsCache.slice(0, RUNS_FIRST).map(runCard).join('');
   // The first paint is twelve cards wide, so a place further right than that is clamped here and
   // reached again in fillRuns, once the chunk it was in has been appended.
   box.scrollLeft = keep;
@@ -9691,18 +9701,38 @@ function aspectLabel(w, h) {
 // armed or on screen.
 function runCard(r) {
   const when = new Date(r.modified * 1000);
-  // An enhance works on the run it came from and only makes its own at the end, so while it runs
-  // the card to mark is the source's. It is the same badge a render gets: the strip is where you
-  // look to see what the machine is doing, whichever of the two is doing it.
-  const live = (working(job) && job.run_id === r.id) || (working(postJob) && postJob.run_id === r.id);
-  const doing = working(job) && job.run_id === r.id ? 'live' : postJob?.kind === 'cloud' ? 'cloud' : 'enhance';
+  // A render badges the run it is painting, because that run exists from the first frame. An
+  // enhance reads one run and makes another, and used to badge the one it was reading -- see
+  // pendingCard: it stands in the strip as the run it is making instead, like any other generation.
+  const live = working(job) && job.run_id === r.id;
   const thumb = r.frames ? `<img src="${thumbSrc(r)}" alt="" loading="lazy">` : '';
   const stamp = `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   return `<div class="run ${r.id === armedId ? 'armed' : ''} ${r.id === viewRun ? 'on' : ''} ${selected.has(r.id) ? 'sel' : ''} ${doomedIds.includes(r.id) ? 'doomed' : ''} ${removingIds.includes(r.id) ? 'removing' : ''}" data-id="${r.id}">
-      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf ${doing}</span>` : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x" title="${r.id === armedId ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'}">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
+      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf live</span>` : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x" title="${r.id === armedId ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'}">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
       <b>${runLabel(r.label, r.id)}</b>
       <span title="${stamp}">${[`${r.frames}f`, aspectLabel(r.width, r.height),
           r.width && r.height ? Math.max(r.width, r.height) : stamp].filter(Boolean).join(' \u00b7 ')}</span></div>`;
+}
+// An enhance only becomes a run at the very end -- the mp4 has to exist before it can be adopted --
+// so for the minutes before that the strip said nothing and the only sign of it was a line in the
+// status bar. The run it is going to make stands there from the start instead: black, badged, named
+// for what it will be called, with whatever it is doing underneath. The real card takes its place.
+function pendingCard() {
+  if (!working(postJob) || !postJob.run_id) return '';      // a tracks job makes no run
+  const cloud = postJob.kind === 'cloud';
+  // What it will be called when it lands: runs.adopt names it "<verb> · <what it came from>". The
+  // verb is in the file it is writing -- a local upscale writes x2-something.mp4, a smooth does not.
+  const verb = cloud || /^x\d/.test(postJob.output || '') ? 'upscale' : 'smooth';
+  const src = runsCache.find(r => r.id === postJob.run_id);
+  const came = runLabel(src?.label, postJob.run_id).split(' \u00b7 ')[0];
+  return `<div class="run pending"><div class="thumb"><span class="badge">\u25cf ${cloud ? 'cloud' : 'enhance'}</span></div>
+      <b>${verb} \u00b7 ${came}</b><span>${postJob.message || 'starting\u2026'}</span></div>`;
+}
+// The line under it, kept current without redrawing the strip: an enhance says what it is doing
+// once a second, and the whole list is a round trip to the server.
+function paintPending() {
+  const el = $('runs').querySelector('.run.pending span');
+  if (el && working(postJob)) el.textContent = postJob.message || 'starting\u2026';
 }
 // The rest of the strip, a chunk at a time while the page is idle. `gen` is the generation this
 // fill belongs to: a newer refresh has already replaced the strip, so an older one stops here
@@ -10284,6 +10314,7 @@ function followPost(runId, used) {
     if (postJob.logs) setLog(postJob.logs);     // an upscale has as much to say as a render does
     if (postJob.state === 'running' || postJob.state === 'queued') {
       setStatus(`enhance · ${postJob.message}`, 'live');
+      paintPending();                         // and the card in the strip says the same thing
       setProgress(postJob.progress || 0);     // the same bar a render fills, counted the same way
       setTimeout(tick, 1000); return;
     }

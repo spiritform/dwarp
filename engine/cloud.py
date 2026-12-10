@@ -26,6 +26,7 @@ throw the audio away.
 from __future__ import annotations
 
 import json
+import math
 import mimetypes
 import secrets
 import subprocess
@@ -406,6 +407,29 @@ def fit_size(width: int, height: int, size: dict | None = None) -> tuple[int, in
     return fit(w), fit(h)
 
 
+def nearest_ratio(width: int, height: int, ratios: list) -> str:
+    """The closest shape a model offers to the one that was asked for.
+
+    Some models are never given a width and a height: they take the NAME of a ratio off a short menu
+    and pick their own pixels. The panel still worked out a box, and that box is what says what shape
+    you wanted, so it is reduced to the nearest name on the menu. Compared as the log of the ratio,
+    so 16:9 and 9:16 sit the same distance either side of 1:1 and a tall box is never answered with
+    a wide one because the arithmetic happened to be kinder on that side.
+    """
+    if not ratios:
+        return "auto"
+
+    def of(r) -> float:
+        a, _, b = str(r).partition(":")
+        try:
+            return float(a) / float(b)
+        except (ValueError, ZeroDivisionError):
+            return 1.0
+
+    want = math.log(max(1, int(width)) / max(1, int(height)))
+    return str(min(ratios, key=lambda r: abs(math.log(of(r)) - want)))
+
+
 def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height: int,
           frames: int, seed: int, videos: list | None = None,
           tracks: str = "", strength: float | None = None, fast: bool = False) -> dict:
@@ -433,12 +457,20 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
             main[where or fallback] = value
 
     size = w.get("size") or {}
-    put(size.get("width"), int(width), "width")
-    put(size.get("height"), int(height), "height")
+    if size.get("aspect"):
+        put(size["aspect"], nearest_ratio(width, height, size.get("ratios") or []), "aspect_ratio")
+    else:
+        put(size.get("width"), int(width), "width")
+        put(size.get("height"), int(height), "height")
     if w.get("length"):
-        unit = (w["length"].get("unit") or "frames")
-        main[w["length"].get("input", "length")] = (
-            round(frames / float(w["length"].get("fps", 24)), 2) if unit == "seconds" else int(frames))
+        spec = w["length"]
+        unit = spec.get("unit") or "frames"
+        value = round(frames / float(spec.get("fps", 24)), 2) if unit == "seconds" else int(frames)
+        # A length that is a menu rather than a number -- whole seconds, as the model lists them.
+        # Anything not on the list is refused outright, so the nearest entry is what gets asked for.
+        if spec.get("options"):
+            value = min(spec["options"], key=lambda o: abs(float(o) - float(value)))
+        main[spec.get("input", "length")] = value
 
     for node_id, node in list(g.items()):              # whatever the graph shipped as its example
         if node.get("class_type") in (w.get("drop") or []):
@@ -770,7 +802,10 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
     # pixels, which is a thing the model can simply see.
     stack = layers.clean(getattr(job, "layers", None) or []) if vspec else []
     if not n_refs and not sources and not stack:
-        raise CloudError(f"{name} needs a source clip, or a picture in a Reference slot.")
+        # A workflow with no clip slot has only the pictures to start from, so it must not be told
+        # to go and find a clip: there is nowhere on it for one to go.
+        raise CloudError(f"{name} needs a source clip, or a picture in a Reference slot." if vspec
+                         else f"{name} needs a picture in a Reference slot.")
 
     frames = frame_count(getattr(job, "h3_seconds", 5.0), length)
     width, height = fit_size(job.width, job.height, w.get("size"))

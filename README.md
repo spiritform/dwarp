@@ -212,6 +212,16 @@ and add an entry to [`engine/comfy/workflows.json`](engine/comfy/workflows.json)
 prompt, which takes the seed, which carries the size and length, and which node's output *is* the render. The
 file documents the full list at the top. No Python.
 
+### Flux 3 · Video — pictures into a shot
+
+Black Forest Labs' video model, through Comfy Cloud's API node. It takes pictures rather than
+footage: one is animated, two morph from the first into the second, and up to ten are spread across
+the clip in the order you put them in — so a run can be aimed frame by frame without a source video
+existing. 5–20 s at 720p, 24 fps, **with sound**, in whichever of its seven aspect ratios is nearest
+the one you picked. The prompt is expanded by the model before it renders, so it reads a described
+shot (the sound included) rather than a list of style words, and there is no clip slot: it needs at
+least one picture in References.
+
 ### H3 · Pika Flex — a clip with sound
 
 The workflow DWARP ships with, and the reason the mode exists. Every other mode repaints *your* frames; H3

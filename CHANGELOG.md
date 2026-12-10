@@ -2,6 +2,23 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-09
+
+- **Flux 3 · Video in the Comfy mode.** Black Forest Labs' video model, picked from the Workflow
+  list like any other: pictures in, a 5–20 s 720p clip with its own sound out — one picture
+  animated, two morphed from the first into the second, or up to ten spread across the shot in
+  order. It is the first workflow DWARP ships that takes no clip at all, and the first that is given
+  the *name* of an aspect ratio rather than a width and a height, so the manifest learned to say
+  both: `size.aspect` picks the nearest ratio a model offers to the box you asked for, and a
+  `length.options` list snaps the length to the whole seconds it will accept.
+
+- **An upscale shows up in the Runs strip while it runs.** It only became a run at the very end —
+  the file has to exist before it can be adopted — so for the minutes before that the only sign of
+  it was a line in the status bar, and the card that wore a badge was the run being read rather than
+  the one being made. Now the run it is going to make stands at the front of the strip from the
+  start: black, badged, named the way it will be named, with what it is doing on the line
+  underneath. The real card takes its place when it lands, the same as a render.
+
 ## 2026-12-06
 
 - **Aspect means something again when the layer stack is the source.** With a stack standing on
