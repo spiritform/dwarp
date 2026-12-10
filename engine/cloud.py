@@ -495,11 +495,15 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
     elif spec.get("slot"):                             # auto-growing reference slots: one loader each
         for slot in [k for k in main if k.startswith(spec.get("clear", "ref_images."))]:
             del main[slot]
+        # Which number the first slot wears. Most graphs count their sockets from zero; some count
+        # from one (HappyWan's image1), and a picture in image0 is a picture in a socket that does
+        # not exist -- so the manifest says where the counting starts rather than the code guessing.
+        base = int(spec.get("base", 0))
         for i, name in enumerate(refs[:int(spec.get("max", 0))]):
             node_id = str(900 + i)
             g[node_id] = {"class_type": "LoadImage", "inputs": {"image": name},
                           "_meta": {"title": f"Picture {i + 1}"}}
-            main[spec["slot"].replace("{i}", str(i))] = [node_id, 0]
+            main[spec["slot"].replace("{i}", str(i + base))] = [node_id, 0]
     elif spec.get("node") and refs:                    # one picture, onto a loader the graph already has
         g[str(spec["node"])]["inputs"][spec.get("input", "image")] = refs[0]
 
@@ -529,15 +533,21 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
                 del main[slot]
             for slot in [k for k in main if k.startswith(vspec.get("audio_clear", "ref_video_audios."))]:
                 del main[slot]
+        # What the model's socket is: the frames (H3 reads a clip as pictures) or the clip itself.
+        # Both arrive through the same loader; only the output taken off it differs.
+        whole = bool(vspec.get("whole"))
+        base = int(vspec.get("base", 0))                 # as above: some graphs count from one
         for i, (stored, with_sound) in enumerate(videos if many else videos[:1]):
             load, comps = str(910 + i * 2), str(911 + i * 2)
             g[load] = {"class_type": "LoadVideo", "inputs": {"file": stored},
                        "_meta": {"title": f"Video {i + 1}"}}
-            g[comps] = {"class_type": "GetVideoComponents", "inputs": {"video": [load, 0]},
-                        "_meta": {"title": f"Video {i + 1} frames"}}
-            main[vspec["slot"].replace("{i}", str(i))] = [comps, 0]        # IMAGE: the frames
-            if with_sound and vspec.get("audio"):
-                main[vspec["audio"].replace("{i}", str(i))] = [comps, 1]   # AUDIO: what it sounded like
+            sound = bool(with_sound and vspec.get("audio"))
+            if not whole or sound:                       # only split the clip up if something reads it
+                g[comps] = {"class_type": "GetVideoComponents", "inputs": {"video": [load, 0]},
+                            "_meta": {"title": f"Video {i + 1} frames"}}
+            main[vspec["slot"].replace("{i}", str(i + base))] = [load, 0] if whole else [comps, 0]
+            if sound:
+                main[vspec["audio"].replace("{i}", str(i + base))] = [comps, 1]   # what it sounded like
     return g
 
 

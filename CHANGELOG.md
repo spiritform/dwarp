@@ -2,7 +2,22 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-10
+
+- **HappyWan · Reference to Video in the Comfy mode.** Pictures, clips and their sound in one call,
+  with a shot list for a prompt — `@Image1`, `@Video1`, `@Audio1` name them, and `[Shot 1]`,
+  `[Shot 2]` cut between them while the designs and the scale hold across the cuts. 2–45 s at 720P,
+  with sound. It is the first workflow here that wants the CLIP rather than its frames, and the
+  first whose sockets are numbered from one, so the manifest learned `video.whole` and `base`:
+  nothing else changed, and every workflow that reads a clip as pictures still does.
+
 ## 2026-12-09
+
+- **Wan 2.2 Creative rolls a fresh seed.** It was the one cloud upscaler with a seed that nothing
+  re-rolled, so it ran on the number baked into the shipped graph every time — and it is the
+  *creative* one, where the seed is what makes a second attempt a second attempt. Asking again at
+  the same settings built the identical job, which comes back identical (or straight out of the
+  cloud's cache). Every run is its own roll now, like the Flux upscaler already was.
 
 - **A run's mp4 is named after the run.** Every run folder held a file called `video.mp4`, so a
   folder of downloads was a row of identical names and the only thing that said which was which was

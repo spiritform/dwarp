@@ -212,6 +212,19 @@ and add an entry to [`engine/comfy/workflows.json`](engine/comfy/workflows.json)
 prompt, which takes the seed, which carries the size and length, and which node's output *is* the render. The
 file documents the full list at the top. No Python.
 
+### HappyWan · Reference to Video — a shot list
+
+The one workflow that takes everything at once: up to eight pictures, three clips and their sound,
+all in the same call. You call them in the prompt by what they are — `@Image1`, `@Video1`, `@Audio1`,
+numbered per kind in slot order — and then write the shots rather than a description:
+
+> Use the storyboard as the shot list: `@Image1` scene, `@Image2` creature sheet. FIVE shots, hard
+> cuts on action. `[Shot 1]` static high wide … `[Shot 2]` hard cut inside the helmet …
+
+It holds the designs, the terrain and the scale across the cuts, which is what makes a sequence out
+of it rather than five unrelated clips. 2–45 s at 720P, with sound. It bills by the second of
+output, so a long one is a long bill — the Workflow note says the rate.
+
 ### Flux 3 · Video — pictures into a shot
 
 Black Forest Labs' video model, through Comfy Cloud's API node. It takes pictures rather than

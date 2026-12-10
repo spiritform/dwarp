@@ -1,0 +1,47 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    },
+    "_meta": {
+      "title": "LoadImage (Picture 1)"
+    }
+  },
+  "8": {
+    "class_type": "HappyWanReferenceToVideoApi",
+    "inputs": {
+      "model": "happywan",
+      "model.reference_images.image1": [
+        "1",
+        0
+      ],
+      "model.prompt": "",
+      "model.resolution": "720P",
+      "model.ratio": "adaptive",
+      "model.duration": "5",
+      "model.audio": true,
+      "model.seed": 42,
+      "model.watermark": false
+    },
+    "_meta": {
+      "title": "HappyWan Reference to Video"
+    }
+  },
+  "6": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "filename_prefix": "video/dwarp_happywan",
+      "format": "auto",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "8",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SaveVideo"
+    }
+  }
+}
