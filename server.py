@@ -824,7 +824,11 @@ def build_app() -> FastAPI:
         path = runs.video_path(run_id)
         if not path:
             raise HTTPException(404, detail="This run has no video yet")
-        return FileResponse(path, media_type="video/mp4")
+        # Named, but inline: `filename=` on its own makes it an attachment, and the stage's own
+        # <video> would download the clip instead of playing it. This way a Save As still gets the
+        # run's name rather than the word "video".
+        return FileResponse(path, media_type="video/mp4",
+                            headers={"content-disposition": f'inline; filename="{path.name}"'})
 
     @app.get("/api/runs/{run_id}/gif")
     def run_gif(run_id: str, wide: int = 0):
@@ -884,6 +888,7 @@ def build_app() -> FastAPI:
         run_or_404(run_id)
         label = " ".join(str((await request.json()).get("label") or "").split())[:120]
         runs.write_meta(run_id, label=label)
+        runs.rename_video(run_id)              # the file is named after the label; keep the two in step
         return {"id": run_id, "label": label}
 
     @app.get("/api/runs/{run_id}/job")

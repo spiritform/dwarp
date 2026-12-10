@@ -889,9 +889,11 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         raise CloudError("the cloud render finished but wrote no file")
     progress("downloading", 0, frames, "downloading the clip")
     log(f"downloading {files[0]['filename']}")
-    got = fetch(key, base, files[0], out / "video.mp4", log=log)
+    import runs                               # named after the run, like a local render's own mp4
+
+    got = fetch(key, base, files[0], runs.video_target(out), log=log)
     keep = getattr(job, "h3_sound", True) or not w.get("sound")
-    log(f"downloaded video.mp4 ({got.stat().st_size / 2**20:.1f} MB"
+    log(f"downloaded {got.name} ({got.stat().st_size / 2**20:.1f} MB"
         f"{', with sound' if w.get('sound') else ''})")
     if not keep:
         mute(got)

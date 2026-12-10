@@ -8975,9 +8975,14 @@ addEventListener('keydown', e => {
 
 $('openFolder').onclick = () => api(viewRun ? `/api/runs/${viewRun}/open` : '/api/open-models?which=renders', { method: 'POST' }).catch(() => {});
 $('openFolder').onmouseenter = () => { $('openFolder').title = viewRun ? `Open run ${viewRun}'s folder` : 'Open the renders folder'; };
-function mp4Name(id) {                     // dwarp_12_seed123456.mp4 (runs from before the seed was listed: no seed)
-  const seed = runsCache.find(r => r.id === id)?.seed;
-  return `dwarp_${id}${seed != null ? '_seed' + seed : ''}.mp4`;
+// What a download is saved as: the name the file already has in the run folder, so the thing on
+// your disk and the thing in renders/ are the same thing with the same name. Older runs whose clip
+// is still called video.mp4, and rows cached before the name was listed, keep the name the page
+// used to make up -- anything is better than twenty downloads called video.mp4.
+function mp4Name(id) {
+  const r = runsCache.find(r => r.id === id), name = r?.video_name;
+  if (name && name !== 'video.mp4' && name !== 'warpbox.mp4') return name;
+  return `dwarp_${id}${r?.seed != null ? '_seed' + r.seed : ''}.mp4`;
 }
 function saveMp4(id) {
   const a = document.createElement('a');

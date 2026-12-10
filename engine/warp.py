@@ -1656,11 +1656,21 @@ def _restore_sound(out: Path, target: Path, log=lambda s: None) -> None:
 
 
 def assemble(out_dir: str, fps: float, log=lambda s: None) -> Path:
-    """frames/ -> video.mp4 at `fps`; a run rendered on twos / threes (job.hold) holds each frame so the
+    """frames/ -> one mp4 at `fps`; a run rendered on twos / threes (job.hold) holds each frame so the
     file plays at the clip's own rate and drops into its edit timeline. The clip's audio goes back on
-    the end of it, since the file is meant to drop into that timeline and be heard."""
+    the end of it, since the file is meant to drop into that timeline and be heard.
+
+    The file is named after the run (runs.video_target), so a folder of downloads says which render
+    each one is rather than holding twenty files called video.mp4."""
+    import runs                              # the engine is imported by runs, so this stays lazy
+
     out = Path(out_dir)
-    target = out / "video.mp4"
+    target = runs.video_target(out)
+    # Assembling again after the run was renamed would otherwise leave the old name beside the new
+    # one, and a run folder holding two clips is a run folder that cannot say which is the render.
+    for stale in out.glob("*.mp4"):
+        if stale != target:
+            stale.unlink(missing_ok=True)
     try:
         hold = max(1, int(json.loads((out / "job.json").read_text(encoding="utf-8")).get("hold", 1)))
     except (OSError, ValueError):

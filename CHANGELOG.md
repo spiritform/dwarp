@@ -4,6 +4,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-09
 
+- **A run's mp4 is named after the run.** Every run folder held a file called `video.mp4`, so a
+  folder of downloads was a row of identical names and the only thing that said which was which was
+  the folder you took it out of — gone the moment you dragged it onto a timeline. The file is now
+  called what the run is called: `raw-render_1884273891_2955.mp4`, `upscale-raw_1884273891_2958.mp4`
+  — what made it, the seed that made it, and the run's own number. Renaming a run renames its clip
+  with it, and a download is saved under that same name instead of a second one the page invented.
+  Nothing reads the name: runs made before this keep theirs and are found exactly as before.
+
 - **Flux 3 · Video in the Comfy mode.** Black Forest Labs' video model, picked from the Workflow
   list like any other: pictures in, a 5–20 s 720p clip with its own sound out — one picture
   animated, two morphed from the first into the second, or up to ten spread across the shot in

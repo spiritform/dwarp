@@ -155,8 +155,10 @@ def start_cloud(run_dir: Path, wid: str, params: dict | None = None, *, batch: s
     """Send the run's own mp4 to a Comfy Cloud upscaler. Nothing here loads a model or takes the card."""
     from engine import cloud
 
-    src = run_dir / "video.mp4"
-    if not src.is_file():                        # a run the page can play always has one
+    import runs as rr
+
+    src = rr.video_path(run_dir.name)
+    if not src or not src.is_file():             # a run the page can play always has one
         raise RuntimeError("This run has no mp4 to upscale")
     w = cloud.workflow(wid, kind="upscale")
     values = cloud.control_values(w, params)
@@ -191,6 +193,8 @@ def _rate(run_dir: Path) -> float:
 
 
 def _run_cloud(job, run_dir: Path, wid: str, values: dict, name: str):
+    import runs as rr
+
     from engine import cloud
 
     job["state"] = "running"
@@ -202,7 +206,7 @@ def _run_cloud(job, run_dir: Path, wid: str, values: dict, name: str):
         say(job, message, keep=False)
 
     try:
-        cloud.upscale_cloud(wid, run_dir / "video.mp4", run_dir / "post" / name, values,
+        cloud.upscale_cloud(wid, rr.video_path(run_dir.name), run_dir / "post" / name, values,
                             progress=note, cancelled=lambda: job["cancel"],
                             log=lambda m: say(job, m))
     except InterruptedError:
@@ -256,8 +260,8 @@ def carry_sound(made: Path, source: Path) -> None:
     """
     import runs as rr
 
-    src = source / "video.mp4"
-    if not made.is_file() or not src.is_file() or not rr.has_audio(src) or rr.has_audio(made):
+    src = rr.video_path(source.name)
+    if not made.is_file() or not src or not src.is_file() or not rr.has_audio(src) or rr.has_audio(made):
         return
     tmp = made.with_suffix(".snd.mp4")
     try:

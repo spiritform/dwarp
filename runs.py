@@ -1,7 +1,9 @@
 """Run folders on disk.
 
 Engine runs:   renders/<YYYYMMDD>/<n>/  frames/NNNNNN.png  src/NNNNNN.jpg  control/<kind>/NNNNNN.jpg
-               debug/  job.json  meta.json  video.mp4  post/*.mp4  .thumbs/
+               debug/  job.json  meta.json  <name>.mp4  post/*.mp4  .thumbs/
+               The mp4 is named after the run -- see video_target. Runs made before that are called
+               video.mp4, and VibeWarp's warpbox.mp4; nothing reads either name directly.
                A run is still named by its number alone — the day folder is only where it sits, so a
                run keeps its id when the folders are tidied, and runs made before the day folders
                existed still lie flat in renders/<n>/ and are found exactly the same way.
@@ -179,15 +181,17 @@ def adopt(video: Path, *, came: str, verb: str, detail: str = "", rate: float = 
 
     rid, path = new_run()
     try:
-        dest = path / "video.mp4"
+        # The meta goes down first: the file is named after the run, so the run has to know what it
+        # is before there is anything to call its clip.
+        write_meta(rid, label=f"{verb} · {came}".strip(" · "), fps=float(rate),
+                   ui={**(ui or {}), "kind": verb, "source_run": source, "post": detail})
+        dest = video_target(path)
         shutil.move(str(video), str(dest)) if move else shutil.copy2(str(video), str(dest))
         extract(dest, path / "frames")
         # It arrives as a finished file: if there is sound on it, the run says so, the same way the
         # assembler marks a render it has put the clip's audio back on.
         if has_audio(dest):
             (path / "sound.json").write_text(json.dumps({"from": "adopted"}), encoding="utf-8")
-        write_meta(rid, label=f"{verb} · {came}".strip(" · "), fps=float(rate),
-                   ui={**(ui or {}), "kind": verb, "source_run": source, "post": detail})
     except BaseException:
         shutil.rmtree(path, ignore_errors=True)    # a half-made run in the list is worse than none
         raise
@@ -262,12 +266,74 @@ def thumbnail(run_id: str, layer: str, frame: int) -> Path | None:
     return dest
 
 
+def _slug(text: str) -> str:
+    """A label as a filename: letters and digits kept, everything between them a single dash.
+
+    Plain ASCII, because this name is also sent as a header and copied onto whatever filesystem the
+    download lands on -- an accented label should not be the reason a file arrives mangled.
+    """
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(text)).strip("-.")
+
+
+def video_target(path: Path) -> Path:
+    """What this run's mp4 should be called on disk.
+
+    Two thousand runs used to mean two thousand files called video.mp4. Drag one onto an edit
+    timeline, or download three to compare them, and nothing on screen says which is which -- the
+    name has to carry it, because by then the folder it came out of is gone. So the file is named
+    after the run: what made it, the seed that made it, and the run's own number, which is what the
+    strip shows and what the folder is called. "raw-render_1884273891_2955.mp4".
+
+    Read off the run's own meta, so an upscale is called upscale-raw_... without anything having to
+    be told what it is. A folder with no meta yet -- the engine's cli writing into a scratch dir --
+    falls back to its own name, and failing that to video.mp4, which is what it always was.
+    """
+    path = Path(path)
+    meta = {}
+    try:
+        meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        pass
+    seed = (meta.get("ui") or {}).get("seed")
+    bits = [_slug(meta.get("label") or ""),
+            _slug(seed) if isinstance(seed, (int, float, str)) and str(seed).strip() else "",
+            _slug(path.name)]
+    return path / ((("_".join(b for b in bits if b))[:120] or "video") + ".mp4")
+
+
 def video_path(run_id: str) -> Path | None:
+    """The run's mp4, whatever it ended up called.
+
+    The name is the run's, not a fixed word, so this looks for a file rather than for a name: one
+    mp4 lives in a run folder (an enhance's outputs are in post/), and the newest wins if a rename
+    ever left two behind.
+    """
     path = run_dir(run_id)
-    for name in ("video.mp4", "warpbox.mp4"):
+    for name in ("video.mp4", "warpbox.mp4"):      # what runs were called before, and VibeWarp's
         if (path / name).is_file():
             return path / name
-    return None
+    found = [p for p in path.glob("*.mp4") if p.is_file()]
+    return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+
+def rename_video(run_id: str) -> Path | None:
+    """Put the run's mp4 back in step with its label, after the label has been changed.
+
+    The name is made from the label, so renaming a run and leaving the file called after the old one
+    is a file that lies about itself. Nothing depends on it working: video_path finds the clip
+    either way, so a file that is open elsewhere is simply left alone.
+    """
+    src = video_path(run_id)
+    dest = video_target(run_dir(run_id))
+    if not src or src == dest:
+        return src
+    try:
+        os.replace(src, dest)
+    except OSError:
+        return src                                 # locked, or on a drive that said no
+    for stale in run_dir(run_id).glob("*.gif"):    # drawn from the mp4 and named after it
+        stale.unlink(missing_ok=True)
+    return dest
 
 
 GIF_WIDE = 640          # the long side a shared gif is drawn at: a gif is a thing people paste
@@ -291,7 +357,7 @@ def gif_path(run_id: str, *, wide: int = GIF_WIDE) -> Path:
     if not src:
         raise RunNotFound(f"Run {run_id} has no video to make a gif from")
     wide = max(64, min(1920, int(wide or GIF_WIDE)))
-    target = run_dir(run_id) / f"video_{wide}.gif"
+    target = run_dir(run_id) / f"{src.stem}_{wide}.gif"
     if target.is_file() and target.stat().st_mtime >= src.stat().st_mtime:
         return target                      # still the same mp4 underneath it
     w = int(probe_field(src, "-select_streams", "v:0", "-show_entries", "stream=width") or 0)
@@ -388,7 +454,7 @@ def _rows_load() -> None:
     _ROWS_LOADED = True                        # a broken file is read once, not once per request
     try:
         saved = json.loads(_ROWS_FILE.read_text(encoding="utf-8"))
-        if saved.get("v") != 1:
+        if saved.get("v") != 2:
             return
         for memo, name in ((_ROWS, "rows"), (_CARDS, "cards")):
             for rid, pair in (saved.get(name) or {}).items():
@@ -405,7 +471,7 @@ def _rows_save() -> None:
     _ROWS_DIRTY = False
     tmp = _ROWS_FILE.with_suffix(".json.part")
     try:
-        out = {"v": 1}
+        out = {"v": 2}                     # 2: the rows carry video_name
         for memo, name in ((_ROWS, "rows"), (_CARDS, "cards")):
             out[name] = {rid: {"key": list(key), "row": row} for rid, (key, row) in memo.items()}
         tmp.write_text(json.dumps(out), encoding="utf-8")
@@ -468,6 +534,9 @@ def summary(run_id: str) -> dict:
         "width": width or None, "height": height or None,
         "prompt": (meta.get("ui") or {}).get("prompt", ""),
         "video_available": bool(video), "video_modified": video.stat().st_mtime if video else None,
+        # What the file is actually called, so a download is saved under the name the run folder
+        # uses rather than under a second convention the page made up for itself.
+        "video_name": video.name if video else None,
         "legacy": is_legacy(run_id), "fps": fps(run_id, meta),
         "sound": bool(video) and has_sound(run_id),
         "seed": (meta.get("ui") or {}).get("seed"),
