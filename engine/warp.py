@@ -797,14 +797,22 @@ def style_embeds(pipe, job: RenderJob, device, log, pictures: list | None = None
     layers = STYLE_LAYERS.get(job.family) if job.style_only else None
     pipe.set_ip_adapter_scale(_scaled(layers, job.style_scale) if layers else job.style_scale)
     want = list(dict.fromkeys(pictures if pictures is not None else [job.style_image]))
-    enc = pipe.image_encoder.to(device)
-    out = {pic: pipe.prepare_ip_adapter_image_embeds(
-        ip_adapter_image=Image.open(pic).convert("RGB"), ip_adapter_image_embeds=None, device=device,
-        num_images_per_prompt=1, do_classifier_free_guidance=job.cfg > 1) for pic in want}
-    enc.to("cpu")                               # ~1.2 GB back for the frames
+    # The encoder is 1.2 GB each way and this can happen mid-render, so the pool is cleared first:
+    # 1.2 GB of parameters carved in among a frame's own allocations leaves holes that cannot be
+    # given back, and a render that swaps records all afternoon watches the gauge climb for it.
+    # Every picture wanted goes through in the one visit, however many that is.
     torch.cuda.empty_cache()
+    enc = pipe.image_encoder.to(device)
+    try:
+        out = {pic: pipe.prepare_ip_adapter_image_embeds(
+            ip_adapter_image=Image.open(pic).convert("RGB"), ip_adapter_image_embeds=None, device=device,
+            num_images_per_prompt=1, do_classifier_free_guidance=job.cfg > 1) for pic in want}
+    finally:
+        enc.to("cpu")                           # ~1.2 GB back for the frames, encoded or not
+        torch.cuda.empty_cache()
+    r = vram.reading()
     log(f"style ref {', '.join(Path(p).name for p in want)} at {job.style_scale}"
-        + (" (style only)" if layers else ""))
+        + (" (style only)" if layers else "") + (f" — {r[0]:.1f}/{r[1]:.1f} GB" if r else ""))
     return out if pictures is not None else out[job.style_image]
 
 
@@ -1403,14 +1411,23 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
                 and job.ip_adapter and job.style_image:
             fresh = [str(q) for q in (upd.get("style_decks") if "style_decks" in upd else decks) if q][:2]
             try:
-                for q in dict.fromkeys(fresh):
-                    if q not in ip_cache:
-                        ip_cache |= style_embeds(pipe, job, device, log, pictures=[q])
+                new = [q for q in dict.fromkeys(fresh) if q not in ip_cache]
+                if new:                         # both at once is one trip for the encoder, not two
+                    ip_cache |= style_embeds(pipe, job, device, log, pictures=new)
             except Exception as e:              # a record that is not there: keep the pair that plays
                 log(f"live decks from frame {i + 1}: ignored — {e}")
             else:
                 moved = fresh != decks
                 decks, job.style_decks = fresh, fresh
+                # The pair on the decks is never let go, and the two records before them are kept
+                # as well: a record coming back is an encoder trip saved, and four of them is five
+                # megabytes. Anything older goes -- every record that had ever been on a deck used
+                # to stay encoded for the rest of the render, which is what made the gauge climb.
+                spare = [q for q in ip_cache if q not in fresh]
+                for q in spare[:max(0, len(spare) - 2)]:
+                    del ip_cache[q]
+                if moved:
+                    torch.cuda.empty_cache()
                 if "style_mix" in upd:                  # a hand on the fader: it is now in charge
                     job.style_mix, job.style_mix_to = min(1.0, max(0.0, float(upd["style_mix"]))), -1.0
                 if "style_mix_to" in upd:                # the button: somewhere to head for

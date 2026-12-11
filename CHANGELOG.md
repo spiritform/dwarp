@@ -16,6 +16,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   it got to — left, right, left is three clicks. Neither deck is the special one: while the right
   is playing you can take the left off with its ✕ and cue something else up on it.
 
+- **Swapping records no longer piles up in VRAM.** Every picture that had ever been on a deck
+  stayed encoded for the rest of the render; now only the pair playing and the two before them are
+  kept, which is four and about five megabytes. The image encoder is 1.2 GB to move onto the card
+  and off again, so it goes up once for however many new records an edit brings rather than once
+  each, and the pool is cleared before it goes rather than only after — 1.2 GB of parameters
+  carved in among a frame's own allocations leaves holes the driver cannot have back. Each swap
+  now logs the gauge, so a climb is visible rather than inferred.
+
 - **And all of it works mid-render.** A record changed on either deck, either strength, the fader
   and the crossfade button all reach the frames still to come. A new picture costs about a second
   to encode between frames; the fader and the strengths cost nothing — they are a mix and a
