@@ -1792,6 +1792,8 @@ let state = {
   mute: false,                 // the stage's own sound switch: the clip's audio, a run's, the stack's
   range: [0, 1],               // fractions of the clip
   preset: 'raw', prompt: '', style: 0.8, hold: 60, size: 512, steps: 20, cfg: 5,
+  aside: null,                 // the OTHER side's prompt, parked: { sd, h3 } -- see promptPark
+
   mode: 'sd15',
   ckpt: { sd15: '', sdxl: '' },        // '' = the look's own checkpoint (sd15) / mode default (sdxl)
   cn: { sd15: 'both', sdxl: 'both' },  // ControlNets per mode: off | depth | both (depth + edge)
@@ -2025,7 +2027,11 @@ function h3Config(kind) {
   return {
     job: {
       video: '', checkpoint: '', family: 'comfy', comfy_workflow: wf().id,
-      prompt: withLook(state.prompt), negative: '',    // one prompt: no travel, no keyframes
+      // What you wrote, and nothing else. No withLook here: the Look picker lives in the Style card,
+      // which Comfy mode hides, so its style words would be glued onto your brief by a control you
+      // cannot see -- and "thick impasto oil painting" means nothing to a model being handed a shot
+      // list anyway. Same for an SD embedding. One prompt: no travel, no keyframes, no negative.
+      prompt: (state.prompt || '').trim(), negative: '',
       width, height, seed: state.seed,
       h3_refs: h3Refs().map(r => (r && r.path) || ''),   // '' is a named slot left empty
       h3_seconds: seconds,
@@ -5187,13 +5193,21 @@ function vidColour(i) {
   const at = tags.indexOf(vidTag(i));
   return at >= 0 && at < (h3Vids()[m].colours || 2) ? MASK_COLOURS[at] : '';
 }
+// What THIS workflow's prompt calls its inputs. H3 was trained on <Video 1>; HappyWan reads
+// @Video1. The manifest says which, so the chip you click, the legend and the status line all drop
+// the string the model actually matches on rather than one that reads right and means nothing.
+var TAG_DEFAULT = { picture: '<Picture {i}>', video: '<Video {i}>', audio: '<Audio {i}>' };
+function tagOf(kind, i) {
+  return ((wf().tags || {})[kind] || TAG_DEFAULT[kind]).replace('{i}', String(i));
+}
+const tagEsc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function maskLegend(i) {
   const mine = vidTag(i);
   const tags = [...(state.clip && wf().video ? [1] : []),
                 ...h3Vids().map((_, k) => vidTag(k))].filter(t => t !== mine);
   const want = h3Vids()[i]?.colours || 2;
   const named = MASK_COLOUR_NAMES.slice(0, want)
-    .map((c, k) => tags[k] ? `${c} is <Video ${tags[k]}>` : `${c} has no video yet`);
+    .map((c, k) => tags[k] ? `${c} is ${tagOf('video', tags[k])}` : `${c} has no video yet`);
   return named.join(', ');
 }
 // What the slot you are about to fill will stand for, so the empty box can wear it before there is
@@ -5220,12 +5234,12 @@ function paintVidKey() {
     ...h3Vids().slice(0, vidRoom()).map((v, i) =>
       ({ tag: vidTag(i), c: v.mask ? '' : vidColour(i), what: v.mask ? 'the colour mask' : v.name }))];
   row.innerHTML = slots.map(s =>
-    `<b data-tag="${s.tag}"${s.c ? ` style="--key:${s.c}"` : ''} title="${s.what} — click to drop &lt;Video ${s.tag}&gt; in at the cursor">VIDEO ${s.tag}</b>`).join('');
+    `<b data-tag="${s.tag}"${s.c ? ` style="--key:${s.c}"` : ''} title="${s.what} — click to drop ${tagEsc(tagOf('video', s.tag))} in at the cursor">VIDEO ${s.tag}</b>`).join('');
 }
 $('vidKey').onclick = e => {
   const b = e.target.closest('[data-tag]');
   if (!b) return;
-  const t = $('prompt'), tag = `<Video ${b.dataset.tag}>`, a = t.selectionStart, z = t.selectionEnd;
+  const t = $('prompt'), tag = tagOf('video', b.dataset.tag), a = t.selectionStart, z = t.selectionEnd;
   t.value = t.value.slice(0, a) + tag + t.value.slice(z);
   t.focus(); t.selectionStart = t.selectionEnd = a + tag.length;
   t.dispatchEvent(new Event('input'));
@@ -5303,7 +5317,7 @@ function addH3Vid(res) {
   if (h3Vids().length >= vidRoom()) return setStatus(`${wf().label} takes ${wf().video_max} videos in all`, 'bad');
   h3Vids().push({ path: res.path, name: res.name });
   renderH3(); paintSums(); save();
-  setStatus(`<Video ${vidTag(h3Vids().length - 1)}> added`);
+  setStatus(`${tagOf('video', vidTag(h3Vids().length - 1))} added`);
 }
 $('h3Vids').onclick = e => {
   const pick = e.target.closest('[data-pick]');          // the pattern chip: the library, on that slot
@@ -5407,7 +5421,7 @@ function addH3Ref(res) {
   }
   const label = (wf().ref_labels || [])[at >= 0 ? at : refs.length - 1];
   renderH3(); paintSums(); save();
-  setStatus(label ? `${label} set` : `<Picture ${refs.length}> added`);
+  setStatus(label ? `${label} set` : `${tagOf('picture', refs.length)} added`);
 }
 // Which empty slot an event landed on: -1 when it landed anywhere else, so a drop on the row at
 // large still just adds the next picture.
@@ -6416,8 +6430,24 @@ function applyModelDefaults(announce = false) {
   if (announce && (f || was)) setStatus(f ? `⚡ fast model: ${f.steps} steps, CFG ${f.cfg}, ${SAMPLERS[f.sampler][0]} ${SCHEDULES[f.schedule]}`
                                           : 'regular model: 20 steps, CFG 5, DPM++ 2M Karras', 'done');
 }
+// Comfy's prompt and a local one are not the same kind of writing -- a shot brief in prose for a
+// model that reads prose, style words and weights for a sampler that reads tags -- so they are two
+// prompts, and crossing between the tabs parks the one you were in and hands back the one you left
+// there. Everything downstream still reads state.prompt: only the boundary knows about this.
+// Keyframes do not cross, so they are not parked: Comfy never shows them and never sends them.
+function promptPark(to) {
+  const here = isH3() ? 'h3' : 'sd', there = to === 'h3' ? 'h3' : 'sd';
+  if (here === there) return;
+  // The first crossing ever: what is in the box is the only prompt there is, so both sides start
+  // from it rather than the far one opening empty on words you have just written.
+  if (!state.aside) state.aside = { sd: state.prompt, h3: state.prompt };
+  state.aside[here] = state.prompt;
+  state.prompt = state.aside[there] || '';
+  state.keySel = -1;                     // the box is about to be the other side's; nothing is selected
+}
 $('mode').onclick = e => {
   const m = e.target.closest('button')?.dataset.m; if (!m || m === state.mode) return;
+  promptPark(m);
   state.mode = m;
   if (!modeCfg().sizes.includes(state.size)) state.size = modeCfg().default_size;
   applyModelDefaults(true); renderClip(); renderControls(); save();
@@ -6526,7 +6556,8 @@ function renderControls() {
     document.querySelector(`[data-card="${card}"]`)?.closest('section')?.toggleAttribute('hidden', off);
   // H3 makes nothing shorter than 124 frames, so Frame and Preview would cost a whole render. They step aside.
   $('frameBtn').hidden = $('testBtn').hidden = isH3();
-  $('prompt').value = state.keySel >= 0 && state.keys[state.keySel] ? state.keys[state.keySel].prompt : state.prompt;
+  $('prompt').value = !isH3() && state.keySel >= 0 && state.keys[state.keySel]
+    ? state.keys[state.keySel].prompt : state.prompt;
   $('style').value = state.style; $('styleV').textContent = (+state.style).toFixed(2);
   renderStyleRef(); renderColourRef(); renderShape(); paintNeg(); paintMute();
   $('styleNext').value = state.frameLock; $('styleNextV').textContent = (+state.frameLock).toFixed(2);   // Frame Lock
@@ -6654,7 +6685,7 @@ $('prompt').oninput = e => {
     setStatus('the prompt is yours — until you touch the form again', 'done');
   }
   if (liveOn()) return;                    // Live: Enter sends it; the keyframe arrives from the engine
-  if (state.keySel >= 0 && state.keys[state.keySel]) state.keys[state.keySel].prompt = e.target.value;
+  if (!isH3() && state.keySel >= 0 && state.keys[state.keySel]) state.keys[state.keySel].prompt = e.target.value;
   else state.prompt = e.target.value;
   paintKeys(); save();
 };

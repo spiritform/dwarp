@@ -137,6 +137,16 @@ def graph_of(w: dict) -> dict:
     return json.loads((COMFY / w["graph"]).read_text(encoding="utf-8"))
 
 
+# H3 was trained on "<Picture 1>" and "<Video 1>"; HappyWan reads "@Image1", "@Video1", "@Audio1".
+# The tag is not decoration -- it is the string the model matches on -- so it belongs to the
+# workflow rather than to the page, and the panel and the log both ask here.
+TAGS = {"picture": "<Picture {i}>", "video": "<Video {i}>", "audio": "<Audio {i}>"}
+
+
+def tag(w: dict, kind: str, i) -> str:
+    return ((w.get("tags") or {}).get(kind) or TAGS[kind]).replace("{i}", str(i))
+
+
 def caps(w: dict) -> dict:
     """What the panel should offer for this workflow, read off its manifest: no refs key, no References
     card; no length key, no Length chips. The page asks for this, so a new graph needs no page edit."""
@@ -150,6 +160,8 @@ def caps(w: dict) -> dict:
             "tracks": bool(w.get("tracks")), "strength": w.get("strength") or None,
             "speed": w.get("speed") or None,
             "prompt_hint": w.get("prompt_hint") or None,
+            # What the prompt calls its inputs, so the chip you click drops the string that works
+            "tags": w.get("tags") or None,
             "brief": bool(w.get("brief")),
             # What this graph can honestly be asked for. A role left out here is one the model does
             # not honour on this workflow, so the panel never offers it and nobody waits on a result
@@ -445,7 +457,11 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
     if w.get("prompt"):
         at(w["prompt"])[w["prompt"][1]] = prompt
     if w.get("seed"):
-        at(w["seed"])[w["seed"][1]] = int(seed) % (2 ** 63)
+        # Folded into what this node will actually take. The page rolls up to 2^32 and a seed can be
+        # typed by hand, but an API node declares its own ceiling -- HappyWan stops at 2^31-1, and a
+        # number over it is refused outright by the graph checker, after the clip has been uploaded.
+        # Modulo rather than a clamp, so two seeds over the line stay two different seeds.
+        at(w["seed"])[w["seed"][1]] = int(seed) % (int(w.get("seed_max") or 2 ** 63 - 1) + 1)
 
     main = g[str(w["node"])]["inputs"]
 
@@ -844,7 +860,7 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
     for i, p in enumerate(refs[:max_refs], 1):
         names.append(upload(key, base, p) if p else "")      # "" is a slot left empty
         if p:
-            log(f"  <Picture {i}> {p.name}")
+            log(f"  {tag(w, 'picture', i)} {p.name}")
 
     videos = []                               # [(stored name, carry its sound)] in <Video k> order
     for k, (path, trim) in enumerate(sources, 1):
@@ -857,10 +873,10 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         got = seconds_of(seg) or span            # what actually went up, not what was asked for
         stored = upload_video(key, base, seg)
         videos.append((stored, sound))
-        log(f"  <Video {k}> {Path(path).name} · {a:.1f}s to {a + got:.1f}s"
+        log(f"  {tag(w, 'video', k)} {Path(path).name} · {a:.1f}s to {a + got:.1f}s"
             f"{f' (cut to the {limit:.0f} s it looks at)' if clipped and got > limit - 0.1 else ''} "
             f"· {seg.stat().st_size / 2**20:.1f} MB"
-            f"{f', with its sound as <Audio {k}>' if sound else ', no sound track'}")
+            f"{f', with its sound as {tag(w, """audio""", k)}' if sound else ', no sound track'}")
         log(f"     stored as {stored}")     # the content name the graph asks LoadVideo for
         seg.unlink(missing_ok=True)
     video = videos[0][0] if videos else ""

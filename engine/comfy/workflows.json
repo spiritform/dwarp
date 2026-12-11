@@ -10,8 +10,9 @@
     "  saver   the node whose output IS the render. Read outputs from this one only: a LoadVideo node",
     "          reports the file it read in the same shape as a real output and would otherwise win.",
     "  prompt  [node, input] the text goes on",
+    "  tags    what the prompt calls its inputs: {\"picture\": \"@Image{i}\", \"video\", \"audio\"}.\n          H3 was trained on <Picture 1> and <Video 1>, which is the default; a model that reads\n          @Image1 says so here, and the panel's chips, its legend and the log all follow. The tag\n          is the string the model matches on, so getting it wrong costs a render that ignores\n          every reference you gave it.",
     "  prompt_hint {\"weak\": true, \"note\": \"...\", \"dead_on_fast\": true} — for a graph whose text\n          encoder barely moves the picture. It dims the Prompt card and prints the note under\n          it, so the box stops looking like the dial it is not; dead_on_fast also disables it\n          while fast is selected. Only claim this from a measurement: WanMove earned it over\n          four renders on one seed and field.",
-    "  seed    [node, input] the seed goes on (optional)",
+    "  seed    [node, input] the seed goes on (optional), with \"seed_max\" when the node declares a\n          ceiling lower than 2^63 -- an API node usually does, and a seed over it is refused\n          by the graph checker AFTER the references have been uploaded. The seed is folded\n          into range with a modulo, so two seeds over the line are still two seeds.",
     "  node    the model node that carries size, length and the reference slots",
     "  size    megapixels + multiple the width/height are fitted to, and the input names. A model\n          that is never given pixels takes \"aspect\": the input a ratio NAME goes on, plus the\n          \"ratios\" it offers -- the box the panel worked out is reduced to the nearest of them.",
     "  length  frame count: the model's fps, its frame-count step (snap) and floor, and the lengths to",
@@ -306,6 +307,7 @@
         "424",
         "seed"
       ],
+      "seed_max": 4294967295,
       "node": "424",
       "drop": [
         "LoadImage"
@@ -380,6 +382,12 @@
         "8",
         "model.seed"
       ],
+      "seed_max": 2147483647,
+      "tags": {
+        "picture": "@Image{i}",
+        "video": "@Video{i}",
+        "audio": "@Audio{i}"
+      },
       "node": "8",
       "drop": [
         "LoadImage"

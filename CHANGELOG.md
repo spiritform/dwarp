@@ -4,6 +4,24 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-10
 
+- **Comfy keeps its own prompt.** A shot brief written for a cloud model and the style words you
+  feed a sampler are not the same kind of writing, and until now they were the same box — switch to
+  SD 1.5 and you were looking at your Comfy brief. The two sides park their prompt when you cross
+  between them and hand it back when you return; the first crossing copies what you have to both,
+  so nothing is lost. And the Look's style words no longer reach a Comfy render: the Look picker
+  lives in a card Comfy mode hides, so it was adding words from a control you could not see.
+
+- **Two fixes to HappyWan, both found on its first render.** Its seed stops at 2^31-1 and the page
+  rolls up to 2^32, so about half of all renders were refused by the graph checker — *after* the
+  references had been uploaded — with `value_bigger_than_max`. A workflow can declare `seed_max`
+  now, and the seed is folded into range with a modulo, so two seeds over the line are still two
+  seeds. Flux 3 declares its own ceiling for the same reason.
+
+- **And the prompt tags follow the workflow.** H3 was trained on `<Video 1>`; HappyWan reads
+  `@Video1`. The panel was offering H3's tags whatever was picked, so a HappyWan prompt named its
+  references in a language the model does not read. The tag is a `tags` key on the workflow now,
+  and the chips, the mask legend, the status line and the log all ask for it.
+
 - **HappyWan · Reference to Video in the Comfy mode.** Pictures, clips and their sound in one call,
   with a shot list for a prompt — `@Image1`, `@Video1`, `@Audio1` name them, and `[Shot 1]`,
   `[Shot 2]` cut between them while the designs and the scale hold across the cuts. 2–45 s at 720P,
