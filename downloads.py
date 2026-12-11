@@ -31,6 +31,8 @@ KNOWN: dict[str, tuple[str, str, int, str]] = {
                                                    722601100, "1c4a79aa52fb63f607cb9ff479ea5aa1923b6ceb21267bd14b69bd05d7b617be"),
     "control_v11p_sd15_softedge_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11p_sd15_softedge_fp16.safetensors",
                                                     722601100, "e78fea5b4599fec2ecd7e3f14b171feb290b88200c95d569ec0ff59a19bc3478"),
+    "control_v11p_sd15_openpose_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11p_sd15_openpose_fp16.safetensors",
+                                                    722601100, "4003c1da17b0e4ba444e02140e1c0d83bb24b79e4dcfd613c3a554d38f0f89c7"),
     "control_v11f1e_sd15_tile_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11f1e_sd15_tile_fp16.safetensors",
                                                   722601104, "2f31868eedb243a77932e3c63907a6ba0a2058b6d65b5c27b89ee1b7f618ea33"),
     # QR Code Monster

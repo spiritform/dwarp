@@ -707,6 +707,47 @@ def build_app() -> FastAPI:
                     upd[k] = min(hi, max(lo, float(body[k])))
                 except (TypeError, ValueError):
                     pass
+        # Live style ref: another picture for the IP-Adapter, and its two dials. The picture only --
+        # the adapter this job loaded stays the adapter, so there is nothing to swap inside the UNet.
+        if body.get("style_image"):
+            p = str(body["style_image"])
+            if not os.path.isfile(p):
+                raise HTTPException(400, detail="No such style ref picture")
+            upd["style_image"] = p
+        if "style_scale" in body:
+            try:
+                upd["style_scale"] = min(2.0, max(0.0, float(body["style_scale"])))
+            except (TypeError, ValueError):
+                pass
+        if "style_only" in body:
+            upd["style_only"] = bool(body["style_only"])
+        # Live image travel: a re-cut cue list, [[source frame, picture], ...]. A cue whose picture
+        # is not there is dropped rather than failing the whole edit -- the render is mid-flight.
+        # Live decks: the pair on the turntables, the fader, and where the button is taking it.
+        if isinstance(body.get("style_decks"), list):
+            # Two at most, and only ones that are really there. An empty list is a real edit: both
+            # records off mid-render means both off, not "nothing changed".
+            upd["style_decks"] = [str(q) for q in body["style_decks"][:2] if q and os.path.isfile(str(q))]
+        if isinstance(body.get("style_gains"), list):      # a Strength per deck, in the same order
+            gains = []
+            for g in body["style_gains"][:2]:
+                try:
+                    gains.append(min(2.0, max(0.0, float(g))))
+                except (TypeError, ValueError):
+                    gains.append(0.0)
+            upd["style_gains"] = gains
+        for k, lo, hi in (("style_mix", 0.0, 1.0), ("style_mix_to", -1.0, 1.0)):
+            if k in body:
+                try:
+                    upd[k] = min(hi, max(lo, float(body[k])))
+                except (TypeError, ValueError):
+                    pass
+        if "style_blend" in body:                 # how many frames the crossfade button takes
+            try:
+                # 24 seconds at any sane rate: a sanity bound, not the panel's own ceiling
+                upd["style_blend"] = max(0, min(1800, int(body["style_blend"])))
+            except (TypeError, ValueError):
+                pass
         if isinstance(body.get("layers"), list):   # Live layers: the stack, from the next frame on
             from engine import layers as layerlib
             upd["layers"] = layerlib.clean(body["layers"])

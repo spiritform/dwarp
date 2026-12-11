@@ -38,7 +38,7 @@ from PIL import Image
 # ------------------------------------------------------------------ job description
 @dataclass
 class ControlSpec:
-    kind: str            # depth | softedge | hed | canny | lineart | tile (the frame itself: refine / upscale)
+    kind: str            # depth | softedge | hed | openpose | canny | lineart | tile (the frame itself: refine / upscale)
     path: str            # ControlNet weights file
     weight: float = 1.0
     start: float = 0.0
@@ -69,7 +69,17 @@ class RenderJob:
     # style (InstantStyle), so its colours / strokes / mood come through without its content
     style_image: str = ""
     style_scale: float = 0.6
-    style_only: bool = True
+    # InstantStyle's style-only layers. The panel no longer offers it -- it took the colours but let
+    # the look go -- so a new job is always style + content. Kept because an older run carries its
+    # own value here, and replaying one has to give back what it gave the first time.
+    style_only: bool = False
+    # The decks: [left, right], a fader between them, and how many frames the crossfade button
+    # takes to walk from one to the other. Empty = the one style_image, throughout.
+    style_decks: list = field(default_factory=list)
+    style_gains: list = field(default_factory=list)   # a Strength per deck, parallel to style_decks
+    style_blend: int = 12
+    style_mix: float = 0.0               # 0 all left, 1 all right
+    style_mix_to: float = -1.0           # the button: where the fader is heading. -1 = sitting still
     ip_adapter: str = ""                 # the mode's IP-Adapter file; missing = fetched from ip_adapter_repo
     ip_adapter_repo: str = ""            # "repo::path/in/repo"
     image_encoder: str = ""              # its CLIP ViT-H image encoder (HF layout, one safetensors file)
@@ -462,6 +472,18 @@ class Annotators:
         if kind == "depth:zip" and kind not in self._cache:
             from engine.zipdepth import ZipDepthDetector
             self._cache[kind] = ZipDepthDetector(self.device)
+        if kind == "openpose" and kind not in self._cache:
+            # Body only, and built by hand rather than with from_pretrained: that classmethod fetches
+            # and loads the hand and face models too -- ~300 MB of the ~500, and two more nets resident
+            # -- and neither is wanted. Hand and face keypoints twitch frame to frame on stylized or
+            # warped footage, and a skeleton that twitches is worse than no skeleton; holding a figure
+            # still is the whole reason this net is here. Its own .to() would then trip over the two
+            # that are None, so the body model is moved across on its own.
+            from huggingface_hub import hf_hub_download
+            from controlnet_aux.open_pose import Body, OpenposeDetector
+            det = OpenposeDetector(Body(hf_hub_download("lllyasviel/Annotators", "body_pose_model.pth")))
+            det.body_estimation.to(self.device)
+            self._cache[kind] = det
         if kind not in self._cache:
             import controlnet_aux as ca
             if kind == "depth":
@@ -512,7 +534,7 @@ UNION_CONFIG = dict(
     in_channels=4, layers_per_block=2, mid_block_scale_factor=1, norm_eps=1e-5, norm_num_groups=32,
     projection_class_embeddings_input_dim=2816, resnet_time_scale_shift="default",
     transformer_layers_per_block=[1, 2, 10], use_linear_projection=True, num_control_type=8)
-UNION_MODE = {"depth": 1, "softedge": 2, "canny": 3, "lineart": 3, "tile": 6, "shape": 1}   # shape = a mask read as depth
+UNION_MODE = {"openpose": 0, "depth": 1, "softedge": 2, "canny": 3, "lineart": 3, "tile": 6, "shape": 1}   # shape = a mask read as depth
 
 
 # SSD-1B (Segmind's distilled SDXL; SDXL Flash Mini is built on it): same channels and ControlNet
@@ -741,15 +763,18 @@ STYLE_LAYERS = {"sdxl": {"up": {"block_0": [0.0, 1.0, 0.0]}},    # InstantStyle'
                 "sd15": {"up": {"block_1": [0.0, 1.0, 0.0]}}}
 
 
-def style_embeds(pipe, job: RenderJob, device, log):
+def style_embeds(pipe, job: RenderJob, device, log, pictures: list | None = None):
     """The job's style ref, ready to pass to every call as ip_adapter_image_embeds (None = no style ref).
-    The IP-Adapter stays loaded between jobs; the image encoder only visits the GPU to encode the picture."""
+    The IP-Adapter stays loaded between jobs; the image encoder only visits the GPU to encode the picture.
+
+    `pictures` encodes a whole list in that one visit and returns {picture: embeds} -- image travel
+    needs every cue, and the encoder is 1.2 GB to move each way."""
     cur = getattr(pipe, "_dwarp_ipa", "")
     if not job.style_image:
         if cur:
             pipe.unload_ip_adapter()
             pipe._dwarp_ipa = ""
-        return None
+        return {} if pictures is not None else None
     if cur != job.ip_adapter:
         from transformers import CLIPImageProcessor, CLIPVisionConfig, CLIPVisionModelWithProjection
         from safetensors.torch import load_file
@@ -771,14 +796,16 @@ def style_embeds(pipe, job: RenderJob, device, log):
         log(f"style ref: {ipa.stem} loaded in {time.time() - t:.1f}s")
     layers = STYLE_LAYERS.get(job.family) if job.style_only else None
     pipe.set_ip_adapter_scale(_scaled(layers, job.style_scale) if layers else job.style_scale)
+    want = list(dict.fromkeys(pictures if pictures is not None else [job.style_image]))
     enc = pipe.image_encoder.to(device)
-    embeds = pipe.prepare_ip_adapter_image_embeds(
-        ip_adapter_image=Image.open(job.style_image).convert("RGB"), ip_adapter_image_embeds=None, device=device,
-        num_images_per_prompt=1, do_classifier_free_guidance=job.cfg > 1)
+    out = {pic: pipe.prepare_ip_adapter_image_embeds(
+        ip_adapter_image=Image.open(pic).convert("RGB"), ip_adapter_image_embeds=None, device=device,
+        num_images_per_prompt=1, do_classifier_free_guidance=job.cfg > 1) for pic in want}
     enc.to("cpu")                               # ~1.2 GB back for the frames
     torch.cuda.empty_cache()
-    log(f"style ref {Path(job.style_image).name} at {job.style_scale}" + (" (style only)" if layers else ""))
-    return embeds
+    log(f"style ref {', '.join(Path(p).name for p in want)} at {job.style_scale}"
+        + (" (style only)" if layers else ""))
+    return out if pictures is not None else out[job.style_image]
 
 
 def _scaled(layers, k: float):
@@ -998,6 +1025,31 @@ def travel(keys: list, embeds: list[dict], blend: int, f: int) -> tuple[dict, st
             f"prompt {j} -> {j + 1} {w:.0%}")
 
 
+def deck_mix(cache: dict, decks: list, x: float):
+    """The two decks, mixed: 0 is all left, 1 is all right. One deck loaded is that deck on its own,
+    which is what a record waiting to be cued up should sound like."""
+    a = cache.get(decks[0]) if decks else None
+    b = cache.get(decks[1]) if len(decks) > 1 else None
+    if a is None or b is None:
+        return a if a is not None else b
+    x = min(1.0, max(0.0, float(x)))
+    return [torch.lerp(p, q, x) for p, q in zip(a, b)]
+
+
+def deck_gain(job, decks: list) -> float:
+    """What the adapter is scaled to: each deck's own Strength, mixed by where the fader sits, so
+    riding the fader rides the gains with it. A deck with no gain of its own falls back to the
+    single style_scale, which is what every render made before the decks existed has."""
+    if not decks:
+        return float(job.style_scale)
+    g = list(job.style_gains or [])
+    k = [float(g[n]) if n < len(g) and g[n] is not None else float(job.style_scale)
+         for n in range(len(decks))]
+    if len(k) < 2:
+        return k[0]
+    return k[0] + (k[1] - k[0]) * min(1.0, max(0.0, float(job.style_mix)))
+
+
 # Models survive between jobs: the pipeline for the last (checkpoint, family, ControlNets),
 # plus RAFT and the annotators, which never change.
 _CACHE: dict = {}
@@ -1207,7 +1259,18 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
     vram.check(job.vram_ceiling, "before loading")
     pipe = cached_pipeline(job, device, log)
     apply_lora(pipe, job, log)
-    ip_embeds = style_embeds(pipe, job, device, log)
+    # The decks: an embed per record, encoded up front. The image encoder is 1.2 GB to move onto
+    # the card and off again while an encoded picture is a few dozen KB, so the pair goes in one
+    # visit. With one picture and no decks this is exactly what it always was.
+    sblend = max(0, int(job.style_blend))
+    last_scale, last_mix = None, None    # what the adapter is scaled to now; None = not set yet
+    decks = [str(q) for q in (job.style_decks or []) if q][:2]
+    ip_cache = style_embeds(pipe, job, device, log, pictures=decks) if decks else {}
+    # What frame 1 starts on. The base picture when it is in the cache, otherwise whatever is --
+    # with the decks the base need not be on either of them, and the per-frame mix takes over
+    # immediately anyway; this is only so nothing is ever holding None.
+    ip_embeds = (ip_cache.get(job.style_image) or next(iter(ip_cache.values()), None)) if ip_cache \
+        else style_embeds(pipe, job, device, log)
     pipe.scheduler = make_scheduler(pipe._dwarp_scheduler_config, job.sampler, job.schedule)
     log(f"sampler {job.sampler}, schedule {job.schedule} ({type(pipe.scheduler).__name__})")
     if total > 1 and not job.fresh and not t2v and "flow" not in _CACHE:
@@ -1292,6 +1355,76 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
             log(f"live from frame {i + 1}: denoise {job.style}, next {style_next}, "
                 f"source mix {1 - job.flow_blend:.2f}")
+        # Another picture for the style ref, mid-render. Only the embeds are made again: this job's
+        # IP-Adapter is already in the UNet and the picture is all that changed, so style_embeds
+        # skips its load branch and this is the image encoder visiting the GPU for one 224 px
+        # picture and going back -- a second or so, here between frames where the card is emptiest.
+        # A render that started WITHOUT a style ref is left alone: it has no adapter loaded and no
+        # adapter named, and putting one in mid-run is not a between-frames job.
+        # Live Strength / style only. The scale is a setting on the pipeline rather than anything
+        # baked into an embed, so this costs nothing at all: no encode, no visit to the encoder,
+        # the next frame simply has it. It stands apart from the picture's block below because that
+        # one steps aside whenever cues come with the edit -- which is every push once there are
+        # cues, and a slider that moves nothing is worse than no slider.
+        if upd and any(k in upd for k in ("style_scale", "style_only", "style_gains")) and job.ip_adapter:
+            was = (job.style_scale, job.style_only, list(job.style_gains or []))
+            if "style_scale" in upd:
+                job.style_scale = float(upd["style_scale"])
+            if "style_only" in upd:
+                job.style_only = bool(upd["style_only"])
+            if isinstance(upd.get("style_gains"), list):
+                job.style_gains = [float(g) for g in upd["style_gains"][:2]]
+            # Every push carries all three: only a move is worth a line. The scale itself is set
+            # down in the loop, which is the one place that knows where the fader is.
+            if (job.style_scale, job.style_only, list(job.style_gains or [])) != was:
+                edits.append({"from_frame": i, "style_scale": job.style_scale,
+                              "style_only": job.style_only, "style_gains": list(job.style_gains or [])})
+                (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
+                log(f"live style ref from frame {i + 1}: strength "
+                    + (" / ".join(f"{g:.2f}" for g in job.style_gains) if job.style_gains else f"{job.style_scale:.2f}")
+                    + (" (style only)" if job.style_only else " (style + content)"))
+        if upd and "style_image" in upd and not ip_cache and job.ip_adapter:
+            before = job.style_image
+            job.style_image = str(upd["style_image"])
+            try:
+                ip_embeds = style_embeds(pipe, job, device, log)
+            except Exception as e:              # a picture that vanished, a decode that failed:
+                job.style_image = before        # carry on with the one that was working
+                log(f"live style ref from frame {i + 1}: ignored — {e}")
+            else:
+                edits.append({"from_frame": i, "style_image": job.style_image})
+                (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
+                log(f"live style ref from frame {i + 1}: {Path(job.style_image).name} at {job.style_scale}")
+        # Live decks: a picture cued onto one of them, or the fader moved. The fader itself is
+        # free -- both records are already encoded -- so riding it costs a lerp a frame and nothing
+        # else; only a picture new to the pair visits the encoder. Every move is written down with
+        # the frame it happened on, so the performance is in job.json and can be read back.
+        if upd and any(k in upd for k in ("style_decks", "style_mix", "style_mix_to", "style_blend")) \
+                and job.ip_adapter and job.style_image:
+            fresh = [str(q) for q in (upd.get("style_decks") if "style_decks" in upd else decks) if q][:2]
+            try:
+                for q in dict.fromkeys(fresh):
+                    if q not in ip_cache:
+                        ip_cache |= style_embeds(pipe, job, device, log, pictures=[q])
+            except Exception as e:              # a record that is not there: keep the pair that plays
+                log(f"live decks from frame {i + 1}: ignored — {e}")
+            else:
+                moved = fresh != decks
+                decks, job.style_decks = fresh, fresh
+                if "style_mix" in upd:                  # a hand on the fader: it is now in charge
+                    job.style_mix, job.style_mix_to = min(1.0, max(0.0, float(upd["style_mix"]))), -1.0
+                if "style_mix_to" in upd:                # the button: somewhere to head for
+                    job.style_mix_to = min(1.0, max(-1.0, float(upd["style_mix_to"])))
+                if "style_blend" in upd:                 # how long the next press takes
+                    sblend = job.style_blend = max(0, int(upd["style_blend"]))
+                edits.append({"from_frame": i, "style_decks": fresh, "style_mix": job.style_mix})
+                (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
+                # A fader ride is a hundred little edits; the log wants the moves, not the tremor.
+                if moved or last_mix is None or abs(job.style_mix - last_mix) >= 0.05 or "style_mix_to" in upd:
+                    last_mix = job.style_mix
+                    log(f"live decks from frame {i + 1}: " + " / ".join(Path(q).name for q in fresh)
+                        + (f" crossfading to {job.style_mix_to:.0%} over {sblend} frames"
+                           if job.style_mix_to >= 0 else f" at {job.style_mix:.2f}"))
         if upd and upd.get("layers") is not None:
             live_stack = layerlib.clean(upd.pop("layers"))
             # Nothing was stacked when this started, and now something is. Every layer of it has to
@@ -1488,6 +1621,26 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             if len(keys) > 1 and cond != last_cond and not cond.endswith("%"):
                 log(f"frame {i + 1}: {cond}")
             last_cond = cond
+        if decks:
+            # The button, rather than the fader: ease across over Blend frames and stop there. A
+            # hand on the fader sends a position, which clears this and takes over mid-slide.
+            if job.style_mix_to >= 0:
+                step = 1.0 / max(1, sblend)
+                job.style_mix = (min(job.style_mix + step, job.style_mix_to) if job.style_mix_to > job.style_mix
+                                 else max(job.style_mix - step, job.style_mix_to))
+                if abs(job.style_mix - job.style_mix_to) < 1e-6:
+                    job.style_mix, job.style_mix_to = job.style_mix_to, -1.0
+                    log(f"frame {i + 1}: crossfade done, on the {'right' if job.style_mix > 0.5 else 'left'} deck")
+            ip_embeds = deck_mix(ip_cache, decks, job.style_mix) or ip_embeds
+        # The one place the adapter's scale is set, so the deck gains and the single Strength cannot
+        # fight over it: a value, compared, and only set when it has actually moved. Pipe-level and
+        # free -- style_only is a per-layer scale under InstantStyle, not a different encode.
+        if job.ip_adapter and (decks or job.style_image):
+            want = (deck_gain(job, decks), job.style_only)
+            if want != last_scale:
+                lay = STYLE_LAYERS.get(job.family) if want[1] else None
+                pipe.set_ip_adapter_scale(_scaled(lay, want[0]) if lay else want[0])
+                last_scale = want
         # The first frame, and only it, may be left alone. A ramp that starts at 0 is a transition
         # that opens on the picture you loaded, and one step of denoise is enough to make it not
         # quite that picture. Later frames always get their step: under a camera a frame nothing

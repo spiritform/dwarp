@@ -2,6 +2,40 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-11
+
+- **Style Mix: the style ref is a pair of decks.** LEFT and RIGHT side by side, each with its own
+  **strength** under the picture, dragged the way the Layers dials are. One record on one deck is
+  the style ref you always had, and both stay optional. Put a second on and a fader appears between
+  them — it mixes the pictures *and* their strengths, so each end of its travel is exactly that
+  deck on its own. Slide it, or **click a record** — or press **auto crossfade**, which names no
+  deck and just sets off for the side you are not on — and the fader moves over on its own, taking
+  the time in the box beside the button. While a render is going it is walked by the render, a step
+  a frame, and the bar follows its frame counter, so what you watch is what the frames are doing
+  however long each takes to paint. Click the other record mid-slide and it turns round from where
+  it got to — left, right, left is three clicks. Neither deck is the special one: while the right
+  is playing you can take the left off with its ✕ and cue something else up on it.
+
+- **And all of it works mid-render.** A record changed on either deck, either strength, the fader
+  and the crossfade button all reach the frames still to come. A new picture costs about a second
+  to encode between frames; the fader and the strengths cost nothing — they are a mix and a
+  scale, not an encode. Every move is written into the run with the frame it happened on, so a
+  performance can be read back afterwards.
+
+- **The *style only* switch is gone**, and a style ref is style + content from here on. InstantStyle
+  restricted the picture to the style layers, which took its colours but let the look itself go —
+  not worth a control that made renders worse. Runs made before this keep their own setting, so
+  replaying an old one still gives back what it gave the first time.
+
+- **Pose, next to depth and edge.** A third ControlNet that draws a stick figure from each source
+  frame and holds the render to it: limbs, stance, where the body is. Worth adding when a person is
+  the subject and the style keeps dissolving their arms — depth and edge will not hold a figure on
+  their own. The row is a set of toggles now rather than off / depth / edge / both, so any
+  combination works, and your saved choices read exactly as before. On SD 1.5 and SD 2.1 pose is a
+  third net to load, so it costs VRAM and a little speed and the file downloads on first use (0.7 GB);
+  on SDXL the Union net already had a pose head and it is free. Bodies only — no hands or faces,
+  which twitch frame to frame on stylized footage.
+
 ## 2026-12-10
 
 - **Comfy keeps its own prompt.** A shot brief written for a cloud model and the style words you

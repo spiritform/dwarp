@@ -33,6 +33,16 @@
           "start": 0.0,
           "end": 0.7,
           "file": "control_v11p_sd15_softedge_fp16.safetensors"
+        },
+        "openpose": {
+          "kind": "openpose",
+          "hold": [
+            0.3,
+            1.0
+          ],
+          "start": 0.0,
+          "end": 0.85,
+          "file": "control_v11p_sd15_openpose_fp16.safetensors"
         }
       },
       "refine": {
@@ -110,6 +120,17 @@
           "end": 0.7,
           "file": "control_v11p_sd21_hed.safetensors",
           "repo": "thibaud/controlnet-sd21"
+        },
+        "openpose": {
+          "kind": "openpose",
+          "hold": [
+            0.3,
+            1.0
+          ],
+          "start": 0.0,
+          "end": 0.85,
+          "file": "control_v11p_sd21_openpose.safetensors",
+          "repo": "thibaud/controlnet-sd21"
         }
       },
       "refine": {
@@ -151,6 +172,19 @@
           ],
           "start": 0.0,
           "end": 0.7,
+          "file": [
+            "controlnet-union-sdxl-1.0-promax.safetensors",
+            "PROMAX_controlnet-union-sdxl-1.0.safetensors"
+          ]
+        },
+        "openpose": {
+          "kind": "openpose",
+          "hold": [
+            0.3,
+            0.9
+          ],
+          "start": 0.0,
+          "end": 0.85,
           "file": [
             "controlnet-union-sdxl-1.0-promax.safetensors",
             "PROMAX_controlnet-union-sdxl-1.0.safetensors"

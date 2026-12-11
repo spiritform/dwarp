@@ -38,7 +38,12 @@ class Job:
         return {k: getattr(self, k) for k in (
             "id", "kind", "run_id", "state", "stage", "message", "frame", "total_frames", "progress",
             "logs", "error", "traceback", "cancel_requested", "created_at", "started_at", "finished_at",
-            "revision", "prompt_keys", "prompt_blend")} | {"logs": list(self.logs)}
+            "revision", "prompt_keys", "prompt_blend")} | {
+            "logs": list(self.logs),
+            # Whether this render has a style ref at all. The panel only offers a live swap when it
+            # does: putting one on mid-render would mean loading the IP-Adapter into the UNet, which
+            # is a different job from encoding a picture and not one to do between frames.
+            "style_ref": bool(((self.payload or {}).get("job") or {}).get("style_image"))}
 
 
 class JobManager:
