@@ -3891,7 +3891,7 @@ $('layers').addEventListener('pointerdown', e => {
     }
     // Noise is generated under your hand: there is no file to redraw, so the tile and the stage
     // both move with the number instead of a third of a second behind it.
-    if (k === 'grain' || k === 'scale' || k === 'level') { genTiles(); needPaint(); needPlate(); pushLayers(); return; }
+    if (k === 'grain' || k === 'scale' || k === 'level' || k === 'seed') { genTiles(); needPaint(); needPlate(); pushLayers(); return; }
     if (k === 'blur' || k === 'opacity') paintTileFx();            // the tile softens as you drag
     needPaint(); needPlate(); pushLayers();
   };
@@ -4632,10 +4632,17 @@ function noiseRow(i, L) {
   // thumbnail is how you change it -- a number between black and white was a smaller way of saying
   // the same thing, and a worse one now that the whole wheel is available.
   if (p && p.level) return '';
-  return `<span class="beat"><div class="bl">${
+  // The die leads, as it does on a pulse: which take of this noise you are on, and only then how
+  // hard it swings and how big it is. It is the one box here that is ten digits rather than three,
+  // so it takes two of the four columns -- and the row fills the card instead of trailing off into
+  // the gap that two dials left.
+  const die = numBox(i, 'seed', 'seed', L.seed || 0,
+    'Which take of this noise you are on — where the grain falls, how the field is cut. The same seed always draws the same noise, so one you like comes back; double-click rolls a new one',
+    '', 's2');
+  return `<span class="beat"><div class="bl">${die}${
     dial(i, 'grain', 'grain', L.grain == null ? 1 : L.grain,
       'How far the grain swings either side of mid grey — at 0 the layer is not there, at 100 it is black-to-white static',
-      '', sc ? '' : 'wide')}${
+      '', sc ? '' : 's2')}${
     sc ? dial(i, 'scale', sc.label, noiseScale(L), sc.note, '') : ''}</div></span>`;
 }
 function layerTile(L, i) {

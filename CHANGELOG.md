@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-11
 
+- **A seed on noise layers.** Which take of the noise you are looking at, in a box beside the
+  grain the way a pulse has had one: drag it sideways for the take next door, double-click to
+  roll a fresh one. The same seed always draws the same noise, so one you like comes back. It
+  takes the two columns it needs to show ten digits, which fills the row — a noise layer used to
+  leave half its card empty.
+
 - **Style Mix: the style ref is a pair of decks.** LEFT and RIGHT side by side, each with its own
   **strength** under the picture, dragged the way the Layers dials are. One record on one deck is
   the style ref you always had, and both stay optional. Put a second on and a fader appears between
