@@ -221,9 +221,6 @@
   .slider { margin-bottom: 14px; }
   .cnsel { margin-bottom: 14px; }
   /* depth / edge are toggles: off reads as a button you can press, on clearly lit */
-  .card-body #cnSel button { background: #2c2b32; color: #b3b1bb; }
-  .card-body #cnSel button:hover { background: #34333b; color: var(--text); }
-  .card-body #cnSel button.on { background: #4a4953; color: #fff; }
   #holdBox.off, #ddBox.off, #ddInvert.off { display: none; }   /* off: its sliders go away */
   /* ControlNet / DepthDiff: two tabs over one slot (both can be on at once) — a lighter
      cousin of .seg: no fill, thin line, small caps */
@@ -483,82 +480,77 @@
   /* Layers: one stacked source per row, the matte sitting in the stack where you can see it */
   /* Six everywhere inside a card, double that between them: now that a card has an outline and
      a lit header, the thing that says where one layer ends is the air around it. */
-  #layers { display: flex; flex-direction: column; gap: 12px; }
+  #layers, #guideSrc, #ddCards { display: flex; flex-direction: column; gap: 12px; }
   /* The card is halved, and each half is halved again: four columns, one 6px gap between them
-     and the same 6px round the outside. The picture takes the left half, the controls the right,
-     and anything about the whole layer goes in a full-width row underneath. Every edge in the
+     and the same 6px round the outside. The picture takes the left half, the controls the right, and anything about the whole layer goes in a full-width row underneath. Every edge in the
      card therefore lands on one of five lines, which is the whole of the tidiness. */
-  #layers .lay { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  #layers .lay, #guideSrc .lay, #ddCards .lay { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
                  align-items: start; background: #25242b; border-radius: var(--radius); padding: 6px;
                  outline: 1px solid #3a3942; outline-offset: -1px; }
   /* A header first, across the card: what this layer is, and what you can do to the whole of it.
      The name used to share a line with the blend mode, where it was the first thing squeezed. */
-  #layers .hd { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; min-width: 0;
+  #layers .hd, #guideSrc .hd, #ddCards .hd { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; min-width: 0;
                 margin: -6px -6px 0; padding: 7px 7px 7px 9px; background: #2f2e37;
                 border-radius: var(--radius) var(--radius) 0 0;
                 border-bottom: 1px solid rgba(255,255,255,.07); }
   /* The right half, stretched to the picture beside it and split into rows of equal height. The
      picture's 16:9 sets that height, so the two columns start and finish on the same two lines. */
-  #layers .side { grid-column: span 2; align-self: stretch; min-width: 0;
+  #layers .side, #guideSrc .side, #ddCards .side { grid-column: span 2; align-self: stretch; min-width: 0;
                   display: grid; grid-auto-rows: 1fr; gap: 6px; }
   /* Each row of the right half is halved in turn: two controls, or one marked wide that takes
      both. The same two lines the thumbnail's edges sit on, all the way down the card. */
-  #layers .ctl, #layers .dials { display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  #layers .ctl, #guideSrc .ctl, #ddCards .ctl, #layers .dials, #guideSrc .dials, #ddCards .dials { display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
                                  align-items: stretch; min-width: 0; }
-  #layers .ctl > .wide, #layers .dials > .wide { grid-column: 1 / -1; }
+  #layers .ctl > .wide, #guideSrc .ctl > .wide, #ddCards .ctl > .wide, #layers .dials > .wide, #guideSrc .dials > .wide, #ddCards .dials > .wide { grid-column: 1 / -1; }
   /* A value, dragged rather than aimed at. The fill behind it is the proportion, so nothing is
      lost by not having a track. The name sits over the number rather than beside it: at a quarter
      of the card a label and a number on one line cut each other in half, and half a label is not
      a label. Stacked, both are whole, and the box is as tall as the row it is given. */
-  #layers .num, #styleRef .num, #deckBar .num { min-width: 0; height: 100%; min-height: 28px; border-radius: var(--radius); box-sizing: border-box;
+  #layers .num, #guideSrc .num, #ddCards .num, #styleRef .num, #deckBar .num { min-width: 0; height: 100%; min-height: 28px; border-radius: var(--radius); box-sizing: border-box;
                  padding: 0 7px; display: flex; flex-direction: column; align-items: flex-start;
                  justify-content: center; gap: 1px; cursor: ew-resize; user-select: none; touch-action: none;
                  background: linear-gradient(90deg, #46434f 0 var(--f),
                                              #2b2a31 var(--f)); }
-  #layers .num:hover, #styleRef .num:hover, #deckBar .num:hover { background: linear-gradient(90deg, #524e5e 0 var(--f),
+  #layers .num:hover, #guideSrc .num:hover, #ddCards .num:hover, #styleRef .num:hover, #deckBar .num:hover { background: linear-gradient(90deg, #524e5e 0 var(--f),
                                                    #322f3a var(--f)); }
-  #layers .num b, #styleRef .num b, #deckBar .num b { font-size: 8px; font-weight: 600; letter-spacing: .07em; color: var(--dim);
+  #layers .num b, #guideSrc .num b, #ddCards .num b, #styleRef .num b, #deckBar .num b { font-size: 8px; font-weight: 600; letter-spacing: .07em; color: var(--dim);
                    text-transform: uppercase; line-height: 1; max-width: 100%;
                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #layers .num.bare, #deckBar .num.bare { align-items: center; justify-content: center; }
-  #layers .num i, #styleRef .num i, #deckBar .num i { font-size: 13px; font-style: normal; color: #f1eff4; line-height: 1.15; }
+  #layers .num.bare, #guideSrc .num.bare, #ddCards .num.bare, #deckBar .num.bare { align-items: center; justify-content: center; }
+  #layers .num i, #guideSrc .num i, #ddCards .num i, #styleRef .num i, #deckBar .num i { font-size: 13px; font-style: normal; color: #f1eff4; line-height: 1.15; }
   /* The shared box fills the row it is handed, which is right in a layer card and wrong under a
      record: here it should be no taller than the two lines inside it, so the picture gets the rest.
      Below the rules above, not beside them -- at equal specificity the last one is the one. */
   #styleRef .num, #styleRef .deck > .gap { height: auto; flex: none; min-height: 0; padding: 3px 6px; }
   #styleRef .num i { font-size: 11px; }
-  #layers .num.dragging b, #layers .num.dragging i,
-  #styleRef .num.dragging b, #styleRef .num.dragging i,
-  #deckBar .num.dragging b, #deckBar .num.dragging i { color: var(--accent-2); }
+  #layers .num.dragging b, #guideSrc .num.dragging b, #ddCards .num.dragging b, #layers .num.dragging i, #guideSrc .num.dragging i, #ddCards .num.dragging i, #styleRef .num.dragging b, #styleRef .num.dragging i, #deckBar .num.dragging b, #deckBar .num.dragging i { color: var(--accent-2); }
   /* The levels bar is painted with the curve it makes: black up to the black point, white from the
      white point, the ramp between them. Dragging the grey handle slides where the half-way value
      lands, which is the gamma -- the same thing the engine's lut is built from. */
-  #layers .lvl { position: relative; min-width: 0; height: 28px; border-radius: var(--radius);
+  #layers .lvl, #guideSrc .lvl, #ddCards .lvl { position: relative; min-width: 0; height: 28px; border-radius: var(--radius);
                  cursor: ew-resize; touch-action: none;
                  background: linear-gradient(90deg, #121117 0, #121117 var(--b),
                                              #e9e8ee var(--w), #e9e8ee 100%); }
-  #layers .lvl .h { position: absolute; top: -2px; width: 6px; height: calc(100% + 4px); margin-left: -3px;
+  #layers .lvl .h, #guideSrc .lvl .h, #ddCards .lvl .h { position: absolute; top: -2px; width: 6px; height: calc(100% + 4px); margin-left: -3px;
                     border-radius: var(--radius); box-shadow: 0 0 0 2px #25242b; }
-  #layers .lay:hover .lvl .h { box-shadow: 0 0 0 2px #2d2c35; }
-  #layers .lvl .hb { background: #0b0a0f; }
-  #layers .lvl .hm { background: var(--accent); }
-  #layers .lvl .hw { background: #fff; }
+  #layers .lay:hover .lvl .h, #guideSrc .lay:hover .lvl .h, #ddCards .lay:hover .lvl .h { box-shadow: 0 0 0 2px #2d2c35; }
+  #layers .lvl .hb, #guideSrc .lvl .hb, #ddCards .lvl .hb { background: #0b0a0f; }
+  #layers .lvl .hm, #guideSrc .lvl .hm, #ddCards .lvl .hm { background: var(--accent); }
+  #layers .lvl .hw, #guideSrc .lvl .hw, #ddCards .lvl .hw { background: #fff; }
   /* A control fills the row it is given, so every box in the right half is the same height
      without any of them being told what that height is. */
-  #layers select, #layers .chip, #layers .x, #layers .eye { box-sizing: border-box;
+  #layers select, #guideSrc select, #ddCards select, #layers .chip, #guideSrc .chip, #ddCards .chip, #layers .x, #guideSrc .x, #ddCards .x, #layers .eye, #guideSrc .eye, #ddCards .eye { box-sizing: border-box;
     border: 0; border-radius: var(--radius); font: inherit; }
-  #layers select { padding: 0 7px; font-size: 11px; line-height: 1; width: 100%; min-width: 0; }
-  #layers .ctl select, #layers .ctl .chip, #layers .dials .chip { height: 100%; min-height: 28px; }
-  #layers .chip { padding: 0 7px; font-size: 10px; }
-  /* The header's three marks are square and a size below the controls: they belong to the card,
-     not to the row of values, and reading as a smaller thing is how you can tell. */
-  #layers .hd .chip, #layers .x, #layers .eye { height: 24px; width: 24px; padding: 0; flex: none; }
+  #layers select, #guideSrc select, #ddCards select { padding: 0 7px; font-size: 11px; line-height: 1; width: 100%; min-width: 0; }
+  #layers .ctl select, #guideSrc .ctl select, #ddCards .ctl select, #layers .ctl .chip, #guideSrc .ctl .chip, #ddCards .ctl .chip, #layers .dials .chip, #guideSrc .dials .chip, #ddCards .dials .chip { height: 100%; min-height: 28px; }
+  #layers .chip, #guideSrc .chip, #ddCards .chip { padding: 0 7px; font-size: 10px; }
+  /* The header's three marks are square and a size below the controls: they belong to the card, not to the row of values, and reading as a smaller thing is how you can tell. */
+  #layers .hd .chip, #guideSrc .hd .chip, #ddCards .hd .chip, #layers .x, #guideSrc .x, #ddCards .x, #layers .eye, #guideSrc .eye, #ddCards .eye { height: 24px; width: 24px; padding: 0; flex: none; }
   /* matte as a mark rather than a word: the name next to it is the thing you read */
-  #layers .chip.ico { display: inline-flex; align-items: center; justify-content: center; }
-  #layers .chip.ico svg { width: 12px; height: 12px; }
-  /* A solid's thumbnail is the colour and is also the control: it says what it is by being it,
-     and there is nothing else about a solid to show. */
-  #layers .tile.pick { cursor: pointer; }
+  #layers .chip.ico, #guideSrc .chip.ico, #ddCards .chip.ico { display: inline-flex; align-items: center; justify-content: center; }
+  #layers .chip.ico svg, #guideSrc .chip.ico svg, #ddCards .chip.ico svg { width: 12px; height: 12px; }
+  /* A solid's thumbnail is the colour and is also the control: it says what it is by being it, and there is nothing else about a solid to show. */
+  #layers .tile.pick, #guideSrc .tile.pick, #ddCards .tile.pick { cursor: pointer; }
   /* The picker. Twenty-four squares and the eyedropper is the OS's problem: a flat grid is the one
      shape of colour picker you can hit without aiming, and a solid under a stack is picked by eye
      off the stage anyway. */
@@ -575,60 +567,58 @@
     linear-gradient(135deg, #3a3942 44%, #9a98a3 44%, #9a98a3 56%, #3a3942 56%); }
   /* and the way out to any colour at all, when none of the twenty-four is the one */
   #swatchPop b.any { background: conic-gradient(#f44, #fd4, #4f6, #4df, #46f, #d4f, #f44); }
-  #layers .lay.drag { opacity: .35; }
-  #layers .lay.over { background: #34333b; }
+  #layers .lay.drag, #guideSrc .lay.drag, #ddCards .lay.drag { opacity: .35; }
+  #layers .lay.over, #guideSrc .lay.over, #ddCards .lay.over { background: #34333b; }
   /* the one under the pointer, so you can see which row a slider belongs to without it shouting */
-  #layers .lay:hover { outline-color: #4a4852; }
+  #layers .lay:hover, #guideSrc .lay:hover, #ddCards .lay:hover { outline-color: #4a4852; }
   /* The header is the handle: a card is picked up by its lid. The whole row used to be, which
      meant you could not move a slider without picking the layer up instead; then the thumbnail
      was, which is the thing you most want to double-click. Now the picture is only a picture. */
-  #layers .hd[draggable] { cursor: grab; }
-  #layers .hd[draggable]:active { cursor: grabbing; }
-  #layers .tile { cursor: pointer; }
+  #layers .hd[draggable], #guideSrc .hd[draggable], #ddCards .hd[draggable] { cursor: grab; }
+  #layers .hd[draggable]:active, #guideSrc .hd[draggable]:active, #ddCards .hd[draggable]:active { cursor: grabbing; }
+  #layers .tile, #guideSrc .tile, #ddCards .tile { cursor: pointer; }
   /* The left half of the card, and 16:9 of it -- the shape of the thing being rendered, so the
      picture in the stack is a small version of the frame rather than a square crop of it. Its
      height is whatever that works out to, and the controls beside it divide the same height. */
-  #layers .tile { position: relative; grid-column: span 2; width: 100%; aspect-ratio: 16 / 9;
+  #layers .tile, #guideSrc .tile, #ddCards .tile { position: relative; grid-column: span 2; width: 100%; aspect-ratio: 16 / 9;
                   border-radius: var(--radius);
                   overflow: hidden; background: #1b1a20; display: flex; align-items: center;
                   justify-content: center; color: var(--faint); }
-  #layers .tile img, #layers .tile video, #layers .tile canvas { position: absolute; inset: 0;
+  #layers .tile img, #guideSrc .tile img, #ddCards .tile img, #layers .tile video, #guideSrc .tile video, #ddCards .tile video, #layers .tile canvas, #guideSrc .tile canvas, #ddCards .tile canvas { position: absolute; inset: 0;
                   width: 100%; height: 100%; object-fit: cover; display: block; }
-  #layers .tile svg { width: 16px; height: 16px; }
-  #layers .band { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; background: rgba(16,15,20,.86);
+  #layers .tile svg, #guideSrc .tile svg, #ddCards .tile svg { width: 16px; height: 16px; }
+  #layers .band, #guideSrc .band, #ddCards .band { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; background: rgba(16,15,20,.86);
                   color: #fff; font-size: 8px; font-weight: 700; letter-spacing: .06em; text-align: center;
                   padding: 2px 0; line-height: 1; }
-  #layers .ctl > *, #layers .dials > * { min-width: 0; }
-  #layers .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
-  #layers select { background: #2b2a31; color: var(--text); }
-  #layers input[type=range] { width: 100%; min-width: 0; height: 16px; display: block; }
-  #layers .pct { font-size: 9px; line-height: 13px; color: var(--dim); flex: none; }
-  #layers .lv { font-size: 9px; line-height: 13px; color: var(--faint); overflow: hidden;
+  #layers .ctl > *, #guideSrc .ctl > *, #ddCards .ctl > *, #layers .dials > *, #guideSrc .dials > *, #ddCards .dials > * { min-width: 0; }
+  #layers .row, #guideSrc .row, #ddCards .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  #layers select, #guideSrc select, #ddCards select { background: #2b2a31; color: var(--text); }
+  #layers input[type=range], #guideSrc input[type=range], #ddCards input[type=range] { width: 100%; min-width: 0; height: 16px; display: block; }
+  #layers .pct, #guideSrc .pct, #ddCards .pct { font-size: 9px; line-height: 13px; color: var(--dim); flex: none; }
+  #layers .lv, #guideSrc .lv, #ddCards .lv { font-size: 9px; line-height: 13px; color: var(--faint); overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; }
-  #layers .nm { font-size: 12px; color: #f1eff4; flex: 1 1 0; min-width: 0; overflow: hidden;
+  #layers .nm, #guideSrc .nm, #ddCards .nm { font-size: 12px; color: #f1eff4; flex: 1 1 0; min-width: 0; overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; }
-  #layers .chip { background: #2b2a31; color: var(--dim); cursor: pointer; white-space: nowrap; }
-  #layers .hd .chip { background: #3a3942; color: #a9a7b1; }
-  #layers .hd .chip:hover, #layers .x:hover, #layers .eye:hover { background: #46444f; }
-  #layers .chip.on { color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
-  #layers .chip:hover { color: var(--text); }
+  #layers .chip, #guideSrc .chip, #ddCards .chip { background: #2b2a31; color: var(--dim); cursor: pointer; white-space: nowrap; }
+  #layers .hd .chip, #guideSrc .hd .chip, #ddCards .hd .chip { background: #3a3942; color: #a9a7b1; }
+  #layers .hd .chip:hover, #guideSrc .hd .chip:hover, #ddCards .hd .chip:hover, #layers .x:hover, #guideSrc .x:hover, #ddCards .x:hover, #layers .eye:hover, #guideSrc .eye:hover, #ddCards .eye:hover { background: #46444f; }
+  #layers .chip.on, #guideSrc .chip.on, #ddCards .chip.on { color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+  #layers .chip:hover, #guideSrc .chip:hover, #ddCards .chip:hover { color: var(--text); }
   /* Quiet until the row is under the pointer, but they keep their place: a control that appears
      and shoves the rest of the row along is worse than one that is simply quiet. The eye is the
      exception -- once it is off it has to stay visible, or nothing says why the layer is gone. */
-  #layers .x, #layers .eye { width: 22px; padding: 0; background: #3a3942; color: #a9a7b1;
+  #layers .x, #guideSrc .x, #ddCards .x, #layers .eye, #guideSrc .eye, #ddCards .eye { width: 22px; padding: 0; background: #3a3942; color: #a9a7b1;
                cursor: pointer; font-size: 10px; font-weight: 700;
                display: inline-flex; align-items: center; justify-content: center; }
-  #layers .x:hover { background: var(--bad); color: #fff; }
-  #layers .eye svg { width: 13px; height: 13px; }
-  #layers .eye:hover { color: var(--text); }
-  #layers .eye.off { color: var(--accent); }
+  #layers .x:hover, #guideSrc .x:hover, #ddCards .x:hover { background: var(--bad); color: #fff; }
+  #layers .eye svg, #guideSrc .eye svg, #ddCards .eye svg { width: 13px; height: 13px; }
+  #layers .eye:hover, #guideSrc .eye:hover, #ddCards .eye:hover { color: var(--text); }
+  #layers .eye.off, #guideSrc .eye.off, #ddCards .eye.off { color: var(--accent); }
   /* A matte tile shows the matte: inverted when it is inverted, so the card and the stage agree.
      The media only -- the MATTE caption over it stays legible. */
-  #layers .lay .tile.inv video, #layers .lay .tile.inv img,
-  #layers .lay .tile.inv canvas { filter: invert(1); }
+  #layers .lay .tile.inv video, #guideSrc .lay .tile.inv video, #ddCards .lay .tile.inv video, #layers .lay .tile.inv img, #guideSrc .lay .tile.inv img, #ddCards .lay .tile.inv img, #layers .lay .tile.inv canvas, #guideSrc .lay .tile.inv canvas, #ddCards .lay .tile.inv canvas { filter: invert(1); }
   /* A hidden layer stays where it is, with everything it was set to, and simply stops counting. */
-  #layers .lay.off .tile, #layers .lay.off .dials, #layers .lay.off select,
-  #layers .lay.off .ctl, #layers .lay.off .beat, #layers .lay.off .nm { opacity: .38; }
+  #layers .lay.off .tile, #guideSrc .lay.off .tile, #ddCards .lay.off .tile, #layers .lay.off .dials, #guideSrc .lay.off .dials, #ddCards .lay.off .dials, #layers .lay.off select, #guideSrc .lay.off select, #ddCards .lay.off select, #layers .lay.off .ctl, #guideSrc .lay.off .ctl, #ddCards .lay.off .ctl, #layers .lay.off .beat, #guideSrc .lay.off .beat, #ddCards .lay.off .beat, #layers .lay.off .nm, #guideSrc .lay.off .nm, #ddCards .lay.off .nm { opacity: .38; }
   #layerAdds { display: flex; gap: 6px; margin-bottom: 12px; }
   #layerAdds .clip-empty { flex: 1; min-width: 0; padding: 8px 6px; font-size: 11px; background: #25242b;
     display: flex; align-items: center; justify-content: center;
@@ -637,7 +627,7 @@
   /* An explicit display beats the browser's own [hidden] rule, so hiding one of these has to say
      so here: "add audio" is taken away over a still source, and used to stay anyway. */
   #layerAdds .clip-empty[hidden] { display: none; }
-  body.runDrag #layers, body.dragging #layers { background: rgba(255,106,61,.14); border-radius: var(--radius); }
+  body.runDrag #layers, body.runDrag #guideSrc, body.runDrag #ddCards, body.dragging #layers, body.dragging #guideSrc, body.dragging #ddCards { background: rgba(255,106,61,.14); border-radius: var(--radius); }
   .cloudnote { color: var(--faint); font-size: 11px; margin: 10px 0 0; line-height: 1.5; }
   .cloudnote b { color: #c9c7cf; font-weight: 500; }
   .cloudnote .bad { color: #ff9a8a; }
@@ -656,25 +646,25 @@
   /* The bottom row is about the whole layer, not about the column it used to sit in, so it is
      ruled off from the two above it. The one hairline in the panel, and it earns its keep. */
   /* The grid's own gap above the rule, the same gap below it. */
-  #layers .beat { grid-column: 1 / -1; padding-top: 6px;
+  #layers .beat, #guideSrc .beat, #ddCards .beat { grid-column: 1 / -1; padding-top: 6px;
                   border-top: 1px solid rgba(255,255,255,.075); }
-  #layers .beat .seg { grid-template-columns: repeat(3, 1fr); margin-bottom: 6px; }
-  #layers .beat .seg button { font-size: 11px; padding: 8px 4px; }
+  #layers .beat .seg, #guideSrc .beat .seg, #ddCards .beat .seg { grid-template-columns: repeat(3, 1fr); margin-bottom: 6px; }
+  #layers .beat .seg button, #guideSrc .beat .seg button, #ddCards .beat .seg button { font-size: 11px; padding: 8px 4px; }
   /* The same four columns as the card above it, so a value box down here lines up with the edge
      of the picture and with the box over it. s2 and s3 are how many of the four a thing takes. */
-  #layers .beat .bl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  #layers .beat .bl, #guideSrc .beat .bl, #ddCards .beat .bl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
                       align-items: center; color: var(--faint); font-size: 11px; }
-  #layers .beat .bl > * { min-width: 0; height: 34px; }
-  #layers .beat .bl .s2 { grid-column: span 2; }
-  #layers .beat .bl .s3 { grid-column: span 3; }
-  #layers .beat .bl .s4 { grid-column: 1 / -1; }
-  #layers .beat .bl select { margin-top: 0; }
-  #layers .beat .bl .snd { display: flex; align-items: center;
+  #layers .beat .bl > *, #guideSrc .beat .bl > *, #ddCards .beat .bl > * { min-width: 0; height: 34px; }
+  #layers .beat .bl .s2, #guideSrc .beat .bl .s2, #ddCards .beat .bl .s2 { grid-column: span 2; }
+  #layers .beat .bl .s3, #guideSrc .beat .bl .s3, #ddCards .beat .bl .s3 { grid-column: span 3; }
+  #layers .beat .bl .s4, #guideSrc .beat .bl .s4, #ddCards .beat .bl .s4 { grid-column: 1 / -1; }
+  #layers .beat .bl select, #guideSrc .beat .bl select, #ddCards .beat .bl select { margin-top: 0; }
+  #layers .beat .bl .snd, #guideSrc .beat .bl .snd, #ddCards .beat .bl .snd { display: flex; align-items: center;
                            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The levels bar is the one thing that wants the whole width: three numbers on one track. */
-  #layers .beat .bl .dial { grid-column: 1 / -1; height: auto; display: flex;
+  #layers .beat .bl .dial, #guideSrc .beat .bl .dial, #ddCards .beat .bl .dial { grid-column: 1 / -1; height: auto; display: flex;
                             flex-direction: column; gap: 3px; }
-  #layers .beat .bl .dh { display: flex; justify-content: space-between; gap: 6px; }
+  #layers .beat .bl .dh, #guideSrc .beat .bl .dh, #ddCards .beat .bl .dh { display: flex; justify-content: space-between; gap: 6px; }
   .roles { margin-top: 8px; }
   .roles .brow + .brow { margin-top: 8px; }
   .roles .brow > b { display: block; font-size: 11px; font-weight: 600; color: var(--faint);
@@ -715,12 +705,42 @@
   .embrow select.model { flex: 1; min-width: 0; }
   .embrow #embedVer { flex: none; width: 92px; }
   .embrow #embedVer[hidden] { display: none; }
-  #cnSel[hidden], #loraBox[hidden], #embedBox[hidden], #shapeDials[hidden] { display: none; }
+  #loraBox[hidden], #embedBox[hidden], #shapeDials[hidden] { display: none; }
+  /* Guidance is a list: a row per pass, each one saying where it reads from. There is no row of
+     net names any more -- a net that is on IS a row, and the row carries its own input, which is
+     the whole point. A new preprocessor is one more option in a dropdown, not a wider seg. */
+  /* A card's header and nothing under it yet: pressing it is what puts the rest of the card there.
+     What it will be is chosen in the card's own dropdown a second later, so it is not named here. */
+  #cnAdd, #ddAdd { margin-top: 12px; display: flex; align-items: center; gap: 6px;
+                   padding: 7px 7px 7px 9px; background: #2f2e37; border-radius: var(--radius);
+                   color: #a9a7b1; cursor: pointer; font-size: 12px; letter-spacing: .04em; }
+  #cnAdd:hover, #ddAdd:hover { background: #3a3942; color: var(--text); }
+  #cnAdd[hidden], #ddAdd[hidden] { display: none; }
+  /* DepthDiff asks one thing of its picture and six of the mask, so the question goes under the
+     picture and the whole right half is values: three rows of two, to the tile's own height. */
+  #ddCards .pane { grid-column: span 2; min-width: 0; display: grid; grid-template-columns: 1fr;
+                   grid-template-rows: auto 1fr; gap: 6px; }
+  #ddCards .pane > * { grid-column: 1; }   /* the picture's own span is the card's, not the pane's */
   /* Where the pose comes from: the frame being painted, or a performance recorded once. */
-  #poseSrc { margin-top: 8px; display: grid; grid-template-columns: 1fr auto; gap: 6px;
-             align-items: center; }
-  #poseSrc select { min-width: 0; }
-  #poseSrc .loop { font-size: 10px; }
+  #guideSrc, #ddCards { margin-top: 8px; }
+  #guideSrc .clip-empty, #ddCards .clip-empty { padding: 10px; font-size: 11px; background: #25242b; display: flex; flex-direction: row;
+                          align-items: center; justify-content: center; gap: 7px;
+                          border-radius: var(--radius); color: var(--dim); cursor: pointer; text-align: center; }
+  #guideSrc .clip-empty:hover, #ddCards .clip-empty:hover { background: #2d2c33; color: var(--text); }
+  /* The frame being painted, as a tile you can see: a card reads the same whether its input is a
+     take or the picture the render is making. */
+  #guideSrc .tile .frame, #ddCards .tile .frame { display: grid; place-items: center; width: 100%; height: 100%; color: var(--faint); }
+  #guideSrc .tile .frame svg, #ddCards .tile .frame svg { width: 20px; height: 20px; }
+  #guideSrc .lay.over, #ddCards .lay.over { box-shadow: 0 0 0 2px var(--accent); }
+  /* Loop as a mark, the size and fill of the other marks on a card's header. */
+  #guideSrc .hd .loop, #ddCards .hd .loop { flex: none; width: 24px; height: 24px; padding: 0; border: 0; cursor: pointer;
+                        border-radius: var(--radius); background: #3a3942; color: #a9a7b1;
+                        display: inline-flex; align-items: center; justify-content: center; }
+  #guideSrc .hd .loop svg, #ddCards .hd .loop svg { width: 12px; height: 12px; }
+  #guideSrc .hd .loop:hover, #ddCards .hd .loop:hover { background: #46444f; color: var(--text); }
+  #guideSrc .hd .loop.on, #ddCards .hd .loop.on { background: rgba(255,106,61,.22); color: var(--text); }
+  /* Lit while a take or a file is over the panel, the way the source and colour slots are. */
+  body.takeDrag #guideSrc, body.takeDrag #ddCards, body.dragging #guideSrc, body.dragging #ddCards { background: rgba(255,106,61,.14); border-radius: var(--radius); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .slider-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
   .slider-head span { color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -925,8 +945,9 @@
                 overflow: hidden; display: grid; place-items: center; }
   .mocap-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .mocap-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .mocap-view.off canvas { display: none; }
-  .mocap-view.off video { display: none; }
+  /* Camera off: no black rectangle standing in for a picture that is not coming. The switch
+     above it already says off, so the panel is the switch and the takes. */
+  .mocap-view.off { display: none; }
   .mocap-view .band { position: absolute; left: 8px; bottom: 8px; }
   /* Pose only: the skeleton against the black it will be drawn on for the render, so what you are
      judging is the thing the ControlNet gets rather than a tracing over your own face. */
@@ -1579,51 +1600,12 @@
     <div id="cnPane">
       <div class="preset-model" id="cnFetch" hidden></div>
       <div class="preset-model" id="cnNone" hidden>No ControlNets for this mode — the warp and DepthDiff keep the structure.</div>
-      <div class="seg cnsel" id="cnSel"><button data-c="off">off</button><button data-c="depth">depth</button><button data-c="edge">edge</button><button data-c="pose">pose</button></div>
-      <div id="poseSrc" hidden></div>
-      <div class="slider" id="holdBox">
-        <div class="slider-head"><b>Hold</b><span id="holdV"></span></div>
-        <input type="range" id="hold" min="0" max="100" step="1">
-        <div class="ends"><span>loose · dissolve</span><span>locked · stable</span></div>
-      </div>
+      <div id="guideSrc"></div>
+      <div class="clip-empty" id="cnAdd">+ NEW</div>
     </div>
     <div id="ddPane" hidden>
-      <div class="ddrow">
-        <div class="seg" id="ddSel"><button data-d="off">off</button><button data-d="luma">luma</button><button data-d="depth">depth</button></div>
-        <button id="ddInvert" class="invert">◐ invert</button>
-      </div>
-      <div id="ddBox">
-        <div class="pair">
-          <div class="slider">
-            <div class="slider-head"><b>Black</b><span id="ddBlackV"></span></div>
-            <input type="range" id="ddBlack" min="0" max="254" step="1">
-          </div>
-          <div class="slider">
-            <div class="slider-head"><b>White</b><span id="ddWhiteV"></span></div>
-            <input type="range" id="ddWhite" min="1" max="255" step="1">
-          </div>
-        </div>
-        <div class="pair">
-          <div class="slider">
-            <div class="slider-head"><b>Gamma</b><span id="ddGammaV"></span></div>
-            <input type="range" id="ddGamma" min="0.2" max="3" step="0.05">
-          </div>
-          <div class="slider">
-            <div class="slider-head"><b>Contrast</b><span id="ddContrastV"></span></div>
-            <input type="range" id="ddContrast" min="0.5" max="4" step="0.05">
-          </div>
-        </div>
-        <div class="pair">
-          <div class="slider">
-            <div class="slider-head"><b>Blur</b><span id="ddBlurV"></span></div>
-            <input type="range" id="ddBlur" min="0" max="32" step="1">
-          </div>
-          <div class="slider">
-            <div class="slider-head"><b>Amount</b><span id="ddAmountV"></span></div>
-            <input type="range" id="ddAmount" min="0" max="2" step="0.05">
-          </div>
-        </div>
-      </div>
+      <div id="ddCards"></div>
+      <div class="clip-empty" id="ddAdd">+ NEW</div>
     </div>
     </div></div>
   </section>
@@ -3946,6 +3928,14 @@ const NUM_SPEC = {
   // Up to 24 seconds. The box is a length of time, so its ceiling is one too: how many frames that
   // comes to depends on the clip's rate and what it is rendering on, and the step grows with it so
   // the whole range is about the same drag however long the far end is.
+  // DepthDiff's mask, shaped: levels in 0..255, the rest plain numbers. They were sliders with a
+  // name and a readout each; the box is the same thing in a quarter of the room.
+  ddblack:    { min: 0, max: 254, step: 1, text: v => String(Math.round(v)) },
+  ddwhite:    { min: 1, max: 255, step: 1, text: v => String(Math.round(v)) },
+  ddgamma:    { min: 0.2, max: 3, step: 0.05, text: v => (+v).toFixed(2) },
+  ddcontrast: { min: 0.5, max: 4, step: 0.05, text: v => (+v).toFixed(2) },
+  ddblur:     { min: 0, max: 32, step: 1, text: v => String(Math.round(v)) },
+  ddamount:   { min: 0, max: 2, step: 0.05, text: v => (+v).toFixed(2) },
   xf:   { min: 0, step: 1, text: v => xfRead(Math.round(v)),
           of: () => { const m = Math.max(1, Math.round(XF_MAX_SECS * xfFps()));
                       return { max: m, step: Math.max(1, Math.round(m / 300)) }; } },
@@ -4889,11 +4879,13 @@ function renderLayers() {
       </span>
       ${bottom}</div>`;
   });
-  // The source goes in at its own place in the order rather than after everybody. Its header is
-  // draggable like the rest; it has no eye and no cross, because hiding or removing the input is
-  // not a thing a layer card gets to do -- that is the clip slot's job.
+  // The source goes in at its own place in the order rather than after everybody: draggable like
+  // the rest, and its cross takes the input out, the same one the clip slot has. It has no eye --
+  // a source hidden rather than removed is a render of the stack over black, which is what putting
+  // a solid under it already says.
   ((bs => { if (!bs) return; cards.splice(baseAt(), 0, `<div class="lay base">
-      <span class="hd" draggable="true"><span class="nm">${bs.name}</span></span>
+      <span class="hd" draggable="true"><span class="nm">${bs.name}</span>
+        <button class="x" title="take the input out">\u2715</button></span>
       <span class="tile" data-swap="base"><img src="${
         bs.image ? `/api/image/file?${qs({ path: bs.path })}` : `/api/video/thumbnail?${qs({ path: bs.path })}`}" alt="" draggable="false"><b class="band">SOURCE</b></span>
       <span class="side">
@@ -5331,6 +5323,13 @@ $('layers').addEventListener('input', e => {
   pushLayers();                     // and the render, if one is running right now
   paintSums(); save();
 });
+// Nothing loaded is the prompt on its own. Pressed on the clip slot or on the source's own card:
+// the same door, because they are the same thing seen twice.
+function clearClip() {
+  stopPlay(); state.clip = null; syncMode(); renderClip(); renderControls(); paintKeys();
+  if (!viewRun) clearStage();
+  save();
+}
 $('layers').onclick = e => {
   const row = e.target.closest('.lay');
   if (e.target.closest('[data-inv],[data-matte],[data-unmatte],[data-eye],button.x')) stageSource();
@@ -5353,7 +5352,8 @@ $('layers').onclick = e => {
     layers()[+un.dataset.unmatte] = Object.assign(L, { matte: false, invert: false });
     return (renderLayers(), paintSums(), save());
   }
-  if (row && !row.classList.contains('base') && e.target.closest('button.x')) {
+  if (row && e.target.closest('button.x')) {
+    if (row.classList.contains('base')) return clearClip();
     layers().splice(+row.dataset.i, 1); renderLayers(); paintSums(); save();
   }
 };
@@ -6276,42 +6276,171 @@ function paintCam() {
 // A pose ControlNet normally reads the pose out of the frame it is painting, which means it follows
 // whatever was already in the picture. Pointed at a take instead it follows THAT -- so a performance
 // recorded once can steer a still, or a clip of something else entirely.
-// Anything that could steer the pose: a take recorded as markers, a take's drawn markers, and
-// whatever file you point at. Not only the marker takes -- a slot you cannot see is a slot that
-// does not exist, and the one thing it must always say is where the pose is coming from.
-function poseOptions() {
-  const out = [];
-  mocapTakes().forEach(t => {
-    if (t.pose) out.push({ path: t.path, label: `${t.name} \u00b7 ${t.secs}s` });
-    if (t.mark) out.push({ path: t.mark, label: `${t.name} \u00b7 markers` });
-  });
-  const cur = state.poseClip;
-  if (cur && !out.some(o => o.path === cur)) out.push({ path: cur, label: cur.split(/[\\/]/).pop() });
-  return out;
+// The pose is a thing you can see, so its slot holds a picture of it rather than naming it in a
+// menu: a take dragged onto this card, the + on a take, or a file off disk all land in the same
+// place, and the empty card says the one thing it has to -- the pose is being read from the frame.
+const LOOPICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+const POSEICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7"/><path d="m8 9.5 4 1 4-1"/><path d="m12 14-2.5 6M12 14l2.5 6"/></svg>';
+function guideTake(p) { return mocapTakes().find(t => t.path === p || t.mark === p); }
+// ---- Guidance as a list ------------------------------------------------------------------------
+// A row is one pass -- depth, edge, pose, and whatever preprocessor is added next -- and the input
+// it reads: the frame being painted, or a clip. The old row of net names said only which nets were
+// on, which is exactly what a list of rows says, so it is gone: a net that is on IS a row. Rows are
+// per mode, because the nets are.
+// { pass, src, drawn, loop }  -- src '' = the frame being painted; drawn = the clip IS the hint
+//                               (drawn markers), so no detector runs on it
+function cnRows() {
+  const all = (state.cnRows ||= {});
+  if (!Array.isArray(all[state.mode])) all[state.mode] = legacyRows();
+  return all[state.mode];
 }
-function renderPoseSrc() {
-  const box = $('poseSrc'); if (!box) return;
-  box.hidden = !cnOn().includes('pose');
-  if (box.hidden) return;
-  const cur = state.poseClip || '', list = poseOptions();
-  box.innerHTML = `<select id="posePick">
-      <option value=""${cur ? '' : ' selected'}>pose read from the frame</option>
-      ${list.map(o => `<option value="${o.path}"${o.path === cur ? ' selected' : ''}>${o.label}</option>`).join('')}
-      <option value="__file">a video\u2026</option>
-    </select>
-    <button class="chip loop${state.poseLoop ? ' on' : ''}" id="poseLoop"${cur ? '' : ' disabled'}>loop</button>`;
+// Everything made before the list: state.cn's "depth+pose" string, plus the two clips the pose and
+// the detectors read. One conversion, then the rows are the truth.
+function legacyRows() {
+  const rows = cnOn(state.cn?.[state.mode]).map(pass => ({ pass, src: '', drawn: false }));
+  const mark = state.poseClip || '', clip = state.guideClip || '';
+  for (const r of rows) {
+    if (r.pass === 'pose' && mark) { r.src = mark; r.drawn = true; }
+    else if (clip && (r.pass !== 'pose' || !mark)) r.src = clip;
+  }
+  return rows;
 }
-$('poseSrc').onchange = e => {
-  if (e.target.id !== 'posePick') return;
-  if (e.target.value === '__file') { e.target.value = state.poseClip || ''; return $('poseFile').click(); }
-  state.poseClip = e.target.value || '';
-  save(); renderPoseSrc(); paintSums();
-  setStatus(state.poseClip ? 'the pose comes from that take now' : 'the pose is read from the frame again');
+function cnRowAt(i) { return cnRows()[i]; }
+function cnFree() { return cnChips().filter(c => !cnRows().some(r => r.pass === c)); }
+function saveRows() {
+  // state.cn is still written, so a run made now opens in a page that only knows the old names.
+  state.cn[state.mode] = cnWrite(cnOn());
+  save();
+}
+function poseThumb(p) {
+  return /\.(png|jpe?g|webp|bmp)$/i.test(p) ? `/api/image/file?${qs({ path: p })}`
+                                            : `/api/video/thumbnail?${qs({ path: p, frame: 0 })}`;
+}
+const FRAMEICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 2-2 3 4"/></svg>';
+function renderGuideSrc() {
+  const box = $('guideSrc'); if (!box) return;
+  const chips = cnChips();
+  box.hidden = $('cnAdd').hidden = !chips.length;
+  if (!chips.length) return;
+  const rows = cnRows();
+  box.innerHTML = rows.map((r, i) => {
+    const t = r.src && guideTake(r.src);
+    const name = r.src ? (t ? t.name : r.src.split(/[\\/]/).pop()) : 'the frame being painted';
+    // A drawn clip is a pose hint and nothing else: it is already the picture the net wants.
+    const opts = chips.filter(c => c === r.pass || !rows.some(o => o.pass === c))
+                      .filter(c => !r.drawn || c === 'pose');
+    return `<div class="lay" data-row="${i}">
+      <span class="hd"><span class="nm">${name}</span>
+        ${r.src ? `<button class="loop${r.loop ? ' on' : ''}" data-loop="${i}" title="run the clip again from its start when the render outlasts it">${LOOPICON}</button>` : ''}
+        <button class="x" data-drop="${i}" title="take this pass off">\u2715</button></span>
+      <span class="tile" data-pick="${i}">${r.src
+        ? `<img src="${poseThumb(r.src)}" alt="" draggable="false">`
+        : `<span class="frame">${FRAMEICON}</span>`}<b class="band">${
+          r.src ? (r.drawn ? 'AS DRAWN' : 'READ') : 'THE FRAME'}</b></span>
+      <span class="side">
+        <span class="ctl"><select class="wide" data-pass="${i}"${opts.length < 2 ? ' disabled' : ''}>${
+          opts.map(c => `<option value="${c}"${c === r.pass ? ' selected' : ''}>${c}</option>`).join('')}</select></span>
+        <span class="dials">${dial(i, 'hold', 'hold', rowHold(r),
+          'How hard this net holds the picture to its hint. Each net has its own range, so the same number is its own strength', '%', 'wide')}</span>
+      </span></div>`;
+  }).join('');
+  $('cnAdd').hidden = !cnFree().length;
+  $('cnAdd').title = `add ${cnFree().join(' / ')}`;
+}
+// A hold per card, because a card is one net: holding the pose hard while the depth stays loose is
+// the whole reason they are separate rows. Older rows (and the one Hold slider they came from) are
+// read through the same door.
+function rowHold(r) { return r.hold == null ? (state.hold ?? 100) / 100 : r.hold; }
+numDrag($('guideSrc'), el => rowHold(cnRowAt(+el.dataset.lv) || {}),
+        (el, v) => { const r = cnRowAt(+el.dataset.lv); if (r) r.hold = v; },
+        () => { saveRows(); paintSums(); });
+// ---- the gestures: a take's +, a take dragged onto a row, a file off disk
+// A take is two halves and they go to different places. The markers ARE a pose hint, so they are
+// handed to the pose net as drawn -- they were tracked live, on the camera's own picture, which
+// beats running a detector over the footage afterwards -- and the footage is read for everything
+// else. A take with no markers in it is read for everything, pose included.
+function guideFromTake(t) {
+  if (!t) return;
+  const mark = t.mark || (t.pose ? t.path : ''), clip = t.pose ? '' : t.path, have = cnChips();
+  const want = [clip && 'depth', (mark || clip) && 'pose'].filter(c => c && have.includes(c));
+  if (!want.length) return setStatus('this mode has no net that can read a take', 'bad');
+  for (const pass of want) {
+    const drawn = pass === 'pose' && !!mark;
+    const src = drawn ? mark : clip;
+    const row = cnRows().find(r => r.pass === pass);
+    if (row) Object.assign(row, { src, drawn });
+    else cnRows().push({ pass, src, drawn, loop: false });
+  }
+  saveRows(); renderControls(); paintSums();
+  setStatus(`${want.join(' + ')} from ${t.name}`);
+  // Steering by the take AND painting it: the stage would be a stylised skeleton and nothing else.
+  if (!clip && state.clip && (state.clip.path === t.path || state.clip.path === mark))
+    setStatus('that take is also the source \u2014 put a clip or a picture in the source, or the render paints the markers', 'bad');
+}
+// A loose file says what it is in its name or not at all: one with pose / markers / skeleton in it
+// goes to the net as drawn, anything else is read. The status line says which way it was taken, so
+// a wrong guess is visible rather than silent.
+var poseFileRow = 0;
+function uploadGuide(f, i) {
+  if (!f) return;
+  const drawn = /pose|marker|skel/i.test(f.name);
+  api(`/api/upload?${qs({ filename: f.name })}`, { method: 'POST', body: f })
+    .then(res => {
+      const r = cnRowAt(i); if (!r) return;
+      Object.assign(r, { src: res.path, drawn: drawn && r.pass === 'pose' });
+      saveRows(); renderControls(); paintSums();
+      setStatus(`${r.pass} ${r.drawn ? 'as drawn' : 'read'} from ${res.name}`);
+    })
+    .catch(err => setStatus('upload failed: ' + err.message, 'bad'));
+}
+$('guideSrc').onchange = e => {
+  const sel = e.target.closest('[data-pass]'); if (!sel) return;
+  const r = cnRowAt(+sel.dataset.pass); if (!r) return;
+  r.pass = sel.value;
+  if (r.drawn && r.pass !== 'pose') { r.src = ''; r.drawn = false; }   // drawn markers are a pose and nothing else
+  saveRows(); renderControls(); paintSums();
 };
-$('poseSrc').onclick = e => {
-  if (!e.target.closest('#poseLoop')) return;
-  state.poseLoop = !state.poseLoop; save(); renderPoseSrc();
+$('guideSrc').onclick = e => {
+  const x = e.target.closest('[data-drop]');
+  if (x) { cnRows().splice(+x.dataset.drop, 1); saveRows(); renderControls(); paintSums(); return; }
+  const lp = e.target.closest('[data-loop]');
+  if (lp) { const r = cnRowAt(+lp.dataset.loop); r.loop = !r.loop; saveRows(); renderGuideSrc(); return; }
+  const tile = e.target.closest('[data-pick]');
+  if (tile) { poseFileRow = +tile.dataset.pick; $('poseFile').click(); }
 };
+$('cnAdd').onclick = () => {
+  const free = cnFree(); if (!free.length) return;
+  cnRows().push({ pass: free[0], src: '', drawn: false, loop: false, hold: (state.hold ?? 100) / 100 });
+  saveRows(); renderControls(); paintSums();
+};
+// A take card dragged onto a row points THAT pass at it; dropped anywhere else on the list it does
+// what the + on the take does.
+var TAKE_MIME = 'application/x-dwarp-take';
+$('guideSrc').addEventListener('dragover', e => {
+  e.preventDefault();
+  const row = e.target.closest('[data-row]');
+  $('guideSrc').querySelectorAll('.lay').forEach(el => el.classList.toggle('over', el === row));
+});
+$('guideSrc').addEventListener('dragleave', () => $('guideSrc').querySelectorAll('.lay').forEach(el => el.classList.remove('over')));
+$('guideSrc').addEventListener('drop', e => {
+  e.preventDefault(); e.stopPropagation(); dragDepth = 0;
+  document.body.classList.remove('dragging', 'takeDrag');
+  $('guideSrc').querySelectorAll('.lay').forEach(el => el.classList.remove('over'));
+  const row = e.target.closest('[data-row]');
+  let t = null; try { t = JSON.parse(e.dataTransfer?.getData(TAKE_MIME) || 'null'); } catch { t = null; }
+  const f = e.dataTransfer?.files?.[0];
+  if (t && row) {
+    const r = cnRowAt(+row.dataset.row), mark = t.mark || (t.pose ? t.path : '');
+    const drawn = r.pass === 'pose' && !!mark;
+    if (!drawn && t.pose) return setStatus('that take is markers \u2014 only the pose net can read it', 'bad');
+    Object.assign(r, { src: drawn ? mark : t.path, drawn });
+    saveRows(); renderControls(); paintSums();
+    return setStatus(`${r.pass} from ${t.name}`);
+  }
+  if (t) return guideFromTake(t);
+  if (f && row) return uploadGuide(f, +row.dataset.row);
+  setStatus('drop a take on a row, or press + on the take', 'bad');
+});
 function paintSums() {
   const set = (k, t) => { const el = $('sum_' + k); if (el) el.textContent = t; };
   set('prompt', state.keys.length && !isH3() ? `${state.keys.length + 1} keyframes` : '');
@@ -6350,7 +6479,9 @@ function paintSums() {
   // what shape): "ControlNet depth + edge · DepthDiff luma"; none on = blank
   const cnList = cnOn(), nets = Object.keys(modeCfg().controlnets || {}).length;
   const guided = !state.t2v || t2vSrc();
-  set('guidance', [guided && nets && cnList.length && `ControlNet ${cnList.join(' + ')}`,
+  const fed = cnRows().filter(r => r.src).length;
+  set('guidance', [guided && nets && cnList.length && `ControlNet ${cnList.join(' + ')}${
+                     fed ? ` \u00b7 ${fed} on a take` : ''}`,
                    guided && state.dd.src !== 'off' && `DepthDiff ${state.dd.src}`].filter(Boolean).join(' · '));
   paintGuideVis();
 }
@@ -6473,9 +6604,7 @@ function renderClip() {
   bindRange();
   $('onN').onclick = e => { const n = +e.target.dataset.n; if (!n) return; state.onN = n; paintRange(); save(); };
   $('clipInfo').onclick = showClip;
-  $('clipDel').onclick = () => {           // nothing loaded is the prompt on its own
-    stopPlay(); state.clip = null; syncMode(); renderClip(); renderControls(); paintKeys(); if (!viewRun) clearStage(); save();
-  };
+  $('clipDel').onclick = clearClip;
   $('clipBox').querySelector('.sizeSlot').appendChild($('size'));
   applyCards();
   paintRange();
@@ -6841,15 +6970,7 @@ function uploadFile(file) {
 }
 $('fileInput').onchange = e => uploadFile(e.target.files[0]);
 // A skeleton from somewhere else entirely -- drawn, exported, or a take from another session.
-$('poseFile').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  try {
-    const res = await api(`/api/upload?${qs({ filename: f.name })}`, { method: 'POST', body: f });
-    state.poseClip = res.path; save(); renderPoseSrc(); paintSums();
-    setStatus('the pose comes from ' + res.name);
-  } catch (err) { setStatus('upload failed: ' + err.message, 'bad'); }
-};
+$('poseFile').onchange = e => { uploadGuide(e.target.files[0], poseFileRow); e.target.value = ''; };
 
 // ---- Motion Capture ---------------------------------------------------------------------------
 // A take off the camera, kept as two things: the footage, and the performance inside it. The
@@ -6857,7 +6978,10 @@ $('poseFile').onchange = async e => {
 // travels: it can be redrawn at any size, retimed, mirrored, or handed to a cloud workflow that
 // takes pose. The marker video a ControlNet wants is one RENDERING of those landmarks, not the
 // thing itself, which is why the data is kept rather than only the picture of it.
-var mocapStream = null, mocapTape = null, mocapBits = [], mocapT0 = 0, mocapTick = 0, mocapWasPose = false;
+var mocapStream = null, mocapTape = null, mocapBits = [], mocapT0 = 0, mocapTick = 0;
+// The markers recorder, rolling alongside the camera one: same press, same length, the canvas as
+// its picture. markDone settles with its blob once the stop has flushed.
+var markTape = null, markBits = [], markDone = null;
 // ---- the skeleton -----------------------------------------------------------------------------
 // OpenPose's own COCO-18 drawing, because that is what the ControlNet was trained to read: the
 // eighteen points, the seventeen limbs between them, and the palette. Getting the colours wrong is
@@ -6996,19 +7120,22 @@ function mocapClose() {
 }
 function mocapBegin() {
   if (!mocapStream || mocapRolling()) return;
-  // The eye decides what the take IS, not just what you are looking at. On the markers, the canvas
-  // is the recording -- stick figure on black, which is the thing a ControlNet reads -- so there is
-  // no second step that draws it afterwards and no chance of the two disagreeing. On the video it
-  // is the camera, sound and all.
-  const solo = !!state.mocapSolo;
-  const feed = solo ? $('mocapOver').captureStream(30) : mocapStream;
-  const want = solo ? ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
-                    : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-  const type = want.find(t => MediaRecorder.isTypeSupported(t)) || '';
-  mocapBits = []; mocapWasPose = solo;
-  mocapTape = new MediaRecorder(feed, type ? { mimeType: type } : undefined);
+  // A take is BOTH halves, recorded in the one press: the camera (sound and all), and the markers
+  // off the canvas that is already drawing them -- stick figure on black, which is the thing a
+  // ControlNet reads. Nothing is drawn afterwards, so the two can never disagree, and the pose can
+  // steer a render while the room it was shot in steers the depth. The eye is what you are looking
+  // at while you perform; it no longer decides what you end up with.
+  const pick = w => w.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const type = pick(['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']);
+  const mtype = pick(['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']);
+  mocapBits = []; markBits = [];
+  mocapTape = new MediaRecorder(mocapStream, type ? { mimeType: type } : undefined);
   mocapTape.ondataavailable = e => { if (e.data && e.data.size) mocapBits.push(e.data); };
   mocapTape.onstop = mocapKeep;
+  markTape = new MediaRecorder($('mocapOver').captureStream(30), mtype ? { mimeType: mtype } : undefined);
+  markTape.ondataavailable = e => { if (e.data && e.data.size) markBits.push(e.data); };
+  markDone = new Promise(done => { markTape.onstop = () => done(new Blob(markBits, { type: markTape?.mimeType || 'video/webm' })); });
+  markTape.start(250);
   mocapTape.start(250);                       // a chunk a quarter second: nothing is lost on a crash
   mocapT0 = poseT0 = performance.now();
   poseTrack = [];
@@ -7023,7 +7150,7 @@ function mocapClock() {
   const t = (performance.now() - mocapT0) / 1000;
   return `\u25cf ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 }
-function mocapEnd() { if (mocapRolling()) mocapTape.stop(); }
+function mocapEnd() { if (!mocapRolling()) return; try { markTape?.stop(); } catch {} mocapTape.stop(); }
 async function mocapKeep() {
   clearInterval(mocapTick); mocapTick = 0;
   $('mocapView').classList.remove('rec');
@@ -7034,9 +7161,21 @@ async function mocapKeep() {
   mocapBits = []; mocapTape = null;
   if (!blob.size) { mocapSay('ready'); return setStatus('nothing recorded', 'bad'); }
   mocapSay('saving\u2026');
-  const name = `take-${mocapWasPose ? 'pose-' : ''}${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const name = `take-${stamp}.webm`;
   try {
     const res = await api(`/api/upload?${qs({ filename: name })}`, { method: 'POST', body: blob });
+    // The markers beside the footage. Only when there was a pose to draw: a canvas of pure black
+    // is not a hint, it is a file.
+    let mark = '';
+    const mblob = markDone ? await markDone : null;
+    markTape = null; markBits = []; markDone = null;
+    if (mblob && mblob.size && poseTrack.length) {
+      try {
+        mark = (await api(`/api/upload?${qs({ filename: `take-pose-${stamp}.webm` })}`,
+                          { method: 'POST', body: mblob })).path;
+      } catch (e) { setStatus('the markers did not save: ' + e.message, 'bad'); }
+    }
     // The performance goes with the footage. It is small -- eighteen points a frame -- and it is
     // the half that can be redrawn, retimed or handed to something that is not a ControlNet.
     let posed = 0;
@@ -7051,12 +7190,13 @@ async function mocapKeep() {
       } catch (e) { setStatus('the take saved, but its pose track did not: ' + e.message, 'bad'); }
     }
     poseTrack = [];
-    mocapTakes().unshift({ path: res.path, name: res.name || name, pose: mocapWasPose,
+    mocapTakes().unshift({ path: res.path, name: res.name || name, mark,
                            secs: Math.round(secs * 10) / 10, posed });
     mocapTakes().length = Math.min(mocapTakes().length, 12);
     save(); renderMocap(); paintSums();
     mocapSay('ready');
-    setStatus(`take saved \u00b7 ${secs.toFixed(1)}s${posed ? ` \u00b7 ${posed} frames of pose` : ''}`, 'done');
+    setStatus(`take saved \u00b7 ${secs.toFixed(1)}s${posed ? ` \u00b7 ${posed} frames of pose${
+      mark ? ', drawn' : ''}` : ''}`, 'done');
   } catch (e) {
     mocapSay('ready');
     setStatus('could not save the take: ' + e.message, 'bad');
@@ -7069,13 +7209,17 @@ function renderMocap() {
   const box = $('mocapTakes'); if (!box) return;
   // The last three, read the way a run is read: a picture of it, then what it is. Older takes are
   // not lost -- they are clips in inputs/ like any other, and the Input card goes back for one.
-  renderPoseSrc();
+  renderGuideSrc();
   box.innerHTML = mocapTakes().slice(0, 3).map((t, i) => `<div class="take${
-      state.clip && state.clip.path === t.path ? ' on' : ''}" data-use="${i}">
+      state.clip && state.clip.path === t.path ? ' on' : ''}" data-use="${i}" draggable="true"${
+      t.pose || t.mark ? ' title="steer the pose ControlNet with this take"'
+                       : ' title="click: paint this take \u00b7 +: steer the ControlNets with it"'}>
     <div class="wrap"><div class="thumb"><img src="/api/video/thumbnail?${qs({ path: t.path, frame: 0 })}" alt="" draggable="false"></div>
-      <button class="x add" data-add="${i}">+</button>
+      <button class="x add" data-add="${i}" title="${t.pose || t.mark ? 'steer the pose ControlNet with this take'
+          : 'steer depth and pose with this take \u2014 the detectors read it, not the frame'}">+</button>
       <button class="x" data-drop="${i}">\u2715</button></div>
-    <b>${t.secs}s</b><span>${t.pose ? 'markers' : (t.posed ? `${t.posed} pose` : 'video')}</span></div>`).join('');
+    <b>${t.secs}s</b><span>${t.pose ? 'markers' : t.mark ? `video \u00b7 ${t.posed} pose`
+      : t.posed ? `${t.posed} pose` : 'video'}</span></div>`).join('');
 }
 // The eye the layer cards use, for the same question: is the picture under this showing or not.
 function paintSolo() {
@@ -7091,21 +7235,34 @@ $('mocapArm').onclick = async e => {
   if (v === 'on') { if (!await mocapOpen()) return; } else mocapClose();
 };
 $('mocapRec').onclick = () => mocapRolling() ? mocapEnd() : mocapBegin();
+// The same journey as the +, by hand: a card onto the pose slot, which is the only place it lands.
+$('mocapTakes').addEventListener('dragstart', e => {
+  const card = e.target.closest('.take'); if (!card) return;
+  const t = mocapTakes()[+card.dataset.use];
+  if (!t) return e.preventDefault();
+  e.dataTransfer.setData(TAKE_MIME, JSON.stringify(t));
+  e.dataTransfer.effectAllowed = 'copy';
+  document.body.classList.add('takeDrag');
+});
+addEventListener('dragend', () => document.body.classList.remove('takeDrag'));
 $('mocapTakes').onclick = e => {
   const a = e.target.closest('[data-add]');
-  if (a) {                                   // onto the stack, over whatever is there
-    const t = mocapTakes()[+a.dataset.add]; if (!t) return;
-    return addLayer({ path: t.path, name: t.name });
+  if (a) {                                   // into the pose slot: what a marker take is FOR
+    return guideFromTake(mocapTakes()[+a.dataset.add]);
   }
   const d = e.target.closest('[data-drop]');
   if (d) {                                   // off the panel, not off the disk
     const gone = mocapTakes().splice(+d.dataset.drop, 1)[0];
-    if (gone && state.poseClip === gone.path) state.poseClip = '';
+    // a row pointed at a take that is no longer in the panel goes back to reading the frame
+    if (gone) for (const r of cnRows()) if (r.src === gone.path || r.src === gone.mark) { r.src = ''; r.drawn = false; }
     save(); renderMocap(); paintSums();
     return setStatus('take removed from the panel \u2014 the file is still in inputs', 'done');
   }
   const u = e.target.closest('[data-use]'); if (!u) return;
   const t = mocapTakes()[+u.dataset.use]; if (!t) return;
+  // A skeleton on black is not something to paint -- it is something to steer by. Made the source
+  // it would be img2img'd like any other clip, which is a render of the markers themselves.
+  if (t.pose || t.mark) return guideFromTake(t);
   useInput({ path: t.path, name: t.name });
 };
 // The camera is a light left on: a tab that walks away from the panel should not keep it.
@@ -7169,7 +7326,7 @@ function cnChips() {                       // the nets THIS mode has, in the row
 // were only two nets it was one of off / depth / edge / both, and every save and every old run is
 // still full of "both": it reads as depth + edge and is never written again.
 function cnOn(v) {
-  if (v === undefined) v = state.cn[state.mode];
+  if (v === undefined) return [...new Set(cnRows().map(r => r.pass))].filter(c => CN_ORDER.includes(c));
   if (v == null) v = 'both';
   if (v === 'both') return ['depth', 'edge'];
   if (v === 'off') return [];
@@ -7380,32 +7537,27 @@ function renderControls() {
   [...$('edgePad').children].forEach(b => b.classList.toggle('on', +b.dataset.v === (state.edgePad ? 1 : 0)));
   [...$('shapeFit').children].forEach(b => b.classList.toggle('on', b.dataset.v === (state.shapeFit || 'stretch')));
   $('srcMixBox').hidden = $('nextBox').hidden = !!state.fresh;    // nothing is carried, so nothing to mix
-  $('hold').value = state.hold; $('holdV').textContent = state.hold;
   $('steps').value = state.steps; $('stepsV').textContent = state.steps;
   $('cfg').value = state.cfg; $('cfgV').textContent = (+state.cfg).toFixed(1);
   // Only the nets this mode has. A chip that was on in another family -- edge in a depth-only mode,
   // pose in one with no pose net -- drops off here rather than quietly asking for a file that does
   // not exist; if that would leave nothing on, the first net it does have stands in.
   const chips = cnChips(), nets = chips.length;
-  const asked = cnOn();
-  let cnList = asked.filter(c => chips.includes(c));
-  if (!cnList.length && asked.length && nets) cnList = [chips[0]];
+  // A row for a net this mode has not got -- pose in a depth-only family -- drops off here rather
+  // than quietly asking for a file that does not exist.
+  const rows = cnRows();
+  const keep = rows.filter(r => chips.includes(r.pass));
+  if (keep.length !== rows.length) state.cnRows[state.mode] = keep;
+  const cnList = cnOn();
   state.cn[state.mode] = cnWrite(cnList);
-  $('cnNone').hidden = nets > 0; $('cnSel').hidden = !nets;
-  renderPoseSrc();
+  $('cnNone').hidden = nets > 0;
+  renderGuideSrc();
   // nets that download on first use (DWARP installs without them): say so while they're missing.
   // Only the ones switched on -- pose sitting there unlit is not something a render will fetch.
   const toFetch = [...new Map(Object.values(modeCfg().controlnets || {})
     .filter(c => !c.have && (c.repo || c.fetch) && cnList.includes(CN_CHIP[c.kind])).map(c => [c.path, c])).values()];
   $('cnFetch').hidden = !toFetch.length;
   $('cnFetch').textContent = `${toFetch.length === 1 ? 'This ControlNet downloads' : 'These ControlNets download'} on the first render that uses ${toFetch.length === 1 ? 'it' : 'them'} (${fmtGB(toFetch.reduce((t, c) => t + (c.fetch || 0.73e9), 0))}, once).`;
-  // off, then one toggle per net this mode has, each on / off (all off = off lit)
-  $('cnSel').style.gridTemplateColumns = `repeat(${nets + 1}, 1fr)`;           // off · depth · edge · pose
-  [...$('cnSel').children].forEach(b => {
-    b.hidden = b.dataset.c !== 'off' && !chips.includes(b.dataset.c);
-    b.classList.toggle('on', b.dataset.c === 'off' ? !cnList.length : cnList.includes(b.dataset.c));
-  });
-  $('holdBox').classList.toggle('off', !cnList.length);
   const dd = state.dd;
   [...$('gTabs').children].forEach(a => {
     a.classList.toggle('on', a.dataset.t === state.gtab);
@@ -7439,17 +7591,7 @@ function renderControls() {
   }
   renderMotion();
   paintLive();            // the Live hint says where a prompt lands, and ADiff moves it
-  [...$('ddSel').children].forEach(b => b.classList.toggle('on', b.dataset.d === dd.src));
-  $('ddBox').classList.toggle('off', dd.src === 'off');
-  $('ddInvert').classList.toggle('off', dd.src === 'off');
-  $('ddInvert').classList.toggle('on', dd.invert);
-  $('ddInvert').title = 'Invert — now: ' + (dd.src === 'depth'
-    ? (dd.invert ? 'far repaints most, near keeps the source' : 'near repaints most, far keeps the source')
-    : (dd.invert ? 'dark repaints most, bright keeps the source' : 'bright repaints most, dark keeps the source'));
-  for (const [k, digits] of DD_SLIDERS) {
-    const el = $('dd' + k[0].toUpperCase() + k.slice(1));
-    el.value = dd[k]; $(el.id + 'V').textContent = (+dd[k]).toFixed(digits);
-  }
+  renderDD();
   setControlTabs();                        // Diff tab follows DepthDiff on/off; redraws the live mask
   renderSeed(); renderPresets(); updateEst();
 }
@@ -7541,17 +7683,7 @@ $('frameMode').onclick = e => {
   renderControls(); setControlTabs(); save();
 };
 $('srcMix').oninput = e => { state.srcMix = +e.target.value; $('srcMixV').textContent = state.srcMix.toFixed(2); save(); pushDials(); };
-$('cnSel').onclick = e => {
-  const c = e.target.dataset.c; if (!c) return;
-  if (c === 'off') { state.cn[state.mode] = 'off'; renderControls(); save(); return; }   // off: every net off
-  const on = new Set(cnOn());
-  on.has(c) ? on.delete(c) : on.add(c);    // flip the one clicked
-  state.cn[state.mode] = cnWrite([...on]);
-  renderControls(); save();
-};
-$('hold').oninput = e => { state.hold = +e.target.value; $('holdV').textContent = state.hold; save(); };
 $('gTabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; state.gtab = t; renderControls(); setControlTabs(); save(); };
-$('ddSel').onclick = e => { const d = e.target.dataset.d; if (!d) return; state.dd.src = d; renderControls(); save(); };
 // ---- Clip view + live Diff. With no run selected the stage shows the source clip and the transport
 // scrubs it. The Diff tab is the DepthDiff mask from the current sliders, live, drawn on a canvas:
 // its base is the source frame on screen (clip view: the clip frame under the transport; run view:
@@ -7753,18 +7885,58 @@ function paintMask() {
     c.putImageData(om, 0, 0);
   }
 }
-$('ddInvert').onclick = () => { state.dd.invert = !state.dd.invert; renderControls(); save(); };
-// DepthDiff mask sliders: [state key, decimals shown]; element ids are dd<Key>
-var DD_SLIDERS = [['black', 0], ['white', 0], ['gamma', 2], ['contrast', 2], ['blur', 0], ['amount', 2]];
-for (const [k, digits] of DD_SLIDERS) {
-  const el = $('dd' + k[0].toUpperCase() + k.slice(1));
-  el.oninput = () => {
-    state.dd[k] = +el.value;
-    if (k === 'black' && state.dd.black >= state.dd.white) state.dd.white = Math.min(255, state.dd.black + 1);
-    if (k === 'white' && state.dd.white <= state.dd.black) state.dd.black = Math.max(0, state.dd.white - 1);
-    renderControls(); save();
-  };
+// DepthDiff is one card of the same shape: the frame being painted as its input, what to read it
+// for in the dropdown, and the mask's shape in the boxes. The eye is the stage's Diff tab.
+var DD_DIALS = ['black', 'white', 'gamma', 'contrast', 'blur', 'amount'];
+const INVICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 2v15a7.5 7.5 0 0 1 0-15Z"/></svg>';
+function ddClamp() {
+  if (state.dd.black >= state.dd.white) state.dd.white = Math.min(255, state.dd.black + 1);
+  if (state.dd.white <= state.dd.black) state.dd.black = Math.max(0, state.dd.white - 1);
 }
+// The picture it is reading: the clip's frame, the still a Text -> Video render starts from, or
+// nothing yet -- the card stands either way, the way a guidance card does with no take in it.
+function ddTile(dd) {
+  const kind = dd.src === 'depth' ? 'depth' : 'luma';
+  try {
+    if (state.t2v && t2vSrc()) return `<img src="${picFrameUrl(kind)}" alt="" draggable="false">`;
+    if (state.clip && state.clip.source) return `<img src="${clipFrameUrl(kind)}" alt="" draggable="false">`;
+  } catch {}
+  return `<span class="frame">${FRAMEICON}</span>`;
+}
+function renderDD() {
+  const box = $('ddCards'); if (!box) return;
+  const dd = state.dd, on = dd.src !== 'off';
+  $('ddAdd').hidden = on;
+  box.innerHTML = !on ? '' : `<div class="lay">
+      <span class="hd"><span class="nm">the frame being painted</span>
+        <button class="chip ico${dd.invert ? ' on' : ''}" id="ddInvert">${INVICON}</button>
+        <button class="x" id="ddOff" title="no DepthDiff: the whole frame repaints at Denoise">\u2715</button></span>
+      <span class="pane">
+        <span class="tile">${ddTile(dd)}<b class="band">${dd.src.toUpperCase()}</b></span>
+        <span class="ctl"><select class="wide" id="ddSrc">${['luma', 'depth'].map(k =>
+          `<option value="${k}"${k === dd.src ? ' selected' : ''}>${k}</option>`).join('')}</select></span>
+      </span>
+      <span class="side">${[['black', 'white'], ['gamma', 'contrast'], ['blur', 'amount']].map(pair =>
+        `<span class="dials">${pair.map(k => numBox('dd', 'dd' + k, k)).join('')}</span>`).join('')}
+      </span></div>`;
+  box.querySelectorAll('.num').forEach(el => paintNum(el, dd[el.dataset.k.slice(2)]));
+  $('ddInvert') && ($('ddInvert').title = 'Invert \u2014 now: ' + (dd.src === 'depth'
+    ? (dd.invert ? 'far repaints most, near keeps the source' : 'near repaints most, far keeps the source')
+    : (dd.invert ? 'dark repaints most, bright keeps the source' : 'bright repaints most, dark keeps the source')));
+}
+$('ddAdd').onclick = () => { state.dd.src = 'luma'; renderControls(); save(); };
+$('ddCards').onclick = e => {
+  if (e.target.closest('#ddOff')) { state.dd.src = 'off'; renderControls(); save(); return; }
+  if (e.target.closest('#ddInvert')) { state.dd.invert = !state.dd.invert; renderControls(); save(); }
+};
+$('ddCards').onchange = e => {
+  if (e.target.id !== 'ddSrc') return;
+  state.dd.src = e.target.value; renderControls(); save();
+};
+// The mask follows the drag on the stage; the panel is only redrawn when the hand comes off.
+numDrag($('ddCards'), el => state.dd[el.dataset.k.slice(2)],
+        (el, v) => { state.dd[el.dataset.k.slice(2)] = v; ddClamp(); drawMask(); },
+        () => { renderControls(); save(); });
 $('steps').oninput = e => { state.steps = +e.target.value; $('stepsV').textContent = state.steps; save(); updateEst(); };
 $('cfg').oninput = e => { state.cfg = +e.target.value; $('cfgV').textContent = state.cfg.toFixed(1); save(); };
 // the frame each size gives (long side = size, the source's aspect), worked out on hover so it's always current
@@ -7875,11 +8047,15 @@ async function buildConfig(kind) {
   // ControlNet choice: the chips that are lit, matched to this mode's nets by kind. Matched by
   // kind, not by "everything that is not depth" -- that was fine with two nets and would have sent
   // the pose net out under the edge chip the moment there were three.
-  const cnSel = cnOn();
-  const controlnets = Object.values(m.controlnets || {}).filter(c => cnSel.includes(CN_CHIP[c.kind])).map(c => ({
-    kind: c.kind, path: c.path, start: c.start, end: c.end, repo: c.repo || '',
-    weight: +(c.hold[0] + (c.hold[1] - c.hold[0]) * h).toFixed(3),
-  }));
+  // One entry per row, in the row's order, each carrying where it reads from.
+  const controlnets = cnRows().map(r => {
+    const c = Object.values(m.controlnets || {}).find(x => CN_CHIP[x.kind] === r.pass);
+    return c && {
+      kind: c.kind, path: c.path, start: c.start, end: c.end, repo: c.repo || '',
+      weight: +(c.hold[0] + (c.hold[1] - c.hold[0]) * rowHold(r)).toFixed(3),
+      src: r.src || '', drawn: !!r.drawn, loop: !!r.loop,
+    };
+  }).filter(Boolean);
   const job = {
     video: src ? src.path : '',
     // The stack, topmost first, the clip its base. The engine flattens it to a clip-shaped mp4 and
@@ -7911,7 +8087,11 @@ async function buildConfig(kind) {
     sampler: SAMPLERS[state.sampler] ? state.sampler : 'dpmpp_2m', schedule: state.schedule,
     lora: loraOn(), lora_weight: state.loraW, embed_weight: state.embedW, ...styleRefJob(),
     // A recorded performance steers the pose net instead of the detector reading the frame.
-    pose_clip: cnOn().includes('pose') ? (state.poseClip || '') : '', pose_loop: !!state.poseLoop,
+    // pose_clip is the old name for a DRAWN skeleton handed to the pose net; guide_* is the same
+    // clip read by whichever passes you pointed at it, with the detectors run on live action.
+    // Each net carries its own source now (above); these are the old names, kept empty so a run
+    // made here replays through the same path it was made on.
+    pose_clip: '', pose_loop: !!state.poseLoop, guide_clip: '', guide_kinds: [], guide_detect: true,
     // Seed: the lock decides between the chosen seed and a fresh roll for this run.
     seed: state.seedLock ? state.seed : randomSeed(),
     controlnets: t2v && !t2vSrc() ? [] : adOn() && adI2V() ? [] : controlnets,     // the prompt alone: nothing to follow; ADiff on a still: the module moves it

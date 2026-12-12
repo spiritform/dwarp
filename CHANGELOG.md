@@ -4,6 +4,59 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-12
 
+- **A take is both halves now, and the + knows where each one goes.** One press of record keeps
+  the camera *and* the markers the overlay is already drawing — same press, same length, nothing
+  drawn after the fact, so the two can never disagree. The eye is what you watch while you perform;
+  it no longer decides what you end up with. Press + on that take and it is read for what it holds:
+  the markers go to the pose net as drawn (they were tracked live, on the camera's own picture —
+  better than running a detector over footage afterwards), and the footage is run through the depth
+  detector. So the performance drives the pose while the room it was shot in drives the depth.
+
+- **Camera off, and the black rectangle goes with it.** It was a picture that is not coming, held
+  open in case it does. The switch above it already says off; the panel is the switch and the takes.
+
+- **DepthDiff is a card of the same shape.** Where a guidance card names a take, this one names the
+  frame being painted — because that is what it reads. Its tile shows the frame as luma or as
+  depth with a band saying which, the dropdown asking which sits under the picture it is asking
+  about, and the mask's shape (black, white, gamma, contrast, blur, amount) takes the whole right
+  half: six drag boxes in three rows, instead of six sliders with a name and a readout each.
+  Invert is a mark on the header. Off, the card is gone and only its header is left to press,
+  which is what opens it — the same **+ NEW** the ControlNet list has.
+
+- **A guidance card is a layer card, and holds its own Hold.** Same shape, same header, same marks,
+  the same box the layers drag for opacity — because it is the same question asked about a
+  different kind of input, and a panel that answers one question two ways is two things to learn.
+  Hold was one slider over every net; each net has its own range, so one number meant two different
+  strengths. It sits on the card now, per pass: hold the pose hard while the depth stays loose.
+  The cards stay in Guidance rather than joining the Layers stack, because a layer is painted into
+  the picture and a guidance input is read and never seen — blend modes are the tell.
+
+- **Guidance is a list now, and the row of net names is gone.** off / depth / edge / pose only ever
+  said *which nets are on* — which is what a list of rows says, so a net that is on IS a row. Each
+  row is a picture of what it reads (the frame being painted, or a take) and a dropdown of what it
+  reads it as. Drop a take on a row to point that one pass at it; press + on the take to fill the
+  rows it can. No rows is ControlNet off. Every pass carries its own input, so depth can follow the
+  render while pose follows a performance recorded once — and the next preprocessor to arrive is
+  one more line in a dropdown rather than a wider row of buttons. DepthDiff always reads the frame
+  it is painting, never a take.
+
+- **The source card has a cross.** It is a layer like the others, so taking the input out is done
+  where the input is, as well as at the clip slot.
+
+- **The pose slot holds a picture of the pose, and a take can be sent to it.** Where the pose comes
+  from used to be a dropdown. It is a slot now, the same card the colour reference uses: the take's
+  own thumbnail, its length, loop, and an ✕ to go back to reading the pose out of the frame. A
+  take card drags onto it, and the **+** on a take sends it there — switching the pose net on if it
+  was off, because pointing at a pose with the net down is a setting with nothing to do. The + used
+  to add the take to the layer stack; a marker take is not something you look at, so it no longer
+  does.
+
+- **A marker take stops trying to be footage.** Clicking one used to make it the source clip, which
+  meant the render painted the skeleton itself — a dark frame with lines through it, and the pose
+  net steering a picture of the pose. A take that is markers now goes to the pose slot however you
+  send it: the + , a drag, or a click on the card. Footage takes are unchanged, and are still what
+  the source is for. If the take in the slot is also the source, the panel says so.
+
 - **Motion Capture: record a performance, and steer a render with it.** A new panel opens the
   camera (only when you press it), tracks you live with MediaPipe, and records. The eye over the
   preview decides what the take *is* — the footage, or the skeleton on black that a ControlNet

@@ -44,6 +44,13 @@ class ControlSpec:
     start: float = 0.0
     end: float = 1.0
     repo: str = ""       # Hugging Face repo to fetch `path` from on first use, when it isn't on disk yet
+    # Where this net's hint comes from. Empty: the frame being painted, which is what a ControlNet
+    # normally does. A clip instead, and it follows that -- READ by this net's detector, or handed
+    # over as it is when the clip already IS the hint (drawn markers). Per net, so the depth can
+    # follow the render while the pose follows a performance recorded once.
+    src: str = ""
+    drawn: bool = False  # the clip is the hint already: no detector runs on it
+    loop: bool = False   # ... and runs again from its start when the render outlasts it
 
     def __post_init__(self):             # JSON sends 1.0 as 1; a single-net pipeline refuses an int weight
         self.weight, self.start, self.end = float(self.weight), float(self.start), float(self.end)
@@ -182,6 +189,13 @@ class RenderJob:
     shape_qr_cn: str = ""                # mask (the "hidden shape" / illusion look); its file. 0 = off
     pose_clip: str = ""                  # a drawn skeleton to steer by: the pose hint comes from THIS
     pose_loop: bool = False              # ... and runs again from its start when the render outlasts it
+    # A second clip the hints are read off, instead of the frame being painted. Two ways to read it:
+    # DETECTED (live action -- the depth and pose nets run on it, so a performance recorded on camera
+    # steers a render of something else), or handed over as it is (a drawn skeleton, which is what
+    # pose_clip has always been). Per net, so depth can follow the frame while pose follows the take.
+    guide_clip: str = ""
+    guide_kinds: list[str] = field(default_factory=list)   # net kinds reading it; the rest read the frame
+    guide_detect: bool = True            # False = the frames ARE the hint, no detector
     shape_cn: str = ""                   # the mode's depth ControlNet, for Pull
     shape_cn_repo: str = ""              # where it downloads from on first use, when missing
     shape_pull: float = 0.0              # the mask as a depth hint at this weight: something near where it's white
@@ -307,16 +321,16 @@ def shape_frames(job: RenderJob, dest: Path) -> list[Path]:
     return frames
 
 
-def pose_frames(job: RenderJob, dest: Path) -> list[Path]:
-    """The frames of a drawn pose, at render size.
+def guide_frames(job: RenderJob, path: str, dest: Path) -> list[Path]:
+    """The frames of the guidance clip, at render size.
 
-    A pose ControlNet normally has its hint DETECTED from the frame being painted -- which means the
-    pose it follows is the pose already in the picture. Handed a skeleton instead, it follows that:
-    a performance recorded once can steer a still, a different clip, or nothing at all. Same
-    extraction as the Shape's, and for the same reason -- it is a second clip read alongside the
-    render, not something derived from it.
+    A ControlNet normally has its hint read off the frame being painted -- which means it follows
+    whatever is already in the picture. Pointed at a second clip it follows THAT: live action with
+    the detectors run on it (a performance recorded on camera steering a render of something else),
+    or a drawn skeleton handed straight to the pose net. Same extraction as the Shape's, and for the
+    same reason -- it is a second clip read alongside the render, not something derived from it.
     """
-    src = Path(job.pose_clip)
+    src = Path(path)
     if src.is_dir():
         return sorted(f for f in src.iterdir()
                       if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))[::max(1, job.nth)]
@@ -328,7 +342,7 @@ def pose_frames(job: RenderJob, dest: Path) -> list[Path]:
                     "-q:v", "2", "-start_number", "0", str(dest / "%06d.jpg")], check=True)
     frames = sorted(dest.glob("*.jpg"))
     if not frames:
-        raise RuntimeError(f"no frames in the pose clip {src.name}")
+        raise RuntimeError(f"no frames in the guidance clip {src.name}")
     return frames
 
 
@@ -1229,10 +1243,22 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
     (out / "job.json").write_text(json.dumps(asdict(job), indent=2), encoding="utf-8")
 
     t0 = time.time()
-    poses: list[Path] = []
-    if job.pose_clip and any(c.kind == "openpose" for c in job.controlnets):
-        poses = pose_frames(job, out / "pose_src")
-        log(f"pose from {Path(job.pose_clip).name}: {len(poses)} frames (the detector is not run)")
+    # Each net says where it reads from. Older runs said it once for the whole job -- pose_clip, a
+    # drawn skeleton for the pose net, and guide_clip read by the kinds in guide_kinds -- so those
+    # fold onto the nets here and there is one path through the rest.
+    for c in job.controlnets:
+        if c.src:
+            continue
+        if job.pose_clip and c.kind == "openpose":
+            c.src, c.drawn, c.loop = job.pose_clip, True, job.pose_loop
+        elif job.guide_clip and c.kind in set(job.guide_kinds):
+            c.src, c.drawn, c.loop = job.guide_clip, False, job.pose_loop
+    steer: dict[str, list[Path]] = {}
+    for c in job.controlnets:
+        if c.src and c.src not in steer:
+            steer[c.src] = guide_frames(job, c.src, out / "guide_src" / str(len(steer)))
+            log(f"{c.kind} from {Path(c.src).name}: {len(steer[c.src])} frames"
+                + (" (drawn, the detector is not run)" if c.drawn else " (its detector runs on it)"))
     shapes, shape_hint = [], None
     if job.shape:
         shapes = shape_frames(job, out / "shape_src")
@@ -1619,14 +1645,24 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         def shape_img(k):                       # the depth pull reads the mask as is; illusion as 20-80% greys:
             m = shint if k == "shape" else 0.2 + 0.6 * shint   # pure white / black turn into flat areas, greys let
             return Image.fromarray((m[0, 0].cpu().numpy() * 255).astype(np.uint8)).convert("RGB")   # the scene form
-        def pose_img():
-            """This frame of the drawn pose. Held on its last frame once it runs out, unless it loops --
-            a skeleton that snapped back to the start mid-shot would be a cut nobody asked for."""
-            k = i % len(poses) if job.pose_loop else min(i, len(poses) - 1)
-            return Image.open(poses[k]).convert("RGB")
-        hints = [shape_img(c.kind) if c.kind in ("shape", "qr")
-                 else pose_img() if (poses and c.kind == "openpose")
-                 else ann(c.kind, src_np) for c in job.controlnets]
+        read: dict[str, np.ndarray] = {}           # two nets on one clip read it once
+        def steer_np(c):
+            """This frame of a net's own steering clip. Held on its last frame once it runs out,
+            unless it loops -- a performance that snapped back to its start mid-shot would be a cut
+            nobody asked for."""
+            if c.src not in read:
+                frames = steer[c.src]
+                k = i % len(frames) if c.loop else min(i, len(frames) - 1)
+                read[c.src] = load_rgb(frames[k])
+            return read[c.src]
+        def hint_for(c):
+            if c.kind in ("shape", "qr"):
+                return shape_img(c.kind)
+            if c.src:
+                npy = steer_np(c)
+                return Image.fromarray(npy) if c.drawn else ann(c.kind, npy)
+            return ann(c.kind, src_np)
+        hints = [hint_for(c) for c in job.controlnets]
         if shape_hint == "merge":
             hints = [Image.fromarray(np.maximum(np.asarray(h), (shint[0, 0].cpu().numpy() * 255 * job.shape_pull * job.shape_opacity).astype(np.uint8)[..., None]))
                      if c.kind == "depth" else h for c, h in zip(job.controlnets, hints)]
@@ -1636,7 +1672,11 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             h.convert("RGB").save(out / "control" / c.kind / f"{i:06d}.jpg", quality=90)
         if job.diff_source != "off":
             if job.diff_source == "depth":      # reuse the depth ControlNet's map when there is one
-                depth = next((h for c, h in zip(job.controlnets, hints) if c.kind == "depth"), None)
+                # ... unless that map is the guidance clip's. DepthDiff is a per-pixel share of the
+                # strength on THIS frame, so a depth read off another clip would hold the wrong
+                # pixels: it gets its own, off the frame being painted.
+                depth = next((h for c, h in zip(job.controlnets, hints)
+                              if c.kind == "depth" and not c.src), None)
                 base = to_tensor(np.asarray((depth or ann("depth", src_np)).convert("RGB")), device)
             else:
                 base = src
