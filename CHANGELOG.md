@@ -4,6 +4,13 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-11
 
+- **The long hover notes are gone.** Every one of the two hundred and fifty little essays that
+  appeared when the pointer rested somewhere — what Zoom does, what an embedding is, how
+  InstantStyle works — has been taken out. The panel is quiet now, and the Help panel under the
+  **?** is where the explaining happens. What is left on hover is only ever a reading: what a
+  render will cost in time, which keyframe you are on, where a link goes. Help itself gained a
+  paragraph on *style only* against *style + content*.
+
 - **The runs strip stops building what you are not looking at.** It drew a card for every run
   there was — eight hundred of them here — so every render landing rebuilt the lot and the page
   hung on it. Twelve now, then another two dozen each time you scroll within reach of the end,

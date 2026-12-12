@@ -1244,13 +1244,13 @@
 
   <section id="promptSec">
     <div class="card" data-card="prompt">
-    <div class="card-head"><span class="title">Prompt</span><span class="sum" id="sum_prompt"></span><a id="promptRandom" class="randlink" title="A random prompt (subject, action, place, detail, light) — the look and embedding still add their style">random</a><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Prompt</span><span class="sum" id="sum_prompt"></span><a id="promptRandom" class="randlink">random</a><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="hint" id="promptHint"></div>
     <div class="vidkey" id="vidKey" hidden></div>
     <div id="briefForm" hidden>
       <div class="sublabel">Template</div>
-      <select class="model" id="briefRecipe" title="What kind of shot this is. It sets what each thing you loaded is for; change any of them underneath."></select>
+      <select class="model" id="briefRecipe"></select>
       <div class="hint" id="briefNote"></div>
       <div class="sublabel">The shot</div>
       <textarea id="briefShot" placeholder="what the shot is"></textarea>
@@ -1261,16 +1261,16 @@
     <textarea id="prompt" placeholder="a marble sculpture in an abandoned apartment"></textarea>
     <div class="hint" id="promptWeak" style="margin:6px 0 2px"></div>
     <div class="keywrap">
-    <div class="keys" id="keys" hidden title="Prompt keyframes: hover to scrub, click to add one, click one to edit its prompt, drag one to move it (drag the first past others to reorder)"><div class="marks" id="keyMarks"></div><i class="ghost" id="keyGhost"></i><div class="peek" id="keyPeek"><img alt=""><span></span></div></div>
+    <div class="keys" id="keys" hidden><div class="marks" id="keyMarks"></div><i class="ghost" id="keyGhost"></i><div class="peek" id="keyPeek"><img alt=""><span></span></div></div>
     <div class="keybar" id="keyBar" hidden>
       <b id="keyWhich"></b>
-      <div class="slider" title="How many source frames each new prompt takes to morph in (0 = hard cut)">
+      <div class="slider">
         <span>blend</span><input type="range" id="blend" min="0" max="48" step="1"><span id="blendV"></span>
       </div>
-      <a id="keyDel" class="keydel" title="Delete this keyframe">✕</a>
+      <a id="keyDel" class="keydel">✕</a>
     </div>
     </div>
-    <a id="negToggle" class="negtoggle" title="What to keep out — added to DWARP's own negative (bad quality, blurry, text…) and the look's"></a>
+    <a id="negToggle" class="negtoggle"></a>
     <textarea id="negative" class="neg" placeholder="things to keep out: extra fingers, frame, signature" spellcheck="false" hidden></textarea>
     </div></div>
   </section>
@@ -1281,8 +1281,8 @@
     <div class="card-body">
     <div class="seg mode" id="mode"></div>
     <div id="h3Box" hidden>
-      <div class="sublabel" id="h3WfLabel" style="margin-top:10px">Workflow<a href="#" data-help="h3" class="wfhelp" title="What this workflow is and how to drive it">?</a></div>
-      <select class="model" id="h3Wf" title="Which graph runs on Comfy Cloud. Each one takes its own inputs, so the controls below follow what you pick."></select>
+      <div class="sublabel" id="h3WfLabel" style="margin-top:10px">Workflow<a href="#" data-help="h3" class="wfhelp">?</a></div>
+      <select class="model" id="h3Wf"></select>
       <div class="cloudnote" id="h3Note"></div>
       <div class="sublabel" id="h3SpeedLabel">Speed</div>
       <div class="seg" id="h3Speed" style="grid-template-columns:1fr 1fr">
@@ -1303,49 +1303,49 @@
       <div id="trackSlot"></div>
       <input type="file" id="trackFile" accept="video/*" hidden>
       <div class="seg" id="tkWay" style="grid-template-columns:1fr 1fr">
-        <button data-w="measure" title="Take the movement off a real video — drop a clip, or one of your own runs, in the slot above">track motion</button>
-        <button data-w="field" title="Make the paths here: lines you draw on the picture, or a formula. Instant, no clip needed">draw motion</button>
+        <button data-w="measure">track motion</button>
+        <button data-w="field">draw motion</button>
       </div>
       <div class="adnote" id="trackNote" style="margin:6px 0 0"></div>
       <div id="tkDials" hidden>
         <div id="fieldRow" hidden>
           <div class="sublabel">Path</div>
-          <select class="model" id="fdKind" title="Which motion to draw. The preview above animates it as you change these."></select>
+          <select class="model" id="fdKind"></select>
           <div class="adnote" id="fdNote" style="margin:6px 0 12px"></div>
           <div class="slider" id="fdAmtRow">
-            <div class="slider-head"><b id="fdAmtLabel" title="How far it goes. The whole field is fitted inside the frame, so a big Amount travels further and starts closer in.">Amount</b><span id="fdAmtV"></span></div>
+            <div class="slider-head"><b id="fdAmtLabel">Amount</b><span id="fdAmtV"></span></div>
             <input type="range" id="fdAmt">
           </div>
           <div class="slider" id="fdAngRow">
-            <div class="slider-head"><b title="Which way it travels: 0° is to the right, 90° straight up.">Direction</b><span id="fdAngV"></span></div>
+            <div class="slider-head"><b>Direction</b><span id="fdAngV"></span></div>
             <input type="range" id="fdAng" min="0" max="350" step="10">
           </div>
         </div>
         <div class="sublabel" id="tkPathsLabel">Paths</div>
         <div class="seg" id="tkPaths" style="grid-template-columns:repeat(4,1fr)"></div>
         <div class="slider" id="tkPullRow" style="margin-top:12px">
-          <div class="slider-head"><b title="How hard the model is pulled along the paths. The graph&#39;s own dial, not the paths&#39; — Amount is how far they travel, this is how much the picture obeys them. Low is a drift, high drags it.">Motion strength</b><span id="tkPullV"></span></div>
+          <div class="slider-head"><b>Motion strength</b><span id="tkPullV"></span></div>
           <input type="range" id="tkPull">
         </div>
       </div>
       <div class="sublabel" id="h3LenLabel">Length</div>
       <div class="seg" id="h3Secs"></div>
       <div class="adnote" id="h3Len" style="margin:6px 0 0"></div>
-      <div class="sublabel" id="h3SoundLabel" title="H3 always makes a soundtrack. This decides whether it stays in the mp4 you get back — what the sound should BE is the Sound and Music lines in Prompt.">Audio track</div>
+      <div class="sublabel" id="h3SoundLabel">Audio track</div>
       <div class="seg" id="h3Sound" style="grid-template-columns:1fr 1fr">
-        <button data-v="1" title="Keep the soundtrack H3 generates — voices, effects and music, made with the picture">keep</button>
-        <button data-v="0" title="Drop the audio track, for cutting your own over it. H3 still makes the sound; it is left out of the file">silent</button></div>
+        <button data-v="1">keep</button>
+        <button data-v="0">silent</button></div>
       <div id="h3AspectRow"><div class="sublabel">Aspect</div>
-        <div class="seg" id="h3Aspect" style="grid-template-columns:repeat(4,1fr)"><button data-a="16:9">16:9</button><button data-a="1:1">1:1</button><button data-a="9:16">9:16</button><button data-a="ref" id="h3AspectRef" title="The shape of your first reference, so none of it is cropped away. The model fits the picture into whatever box this row picks by cutting the overflow off the long side.">ref</button></div></div>
+        <div class="seg" id="h3Aspect" style="grid-template-columns:repeat(4,1fr)"><button data-a="16:9">16:9</button><button data-a="1:1">1:1</button><button data-a="9:16">9:16</button><button data-a="ref" id="h3AspectRef">ref</button></div></div>
       <div id="briefTail"></div>
     </div>
     <div id="sdBox">
     <div class="sublabel">Checkpoint</div>
-    <select class="model" id="model" title="Checkpoint"></select>
+    <select class="model" id="model"></select>
     <div class="adnote" id="ckptFetch" hidden style="margin:6px 0 0"></div>
     <div class="pair" style="margin-top:4px">
-      <div><div class="sublabel">Sampler</div><select class="model" id="sampler" title="How each step moves toward the image"></select></div>
-      <div><div class="sublabel">Schedule</div><select class="model" id="schedule" title="How the noise levels are spaced across the steps"></select></div>
+      <div><div class="sublabel">Sampler</div><select class="model" id="sampler"></select></div>
+      <div><div class="sublabel">Schedule</div><select class="model" id="schedule"></select></div>
     </div>
     <div class="pair" style="margin-top:12px">
       <div class="slider">
@@ -1360,9 +1360,9 @@
     </div>
     <div class="seed" style="margin-bottom:14px">
       <span class="seed-tag">seed</span>
-      <input type="text" id="seed" inputmode="numeric" spellcheck="false" title="Drag left / right to change the seed (Shift: ×100) — click to type one">
-      <button id="seedDice" title="New random seed">🎲</button>
-      <button id="seedLock" title="Locked: every run uses this seed. Unlocked: a new random seed per run. Either way each frame takes its own noise from it."></button>
+      <input type="text" id="seed" inputmode="numeric" spellcheck="false">
+      <button id="seedDice">🎲</button>
+      <button id="seedLock"></button>
     </div>
     </div></div>
   </section>
@@ -1370,49 +1370,49 @@
 
   <section>
     <div class="card" data-card="render">
-    <div class="card-head" title="How much each frame is repainted, and how frames carry on from each other"><span class="title">Sampler</span><span class="sum" id="sum_render"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Sampler</span><span class="sum" id="sum_render"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="slider">
-      <div class="slider-head"><b id="styleLabel" title="How much of each frame is repainted: low keeps the source, 1 repaints it completely. With a ramp this is where it starts — the first frame — and the slider under it is where it ends">Denoise</b><span id="styleV"></span></div>
+      <div class="slider-head"><b id="styleLabel">Denoise</b><span id="styleV"></span></div>
       <input type="range" id="style" min="0" max="1" step="0.01">
       <div class="ends"><span>keep source</span><span>repaint</span></div>
     </div>
     <div class="slider" id="rampRow" style="margin-top:-4px">
       <div class="slider-head">
-        <b id="rampLabel" title="Denoise climbs (or falls) across the clip instead of holding still: the slider above is the first frame, this one is the last. To open on your picture and build the style into it, put Denoise at 0 and this where you want to end up. Frame Lock keeps its share, so it rides along.">ramp to</b>
+        <b id="rampLabel">ramp to</b>
         <span id="styleEndV"></span>
       </div>
       <input type="range" id="styleEnd" min="0" max="1" step="0.01">
       <div class="ends"><span id="rampNote"></span></div>
     </div>
     <div class="seg" id="frameMode" style="grid-template-columns:1fr 1fr;margin-bottom:14px">
-      <button data-f="warp" title="Carry the paint along the footage's motion: strokes stick to things">Warp</button>
-      <button data-f="fresh" title="Boil: every frame is repainted from its source with its own noise, so the strokes boil like hand-painted animation">Boil</button>
-      <button data-f="motion" title="ADiff (AnimateDiff, SD 1.5): a motion model renders 16 frames at a time, so the frames move together — smooth, coherent motion, a softer look">ADiff</button>
+      <button data-f="warp">Warp</button>
+      <button data-f="fresh">Boil</button>
+      <button data-f="motion">ADiff</button>
     </div>
     <div id="adBox" hidden>
       <!-- no label: the button above already says ADiff, and the row is this card -->
       <div class="ons" style="margin:0 0 6px"><div class="seg" id="adSpeed" style="grid-template-columns:1fr 1fr"><button data-s="quality">Quality</button><button data-s="fast">Fast</button></div></div>
       <div class="adnote" id="adModule"></div>
       <div id="mloraPane">
-        <div class="sublabel" title="Image mode: a motion LoRA moves the picture (camera moves, effects). In Video mode the clip is the motion">Motion LoRA</div>
+        <div class="sublabel">Motion LoRA</div>
         <select class="model" id="mlora"></select>
         <div class="slider" id="mloraBox" style="margin-top:10px"><div class="slider-head"><b>Strength</b><span id="mloraWV"></span></div>
           <input type="range" id="mloraW" min="0" max="1.5" step="0.05"></div>
       </div>
     </div>
     <div class="slider" id="nextBox">
-      <div class="slider-head"><b title="Warp: how tightly later frames hold frame 1's look, as a share of Denoise. 0 = later frames repaint at the full Denoise; 1 = they only follow the motion, and just what it uncovers is painted fresh. Denoise is the ceiling either way. Double-click for the default, 0.35 (later frames at 0.65 × Denoise)">Frame Lock</b><span id="styleNextV"></span></div>
+      <div class="slider-head"><b>Frame Lock</b><span id="styleNextV"></span></div>
       <input type="range" id="styleNext" min="0" max="1" step="0.01">
       <div class="ends"><span>repaint</span><span>lock to frame 1</span></div>
     </div>
     <div class="slider" id="srcMixBox">
-      <div class="slider-head"><b title="How much of the fresh source frame goes into each frame's start, where the paint is carried along the motion. 0 carries the paint only — it can build up and overcook over long clips; more keeps it anchored to the footage">Source mix</b><span id="srcMixV"></span></div>
+      <div class="slider-head"><b>Source mix</b><span id="srcMixV"></span></div>
       <input type="range" id="srcMix" min="0" max="0.5" step="0.01">
       <div class="ends"><span>carry the paint</span><span>fresh source</span></div>
     </div>
     <div class="slider" id="edgeBox">
-      <div class="slider-head"><b title="padded: every frame is repainted with a mirrored margin that's cropped off after, so the edges don't darken or smear over a long render (about 30% slower). plain: the frame as it is">Edges</b></div>
+      <div class="slider-head"><b>Edges</b></div>
       <div class="seg" id="edgePad" style="grid-template-columns:1fr 1fr"><button data-v="0">plain</button><button data-v="1">padded</button></div>
     </div>
     </div></div>
@@ -1420,81 +1420,80 @@
 
   <section id="camBox" hidden>
     <div class="card" data-card="camera">
-    <div class="card-head" title="Moves each frame from the last: zoom, rotate, pan — per frame. While a render runs, the sliders steer it live"><span class="title">Camera</span><span class="sum" id="camSum"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Camera</span><span class="sum" id="camSum"></span><span class="chev">▾</span></div>
     <div class="card-body">
-    <div class="seg" id="cam3d" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><button data-v="2d" title="Moves the flat picture">2D</button><button data-v="3d" title="Reads each frame's depth and moves through it: near things pass faster than far ones (parallax)">3D</button></div>
+    <div class="seg" id="cam3d" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><button data-v="2d">2D</button><button data-v="3d">3D</button></div>
     <div class="pair">
-      <div class="slider"><div class="slider-head"><b title="Push in (+) or pull out (−), % per frame">Zoom</b><span id="camZoomV"></span></div><input type="range" id="camZoom" min="-3" max="3" step="0.1"></div>
-      <div class="slider"><div class="slider-head"><b title="Degrees per frame">Rotate</b><span id="camRotV"></span></div><input type="range" id="camRot" min="-2" max="2" step="0.05"></div>
+      <div class="slider"><div class="slider-head"><b>Zoom</b><span id="camZoomV"></span></div><input type="range" id="camZoom" min="-3" max="3" step="0.1"></div>
+      <div class="slider"><div class="slider-head"><b>Rotate</b><span id="camRotV"></span></div><input type="range" id="camRot" min="-2" max="2" step="0.05"></div>
     </div>
     <div class="pair">
-      <div class="slider"><div class="slider-head"><b title="% of the width per frame (+ = the image drifts right)">Pan X</b><span id="camXV"></span></div><input type="range" id="camX" min="-2" max="2" step="0.05"></div>
-      <div class="slider"><div class="slider-head"><b title="% of the height per frame (+ = the image drifts down)">Pan Y</b><span id="camYV"></span></div><input type="range" id="camY" min="-2" max="2" step="0.05"></div>
+      <div class="slider"><div class="slider-head"><b>Pan X</b><span id="camXV"></span></div><input type="range" id="camX" min="-2" max="2" step="0.05"></div>
+      <div class="slider"><div class="slider-head"><b>Pan Y</b><span id="camYV"></span></div><input type="range" id="camY" min="-2" max="2" step="0.05"></div>
     </div>
     <div class="pair" id="cam3dRow">
-      <div class="slider"><div class="slider-head"><b title="3D: degrees per frame the camera turns (+ = right)">Turn</b><span id="camYawV"></span></div><input type="range" id="camYaw" min="-2" max="2" step="0.05"></div>
-      <div class="slider"><div class="slider-head"><b title="3D: degrees per frame the camera tilts (+ = up)">Tilt</b><span id="camPitchV"></span></div><input type="range" id="camPitch" min="-2" max="2" step="0.05"></div>
+      <div class="slider"><div class="slider-head"><b>Turn</b><span id="camYawV"></span></div><input type="range" id="camYaw" min="-2" max="2" step="0.05"></div>
+      <div class="slider"><div class="slider-head"><b>Tilt</b><span id="camPitchV"></span></div><input type="range" id="camPitch" min="-2" max="2" step="0.05"></div>
     </div>
     </div></div>
   </section>
 
   <section>
     <div class="card" data-card="style">
-    <div class="card-head" title="A LoRA, an embedding, a style ref picture and the look (style words)"><span class="title">Style</span><span class="sum" id="sum_style"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Style</span><span class="sum" id="sum_style"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="sublabel">LoRA</div>
-    <select class="model" id="lora" title="An optional LoRA from models/loras, for the mode's family"></select>
+    <select class="model" id="lora"></select>
     <div class="slider" id="loraBox" style="margin-top:10px">
       <div class="slider-head"><b>Strength</b><span id="loraWV"></span></div>
       <input type="range" id="loraW" min="0" max="1.5" step="0.05">
     </div>
-    <div class="sublabel">Embedding<a id="trainBtn" class="randlink" title="Train a custom embedding from 20 to 30 pictures of a style or a subject (textual inversion, SD 1.5 / 2.x)">+Create</a></div>
+    <div class="sublabel">Embedding<a id="trainBtn" class="randlink">+Create</a></div>
     <div class="embrow">
-      <select class="model" id="embed" title="A textual-inversion embedding (SD 1.5 / 2.1, trained for that family): its name is added to every prompt — or to the negative, for negative embeddings"></select>
-      <select class="model" id="embedVer" title="Which training step of this embedding" hidden></select>
+      <select class="model" id="embed"></select>
+      <select class="model" id="embedVer" hidden></select>
     </div>
     <div class="slider" id="embedBox" style="margin-top:10px">
-      <div class="slider-head"><b title="How loudly the embedding speaks. Not a LoRA weight — under 1 reads as less of it, over about 1.3 it starts shouting over the rest of the prompt">Strength</b><span id="embedWV"></span></div>
+      <div class="slider-head"><b>Strength</b><span id="embedWV"></span></div>
       <input type="range" id="embedW" min="0" max="1.5" step="0.05">
     </div>
     <div class="sublabel" id="styleRefLabel">Style Mix</div>
     <div class="seg" id="styleOnly" style="grid-template-columns:1fr 1fr" hidden>
-      <button data-v="style" title="Only the look — colours, strokes, mood — and not what is in the picture. InstantStyle: the record speaks through the one block of the model that carries style, and is silent in the rest">style only</button>
-      <button data-v="full" title="The look and the content: things in the picture can turn up in the frames too">style + content</button></div>
+      <button data-v="style">style only</button>
+      <button data-v="full">style + content</button></div>
     <div id="styleRef"></div>
     <div id="deckBar" hidden>
       <div class="ends"><span>LEFT</span><span id="deckMixV"></span><span>RIGHT</span></div>
-      <input type="range" id="deckMix" min="0" max="1" step="0.01"
-             title="How much of each deck is in the mix. Double-click to put it back in the centre">
+      <input type="range" id="deckMix" min="0" max="1" step="0.01">
       <div class="go">
-        <button id="deckGo" title="Start the fader moving to the other deck on its own, over the time beside this">auto crossfade</button>
-        <div class="num bare" id="styleBlend" data-k="xf" title="How long a crossfade takes to get across, up to 24 seconds. All the way down, it cuts"><i></i></div>
+        <button id="deckGo">auto crossfade</button>
+        <div class="num bare" id="styleBlend" data-k="xf"><i></i></div>
       </div>
     </div>
     <input type="file" id="styleFile" accept="image/*" hidden>
-    <div class="sublabel" id="colourRefLabel" title="Colour: where every frame's colour is pulled back to. A picture, or the render's own first frame">Colour</div>
+    <div class="sublabel" id="colourRefLabel">Colour</div>
     <div id="colourRef"></div>
     <input type="file" id="colourFile" accept="image/*" hidden>
     <div class="slider">
-      <div class="slider-head"><b title="How hard each painted frame is pulled back to the colour reference. It moves the colour only — never the picture — so unlike Source mix it costs nothing when the camera is moving">match</b><span id="colourMatchV"></span></div>
+      <div class="slider-head"><b>match</b><span id="colourMatchV"></span></div>
       <input type="range" id="colourMatch" min="0" max="1" step="0.05">
     </div>
     <div class="sublabel">Look</div>
-    <select class="model" id="presets" title="Style preset"></select>
+    <select class="model" id="presets"></select>
     <div class="preset-model" id="presetModel" hidden></div>
     </div></div>
   </section>
 
   <section id="layersBox" hidden>
     <div class="card" data-card="layers">
-    <div class="card-head" title="Stack the sources into one picture before any of it is uploaded: a blend mode, an opacity, and a black and white layer that can act as a luma matte for the layer below it"><span class="title">Layers</span><span class="sum" id="sum_layers"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Layers</span><span class="sum" id="sum_layers"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div id="layerAdds">
-      <div class="clip-empty slim" data-add="video" title="Another source on the stack: a video or a picture — click, drop a file, or drag a run in off the strip. A picture holds still under everything that moves over it">Media</div>
-      <div class="clip-empty slim" data-add="solid" title="One flat level, the whole frame — black, white, or any grey between. Nothing to load and nothing drawn to a file: it is filled in as each frame is composited. The thing to put at the bottom when there is no clip to stand on, so noise or a pulse has something to be over.">Solid</div>
-      <div class="clip-empty slim" data-add="matte" title="A black and white pattern, drawn here at this render's size and length, to matte the layer below it">Matte</div>
-      <div class="clip-empty slim" data-add="noise" title="Monochrome static, made here at this render's size and length. Not the same lever as Denoise: this changes the pixels the model is looking at, and the warp carries the grain forward into the next frame. Use the layer's blur to turn static into clouds.">Noise</div>
-      <div class="clip-empty slim" id="addPulse" data-add="pulse" title="A layer drawn to sound — paced by the clip, by a speed you set, or by a track you load. Some of its patterns hit on the beat and some drift with it. It lands on the stack like any other clip, so the blend mode decides how it reads.">Audio</div>
+      <div class="clip-empty slim" data-add="video">Media</div>
+      <div class="clip-empty slim" data-add="solid">Solid</div>
+      <div class="clip-empty slim" data-add="matte">Matte</div>
+      <div class="clip-empty slim" data-add="noise">Noise</div>
+      <div class="clip-empty slim" id="addPulse" data-add="pulse">Audio</div>
     </div>
     <div id="layers"></div>
     </div></div>
@@ -1505,13 +1504,13 @@
 
   <section id="guideBox">
     <div class="card" data-card="guidance">
-    <div class="card-head" title="ControlNet holds the shapes, DepthDiff picks where to repaint"><span class="title">Guidance</span><span class="sum" id="sum_guidance"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Guidance</span><span class="sum" id="sum_guidance"></span><span class="chev">▾</span></div>
     <div class="card-body">
-    <div class="gtabs" id="gTabs"><button data-t="cn" title="ControlNet: hold the source's shapes">ControlNet</button><button data-t="dd" title="DepthDiff: the source's luma or depth decides where the style repaints">DepthDiff</button></div>
+    <div class="gtabs" id="gTabs"><button data-t="cn">ControlNet</button><button data-t="dd">DepthDiff</button></div>
     <div id="cnPane">
       <div class="preset-model" id="cnFetch" hidden></div>
       <div class="preset-model" id="cnNone" hidden>No ControlNets for this mode — the warp and DepthDiff keep the structure.</div>
-      <div class="seg cnsel" id="cnSel"><button data-c="off" title="No ControlNet: nothing holds the layout or outlines">off</button><button data-c="depth" title="Depth: holds the 3-D layout (click to switch on / off)">depth</button><button data-c="edge" title="Edges: holds the outlines — logos, line art, faces (click to switch on / off)">edge</button><button data-c="pose" title="Pose: holds a figure's skeleton — limbs, stance, where the body is (click to switch on / off)">pose</button></div>
+      <div class="seg cnsel" id="cnSel"><button data-c="off">off</button><button data-c="depth">depth</button><button data-c="edge">edge</button><button data-c="pose">pose</button></div>
       <div class="slider" id="holdBox">
         <div class="slider-head"><b>Hold</b><span id="holdV"></span></div>
         <input type="range" id="hold" min="0" max="100" step="1">
@@ -1574,38 +1573,38 @@
   </svg>
   <section id="shapeBox">
     <div class="card" data-card="shape">
-    <div class="card-head" title="A mask picture or video (white = the subject) that steers where things are and how they move, apart from the clip"><span class="title">Shape</span><span class="sum" id="sum_shape"></span><a id="shapeLibBtn" class="randlink" title="Shape library: ready-made black / white masks and loops to try (QR Code Monster loves them), and your own">library</a><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Shape</span><span class="sum" id="sum_shape"></span><a id="shapeLibBtn" class="randlink">library</a><span class="chev">▾</span></div>
     <div class="card-body">
     <div id="shapeSlot"></div>
     <div id="shapeDials"></div>
     <input type="file" id="shapeFile" accept="image/*,video/*" hidden>
     <div id="shapeCtl">
       <div class="slider" style="margin-top:10px">
-        <div class="slider-head"><b title="3-point levels: drag black / midtone / white to turn footage into a crisp mask. Double-click to reset">Levels</b><span id="shapeLvV"></span></div>
+        <div class="slider-head"><b>Levels</b><span id="shapeLvV"></span></div>
         <div class="levels" id="shapeLv"><div class="bar"></div><b class="pt b" data-p="b"></b><b class="pt m" data-p="m"></b><b class="pt w" data-p="w"></b></div>
       </div>
       <div class="slider">
-        <div class="slider-head"><b title="The mask into a frame of a different shape. stretch: squashed to fit (right for footage shot for this clip). fit: its own shape kept, whole, with black to the sides. fill: its own shape kept, filling the frame, edges cropped. A circle stays a circle under fit and fill">Aspect</b></div>
+        <div class="slider-head"><b>Aspect</b></div>
         <div class="seg" id="shapeFit" style="grid-template-columns:1fr 1fr 1fr"><button data-v="stretch">stretch</button><button data-v="fit">fit</button><button data-v="fill">fill</button></div>
       </div>
       <div class="slider">
-        <div class="slider-head"><b title="White repaints, black holds. Where the mask newly spreads (a wipe's edge, a growing shape) is drawn fresh. Works with any shape or animation">Repaint</b><span id="shapeRepaintV"></span></div>
+        <div class="slider-head"><b>Repaint</b><span id="shapeRepaintV"></span></div>
         <input type="range" id="shapeRepaint" min="0" max="1" step="0.05">
       </div>
       <div class="slider">
-        <div class="slider-head"><b title="Softens the mask's edges: 0 = hard cut-out edges, higher = the subject fades into its surroundings">Blur</b><span id="shapeBlurV"></span></div>
+        <div class="slider-head"><b>Blur</b><span id="shapeBlurV"></span></div>
         <input type="range" id="shapeBlur" min="0" max="48" step="1">
       </div>
       <div class="slider">
-        <div class="slider-head"><b title="Fades the whole Shape effect: 1 = full, lower = subtler (black areas are only partly held), 0 = as if there were no mask">Opacity</b><span id="shapeOpacityV"></span></div>
+        <div class="slider-head"><b>Opacity</b><span id="shapeOpacityV"></span></div>
         <input type="range" id="shapeOpacity" min="0" max="1" step="0.05">
       </div>
       <div class="slider" id="shapeIlluBox">
-        <div class="slider-head"><b title="QR Code Monster ControlNet: the whole scene's light and dark bend into your mask, so the shape hides in the picture — squint to see it. 0 = off; about 1.4–1.7 reads, lower is subtler, higher turns literal. Works best with Background on and a bold shape">QR Code Monster</b><span id="shapeIlluV"></span></div>
+        <div class="slider-head"><b>QR Code Monster</b><span id="shapeIlluV"></span></div>
         <input type="range" id="shapeIllu" min="0" max="2" step="0.05">
       </div>
       <div class="slider" id="shapeBgBox">
-        <div class="slider-head"><b title="Text / Image mode: off = black around the shape, a clean cut-out; on = a background around it: Text generates one from the prompt, Image keeps the picture; the shape stays the subject">Background</b></div>
+        <div class="slider-head"><b>Background</b></div>
         <div class="seg" id="shapeBg" style="grid-template-columns:1fr 1fr"><button data-v="0">off</button><button data-v="1">on</button></div>
       </div>
     </div>
@@ -1618,13 +1617,13 @@
 
 <main>
   <div class="stage-bar">
-    <div class="brand" id="brand" title="DWARP — diffusion warp"><svg class="logo" viewBox="0 -730 3670 730" role="img" aria-label="DWARP"><path d="M375 0H15V-720H375Q450 -720 515 -692Q580 -664 630 -614Q679 -565 707 -500Q735 -435 735 -360Q735 -285 707 -220Q679 -155 630 -106Q580 -56 515 -28Q450 0 375 0Z"/><path d="M975 0H745V-720H1465V0H1235Q1199 0 1170 -18Q1140 -35 1122 -64Q1105 -94 1105 -130Q1105 -94 1088 -64Q1070 -35 1040 -18Q1011 0 975 0Z"/><path d="M2195 0H1475V-370Q1475 -445 1503 -510Q1531 -575 1580 -624Q1630 -674 1695 -702Q1760 -730 1835 -730Q1910 -730 1975 -702Q2040 -674 2090 -624Q2139 -575 2167 -510Q2195 -445 2195 -370Z"/><path d="M2925 0H2205V-720H2665Q2737 -720 2796 -685Q2855 -650 2890 -591Q2925 -532 2925 -460Q2925 -390 2892 -332Q2859 -275 2804 -240Q2859 -200 2892 -137Q2925 -74 2925 0Z"/><path d="M3535 0H2935V-720H3395Q3467 -720 3526 -685Q3585 -650 3620 -591Q3655 -532 3655 -460Q3655 -391 3622 -334Q3589 -276 3535 -241Z"/></svg></div>
+    <div class="brand" id="brand"><svg class="logo" viewBox="0 -730 3670 730" role="img" aria-label="DWARP"><path d="M375 0H15V-720H375Q450 -720 515 -692Q580 -664 630 -614Q679 -565 707 -500Q735 -435 735 -360Q735 -285 707 -220Q679 -155 630 -106Q580 -56 515 -28Q450 0 375 0Z"/><path d="M975 0H745V-720H1465V0H1235Q1199 0 1170 -18Q1140 -35 1122 -64Q1105 -94 1105 -130Q1105 -94 1088 -64Q1070 -35 1040 -18Q1011 0 975 0Z"/><path d="M2195 0H1475V-370Q1475 -445 1503 -510Q1531 -575 1580 -624Q1630 -674 1695 -702Q1760 -730 1835 -730Q1910 -730 1975 -702Q2040 -674 2090 -624Q2139 -575 2167 -510Q2195 -445 2195 -370Z"/><path d="M2925 0H2205V-720H2665Q2737 -720 2796 -685Q2855 -650 2890 -591Q2925 -532 2925 -460Q2925 -390 2892 -332Q2859 -275 2804 -240Q2859 -200 2892 -137Q2925 -74 2925 0Z"/><path d="M3535 0H2935V-720H3395Q3467 -720 3526 -685Q3585 -650 3620 -591Q3655 -532 3655 -460Q3655 -391 3622 -334Q3589 -276 3535 -241Z"/></svg></div>
     <div class="toggle" id="view">
       <button data-v="src">Source</button>
       <button data-v="out" class="on">Output</button>
       <button data-v="split">Split</button>
     </div>
-    <span class="barbtns"><button class="logbtn logstat" id="logBtn" title="The renderer log (L)"><span class="status" id="status"><span class="dot"></span><span id="statusText">idle</span></span></button><span class="logbtn gpuchip" id="gpuChip" hidden><span class="gpulab">GPU</span><span class="gpubar"><i id="gpuFill"></i></span><span id="gpuText"></span><span class="gpupop" id="gpuPop"></span></span><button class="logbtn" id="helpBtn" title="Help: how DWARP works">?</button><button class="logbtn" id="setBtn" title="Settings">⚙</button></span>
+    <span class="barbtns"><button class="logbtn logstat" id="logBtn"><span class="status" id="status"><span class="dot"></span><span id="statusText">idle</span></span></button><span class="logbtn gpuchip" id="gpuChip" hidden><span class="gpulab">GPU</span><span class="gpubar"><i id="gpuFill"></i></span><span id="gpuText"></span><span class="gpupop" id="gpuPop"></span></span><button class="logbtn" id="helpBtn">?</button><button class="logbtn" id="setBtn">⚙</button></span>
   </div>
   <div class="stage-wrap">
     <div class="stage" id="stage">
@@ -1650,48 +1649,48 @@
           <select id="refModel"></select>
         </div>
         <div class="pair" style="margin-top:6px">
-          <div><div class="sublabel">Sampler</div><select class="model" id="refSampler" title="How each step moves toward the image"></select></div>
-          <div><div class="sublabel">Schedule</div><select class="model" id="refSchedule" title="How the noise levels are spaced across the steps"></select></div>
+          <div><div class="sublabel">Sampler</div><select class="model" id="refSampler"></select></div>
+          <div><div class="sublabel">Schedule</div><select class="model" id="refSchedule"></select></div>
         </div>
         <div class="pair" style="margin:10px 0 2px">
-          <div class="slider"><div class="slider-head"><b title="A detail pass has its own idea of enough: a distilled model wants 8, a regular one 20-30">Steps</b><span id="refStepsV"></span></div>
+          <div class="slider"><div class="slider-head"><b>Steps</b><span id="refStepsV"></span></div>
             <input type="range" id="refSteps" min="4" max="50" step="1"></div>
-          <div class="slider"><div class="slider-head"><b title="How hard the prompt is pushed. Distilled models want 1-2; a regular SDXL 4-6">CFG</b><span id="refCfgV"></span></div>
+          <div class="slider"><div class="slider-head"><b>CFG</b><span id="refCfgV"></span></div>
             <input type="range" id="refCfg" min="1" max="12" step="0.5"></div>
         </div>
         <div class="sublabel" id="refLoraLabel">LoRA</div>
-        <select class="model" id="refLora" title="A LoRA for this pass only — a detail or realism LoRA for the refine model, nothing to do with the one the render panel is using"></select>
+        <select class="model" id="refLora"></select>
         <div class="slider" id="refLoraBox" style="margin:10px 0 2px">
           <div class="slider-head"><b>Strength</b><span id="refLoraWV"></span></div>
           <input type="range" id="refLoraW" min="0" max="1.5" step="0.05">
         </div>
         <div class="row">
           <div class="label">Scale</div>
-          <div class="seg" id="refScale" style="--n:3"><button data-v="1" title="Same size: a second diffusion pass over the run">1×</button><button data-v="1.5">1.5×</button><button data-v="2">2×</button></div>
+          <div class="seg" id="refScale" style="--n:3"><button data-v="1">1×</button><button data-v="1.5">1.5×</button><button data-v="2">2×</button></div>
         </div>
         <div class="row">
           <div class="label">Detail</div>
-          <div class="seg" id="refDetail" style="--n:4"><button data-v="0" title="One pass over the whole frame. A frame too big for the card is still split up — that is about memory, not detail">Off</button><button data-v="512" title="Repaint a tile at a time, 512 across: the most tiles, the most invention, the slowest">512</button><button data-v="768" title="Repaint a tile at a time, 768 across">768</button><button data-v="1024" title="Repaint a tile at a time, 1024 across: fewest tiles, closest to a plain pass">1024</button></div>
+          <div class="seg" id="refDetail" style="--n:4"><button data-v="0">Off</button><button data-v="512">512</button><button data-v="768">768</button><button data-v="1024">1024</button></div>
           <div class="hint" id="refSizeHint"></div>
         </div>
-        <div class="slider"><div class="slider-head"><b title="How much new noise goes in: low polishes, high repaints. A tile repainted near 1 is invented from nothing but the prompt and whatever the tile ControlNet holds">Denoise</b><span id="refDenoiseV"></span></div>
+        <div class="slider"><div class="slider-head"><b>Denoise</b><span id="refDenoiseV"></span></div>
           <input type="range" id="refDenoise" min="0.1" max="1" step="0.01">
           <div class="hint">How much is repainted.</div></div>
-        <div class="slider" id="refHoldBox"><div class="slider-head"><b title="How tightly each tile sticks to the run's frames: high keeps shapes and colour, low lets the prompt wander">ControlNet Weight</b><span id="refHoldV"></span></div>
+        <div class="slider" id="refHoldBox"><div class="slider-head"><b>ControlNet Weight</b><span id="refHoldV"></span></div>
           <input type="range" id="refHold" min="0" max="1" step="0.05">
           <div class="hint">How tightly each tile is held to the run's frames.</div></div>
-        <div class="slider"><div class="slider-head"><b title="How much of the last refined frame, warped into this one, the next frame starts from. It steadies a clip — and it is also what makes a long one go soft, because every frame is resampled once more than the one before it. At 0 each frame is detailed from the run's own frame and nothing accumulates">Carry</b><span id="refCarryV"></span></div>
+        <div class="slider"><div class="slider-head"><b>Carry</b><span id="refCarryV"></span></div>
           <input type="range" id="refCarry" min="0" max="1" step="0.05">
           <div class="hint">How much of the last frame each one starts from. Above 0 a long clip softens.</div></div>
         <div class="row">
-          <div class="label">Prompt <a class="randlink" id="refPromptReset" title="Back to the run's own prompt">run's prompt</a></div>
+          <div class="label">Prompt <a class="randlink" id="refPromptReset">run's prompt</a></div>
           <textarea id="refPrompt" spellcheck="false"></textarea>
         </div>
         <button class="btn go" id="refGo">Refine</button>
       </section>
       <section>
         <h4>Upscale</h4>
-        <div class="seg" id="enhWhere" style="--n:2;margin-bottom:8px"><button data-v="local" title="An upscaling model on your own card — free, and it holds the GPU">Local</button><button data-v="cloud" title="A video upscaler on Comfy Cloud — it spends credits, and it leaves your card free">Cloud ☁</button></div>
+        <div class="seg" id="enhWhere" style="--n:2;margin-bottom:8px"><button data-v="local">Local</button><button data-v="cloud">Cloud ☁</button></div>
         <div class="row" id="enhLocalBox">
           <select id="enhModel"></select>
           <div class="seg" id="enhScale" style="--n:2"><button data-v="2">2×</button><button data-v="4">4×</button></div>
@@ -1706,8 +1705,8 @@
           <h4>Smooth <em style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--faint)">in-between frames</em></h4>
           <div class="row">
             <div class="seg" id="enhSmooth" style="--n:4"><button data-v="1">off</button><button data-v="2">2×</button><button data-v="3">3×</button><button data-v="4">4×</button></div>
-            <div class="seg" id="enhInterp" style="--n:2;margin-top:6px"><button data-v="rife" title="RIFE: fast">RIFE</button><button data-v="film" title="FILM (Google Research): slower, steadier on big motion — less wobble. Weights download on first use (138 MB)">FILM</button></div>
-            <div class="seg" id="enhTiming" style="--n:2;margin-top:6px"><button data-v="fps" title="In-between frames raise the fps: same length, smoother">smoother</button><button data-v="slow" title="In-between frames play at the run's fps: longer, slow motion">slow-mo</button></div>
+            <div class="seg" id="enhInterp" style="--n:2;margin-top:6px"><button data-v="rife">RIFE</button><button data-v="film">FILM</button></div>
+            <div class="seg" id="enhTiming" style="--n:2;margin-top:6px"><button data-v="fps">smoother</button><button data-v="slow">slow-mo</button></div>
             <div class="hint" id="enhSmoothHint"></div>
           </div>
         </div>
@@ -1717,10 +1716,10 @@
     </div>
   </div>
   <div class="scrub" id="scrub" hidden>
-    <button id="playBtn" title="Play frames (space)">▶</button>
+    <button id="playBtn">▶</button>
     <input type="range" id="scrubRange" min="0" max="0" value="0">
     <span id="scrubText"></span>
-    <button id="muteBtn" title="Mute"></button>
+    <button id="muteBtn"></button>
   </div>
   <details class="err" id="err" hidden><summary id="errSummary"></summary><pre id="errLog"></pre></details>
   <div class="stage-foot">
@@ -1728,20 +1727,20 @@
       <button class="btn test" id="frameBtn">Frame</button>
       <button class="btn test" id="testBtn">Preview</button>
       <button class="btn go" id="goBtn">Render</button>
-      <a id="liveBtn" title="Live: starts a Render (or joins the running one); type a prompt and press Enter — the video morphs into it from the frame being rendered (it's saved as a keyframe there)">live</a>
-      <a id="cancelLink" class="hide" title="Cancel">✕</a>
+      <a id="liveBtn">live</a>
+      <a id="cancelLink" class="hide">✕</a>
     </div>
     <a id="enhanceLink" class="hide">Enhance run</a>
-    <a id="loadRun" class="hide" title="Copy this run's settings into the panel: its look, prompt, keyframes, sliders, model, seed and clip">Copy settings</a>
-    <a id="copyPrompt" class="hide" title="Copy only this run's words into the panel — its prompt, its keyframes and its negative. Nothing else moves: your model, sliders, seed, clip and stack stay as they are">Copy prompt</a>
-    <a id="animateLink" class="hide" title="Take the frame under the transport — of a Frame or out of a render — into Image mode as the picture, with ADiff on (SD 1.5): press Preview to see it move">Use frame</a>
-    <a id="mp4Link" class="hide" title="Download the run's mp4">Download mp4</a>
-    <a id="gifLink" class="hide" title="Download the run as a looping gif">Download gif</a>
+    <a id="loadRun" class="hide">Copy settings</a>
+    <a id="copyPrompt" class="hide">Copy prompt</a>
+    <a id="animateLink" class="hide">Use frame</a>
+    <a id="mp4Link" class="hide">Download mp4</a>
+    <a id="gifLink" class="hide">Download gif</a>
     <span class="outputs" id="outputs"></span>
     <span class="spacer"></span>
     <span id="footInfo"></span>
-    <a id="openFolder" class="icon" title="Open the renders folder"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg></a>
-    <a id="manageRuns" class="icon" title="All runs: every run on disk, hidden ones too — sort through them, put them back, or delete them from disk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></a>
+    <a id="openFolder" class="icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg></a>
+    <a id="manageRuns" class="icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></a>
   </div>
 </main>
 
@@ -1851,7 +1850,7 @@ const SCHEDULES = { karras: 'Karras', normal: 'Normal', exponential: 'Exponentia
 function renderSampler() {
   const sm = SAMPLERS[state.sampler] ? state.sampler : 'dpmpp_2m', ok = SAMPLERS[sm][2];
   if (!ok.includes(state.schedule)) state.schedule = ok[0];
-  $('sampler').innerHTML = Object.entries(SAMPLERS).map(([k, [label, tip]]) => `<option value="${k}" title="${tip}">${label}</option>`).join('');
+  $('sampler').innerHTML = Object.entries(SAMPLERS).map(([k, [label, tip]]) => `<option value="${k}">${label}</option>`).join('');
   $('sampler').value = sm; $('sampler').title = SAMPLERS[sm][1];
   $('schedule').innerHTML = ok.map(k => `<option value="${k}">${SCHEDULES[k]}</option>`).join('');
   $('schedule').value = state.schedule;
@@ -2017,7 +2016,7 @@ function depthQ(kind) { return kind === 'depth' ? { depth_model: depthModel() } 
 // question "what is this made from?" is answered.
 function inputCard(inner, sum) {
   return `<div class="card" data-card="input">
-    <div class="card-head" title="What this renders from: a video, a picture, or nothing at all">
+    <div class="card-head">
       <span class="title">Input</span><span class="sum" id="sum_input">${sum || ''}</span><span class="chev">▾</span></div>
     <div class="card-body">${inner}</div></div>`;
 }
@@ -2031,7 +2030,7 @@ function inputSum() {
        : 'the layer stack · flattening…';
 }
 function emptySlot() {
-  return `<div class="clip-empty" id="pick" title="A video, or a picture — a picture is animated, or give it a length in Layers and it is painted instead">
+  return `<div class="clip-empty" id="pick">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
       Import media</div>`;
 }
@@ -2039,12 +2038,12 @@ function imageCard() {
   const im = state.image;
   if (!im) return emptySlot();
   return `<div class="clip"><div class="clip-top">
-      <button class="clip-thumb" id="swap" title="Replace image (or drop one anywhere)">
+      <button class="clip-thumb" id="swap">
         <img src="/api/image/file?${qs({ path: im.path })}" alt="">
         <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>
       </button>
-      <div style="flex:1"><div class="clip-name" title="${im.path}">${im.name}</div><div class="clip-meta">${im.width}×${im.height} · animated</div></div>
-      <button class="clip-del" id="imgDel" title="Remove the picture">✕</button>
+      <div style="flex:1"><div class="clip-name">${im.name}</div><div class="clip-meta">${im.width}×${im.height} · animated</div></div>
+      <button class="clip-del" id="imgDel">✕</button>
     </div></div>`;
 }
 function renderT2V() {
@@ -2054,9 +2053,9 @@ function renderT2V() {
     <div class="card-head"><span class="title">Size / Duration</span><span class="sum" id="t2vLenV"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="slider"><input type="range" id="t2vLen" min="1" max="30" step="0.5"></div>
-    <div class="ons" title="Frame size in pixels (the long side)"><span>Size</span><div class="sizeSlot"></div></div>
+    <div class="ons"><span>Size</span><div class="sizeSlot"></div></div>
     <div class="ons"${state.i2v ? ' hidden' : ''}><span>Aspect</span><div class="seg" id="t2vAspect"><button data-a="1:1">1:1</button><button data-a="16:9">16:9</button><button data-a="9:16">9:16</button></div></div>
-    <div class="ons" title="Draw every frame, or every 2nd / 3rd and hold it — like hand-drawn animation on twos / threes"><span>FPS</span><div class="seg" id="onN"><button data-n="1"></button><button data-n="2"></button><button data-n="3"></button></div></div>
+    <div class="ons"><span>FPS</span><div class="seg" id="onN"><button data-n="1"></button><button data-n="2"></button><button data-n="3"></button></div></div>
 </div>
   </div>`;
   $('t2vLen').oninput = e => { state.t2vLen = +e.target.value; paintT2V(); save(); };
@@ -2318,8 +2317,8 @@ function renderStyleRef() {
 function renderColourRef() {
   const r = state.colourRef, box = $('colourRef');
   box.innerHTML = r
-    ? `<div class="ref"><img src="/api/image/file?${qs({ path: r.path })}" alt="" title="Replace the picture"><span title="${r.path}">${r.name}</span><button title="Back to the render's own first frame">\u2715</button></div>`
-    : `<div class="clip-empty" title="A picture to take the colour from — click, or drop one here. With none, every frame is pulled back to this render's first frame, which is what it has always done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>frame 1 — or drop a picture</div>`;
+    ? `<div class="ref"><img src="/api/image/file?${qs({ path: r.path })}" alt=""><span>${r.name}</span><button>\u2715</button></div>`
+    : `<div class="clip-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>frame 1 — or drop a picture</div>`;
   $('colourMatch').value = state.colourMatch;
   $('colourMatchV').textContent = (+state.colourMatch).toFixed(2);
 }
@@ -2490,9 +2489,7 @@ function renderH3() {
   $('tkPathsLabel').hidden = $('tkPaths').hidden = !!(onField && fk.draw);
   if (w.tracks) {
     $('tkPaths').innerHTML = TRACK_PTS.map(n =>
-      `<button data-n="${n}" class="${n === trackPts() ? 'on' : ''}" title="${
-        n <= 8 ? 'a few broad vectors — reads as camera drift'
-        : n >= 48 ? 'a dense field — the whole surface churns' : ''}">${n}</button>`).join('');
+      `<button data-n="${n}" class="${n === trackPts() ? 'on' : ''}">${n}</button>`).join('');
     const sp = w.strength;
     $('tkPullRow').hidden = !sp;
     if (sp) {
@@ -2505,8 +2502,6 @@ function renderH3() {
   $('h3SpeedLabel').hidden = $('h3Speed').hidden = !w.speed;
   if (w.speed) {
     const kids = [...$('h3Speed').children];
-    kids[0].title = w.speed.note || 'The full model';
-    kids[1].title = w.speed.fast_note || 'Fewer steps, a distilled model — quicker and a little softer';
     kids.forEach(b => b.classList.toggle('on', (b.dataset.f === '1') === comfyFast()));
   }
   $('h3SoundLabel').hidden = $('h3Sound').hidden = !w.sound;
@@ -2518,9 +2513,7 @@ function renderH3() {
   $('h3Secs').style.gridTemplateColumns = `repeat(${chips.length}, 1fr)`;
   $('h3Secs').innerHTML = chips.map(v => {
     const got = h3Frames(v === 'auto' ? h3ClipSeconds() || 5 : v);
-    return `<button data-s="${v}" class="${v === picked ? 'on' : ''}" title="${v === 'auto'
-      ? (w.tracks && measured() ? 'Match the motion you measured' : 'Match the trimmed clip')
-      : `${v} seconds asked`} — ${got} frames, ${(got / w.fps).toFixed(1)}s">${v === 'auto' ? 'auto' : v + 's'}</button>`;
+    return `<button data-s="${v}" class="${v === picked ? 'on' : ''}">${v === 'auto' ? 'auto' : v + 's'}</button>`;
   }).join('');
   $('h3Len').textContent = `${n} frames · ${(n / w.fps).toFixed(1)}s at ${+w.fps.toFixed(2)}fps`
     + (picked === 'auto' ? (w.tracks && measured() ? ' · matching the motion' : ' · matching the clip') : '');
@@ -2536,14 +2529,14 @@ function renderH3() {
   const names = w.ref_labels || [];
   const refName = i => names[i] || `PICTURE ${i + 1}`;
   const filled = (r, i) =>
-    `<div class="ref" data-i="${i}" draggable="true" title="${r.name}${names.length ? ' — drag it onto the other slot to swap them' : ' — drag to reorder; the number is what the prompt calls it'}"><span class="tile"><img src="/api/image/file?${qs({ path: r.path })}" alt="" draggable="false"><b class="band">${refName(i)}</b></span><button class="x" title="Remove">✕</button></div>`;
+    `<div class="ref" data-i="${i}" draggable="true"><span class="tile"><img src="/api/image/file?${qs({ path: r.path })}" alt="" draggable="false"><b class="band">${refName(i)}</b></span><button class="x">✕</button></div>`;
   // An empty slot. `data-slot` is which one it is: a named workflow fills the slot you dropped on,
   // a numbered one just takes the next place in the line.
   const empty = (i, label, wide) => i == null
-    ? `<div class="adds${wide ? ' wide' : ''}"><div class="clip-empty${wide ? '' : ' slim'}" title="A picture H3 keeps the look or the identity of — click, drop a file, or drag a frame in off the stage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>${label}</div></div>`
+    ? `<div class="adds${wide ? ' wide' : ''}"><div class="clip-empty${wide ? '' : ' slim'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>${label}</div></div>`
     // A named slot wears the filled card's shape: well, then band, label where the picture's own
     // label will sit.
-    : `<div class="adds" data-slot="${i}"><div class="clip-empty slot" title="The ${(label + '').toLowerCase()} — click, drop a file, or drag a frame in off the stage"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg><b class="band">${label}</b></span></div></div>`;
+    : `<div class="adds" data-slot="${i}"><div class="clip-empty slot"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg><b class="band">${label}</b></span></div></div>`;
   $('h3Refs').innerHTML = names.length
     // Slots that mean something are all drawn, labelled, whether or not there is a picture in them:
     // you cannot fill the closing frame of a first-to-last if the page only offers you the opening one.
@@ -2599,16 +2592,13 @@ function renderTracks() {
     // the same canvas as its paper — the backdrop you are drawing over is the picture you are moving,
     // which is the whole reason to draw the lines here rather than anywhere else.
     const dr = drawKind(), has = !!(t && t.field);
-    $('trackSlot').innerHTML = `<div class="tk"><canvas id="tkCanvas" class="${dr ? 'draw' : ''}"
-        title="${dr ? 'Drag across the picture to draw a path. Each drag adds one.'
-                    : 'The field, animating over your first reference. Click to pause.'}"></canvas>
-      <div class="meta"><b title="${has ? `${t.width}\u00d7${t.height}${
-          t.anchors ? ` \u00b7 ${t.anchors} of them anchors` : ''}` : ''}">${has
+    $('trackSlot').innerHTML = `<div class="tk"><canvas id="tkCanvas" class="${dr ? 'draw' : ''}"></canvas>
+      <div class="meta"><b>${has
         ? `${t.label || 'Field'} \u00b7 ${t.paths} path${t.paths === 1 ? '' : 's'} \u00b7 ${t.frames} frames`
         : 'drag to draw a path \u00b7 click to pin'}</b>
-      ${dr && has ? '<a id="tkUndo" title="Take back the last line you drew">undo</a>' : ''}
-      ${has ? '<a id="tkCopy" title="Copy the path JSON — for pasting into ComfyUI by hand. The render does not need this.">copy</a>' : ''}
-      <button id="tkDel" title="Remove">\u2715</button></div></div>`;
+      ${dr && has ? '<a id="tkUndo">undo</a>' : ''}
+      ${has ? '<a id="tkCopy">copy</a>' : ''}
+      <button id="tkDel">\u2715</button></div></div>`;
     const ref = h3Refs()[0];
     if ((ref?.path || '') !== (fieldBg?.path || ''))     // the backdrop, when there is a reference
       fieldBg = ref ? { path: ref.path, img: Object.assign(new Image(), {
@@ -2638,21 +2628,20 @@ function renderTracks() {
   } else if (t && !t.field) {
     stopField();
     $('trackSlot').innerHTML = `<div class="tk">
-      <video src="/api/video/file?${qs({ path: t.preview })}" autoplay muted loop playsinline
-             title="What was measured, drawn on the frames it came off. Click to pause."></video>
-      <div class="meta"><b title="${t.source || ''}">${t.paths} paths \u00b7 ${t.frames} frames \u00b7 ${t.width}\u00d7${t.height}</b>
-      <a id="tkCopy" title="Copy the path JSON — for pasting into ComfyUI by hand. The render does not need this.">copy</a>
-      <button id="tkDel" title="Remove">\u2715</button></div></div>`;
+      <video src="/api/video/file?${qs({ path: t.preview })}" autoplay muted loop playsinline></video>
+      <div class="meta"><b>${t.paths} paths \u00b7 ${t.frames} frames \u00b7 ${t.width}\u00d7${t.height}</b>
+      <a id="tkCopy">copy</a>
+      <button id="tkDel">\u2715</button></div></div>`;
     $('trackSlot').querySelector('video').onclick = e =>
       e.target.paused ? e.target.play() : e.target.pause();
     $('tkCopy').onclick = copyTracks;
     $('tkDel').onclick = () => { state.tracks = null; renderTracks(); save(); };
   } else if (way === 'field') {
     stopField();                                // only reached if a draw failed, or after \u2715
-    $('trackSlot').innerHTML = `<div class="clip-empty" title="Draw the paths from a formula — no clip needed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c4-9 14 7 18-2"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="15" r="1.6"/></svg>draw a field</div>`;
+    $('trackSlot').innerHTML = `<div class="clip-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c4-9 14 7 18-2"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="15" r="1.6"/></svg>draw a field</div>`;
   } else {
     stopField();
-    $('trackSlot').innerHTML = `<div class="clip-empty" title="Measure a video's motion as path data — click, drop a file, or drag a run in off the strip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c4-9 14 7 18-2"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="15" r="1.6"/></svg>a video to track — yours, or a run</div>`;
+    $('trackSlot').innerHTML = `<div class="clip-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c4-9 14 7 18-2"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="15" r="1.6"/></svg>a video to track — yours, or a run</div>`;
   }
   // A path carries one point per frame, so tracks measured against one Length do not fit another:
   // switching from H3's 124 to WanMove's 81 would hand the model the wrong shape, and you would only
@@ -3268,9 +3257,9 @@ async function renderBrief() {
     el.hidden = roles.length < 2 || !mine.length;
     el.innerHTML = el.hidden ? '' : mine.map(x => {
       const at = briefRole(x, rec);
-      return `<div class="brow">${mine.length > 1 ? `<b title="${x.name}">${x.head}</b>` : ''}
+      return `<div class="brow">${mine.length > 1 ? `<b>${x.head}</b>` : ''}
         <div class="seg" data-slot="${x.key}" style="grid-template-columns:repeat(${roles.length},1fr)">${roles.map(r =>
-          `<button data-role="${r.id}"${r.id === at ? ' class="on"' : ''} title="${r.note || ''}">${r.label}</button>`).join('')}</div></div>`;
+          `<button data-role="${r.id}"${r.id === at ? ' class="on"' : ''}>${r.label}</button>`).join('')}</div></div>`;
     }).join('');
   }
   needBrief(true);
@@ -3299,7 +3288,6 @@ document.addEventListener('click', e => {
 function paintBriefOut() {
   const b = $('briefShow');
   b.textContent = (state.briefOpen ? '▾' : '▸') + ' view prompt';
-  b.title = 'The prompt this form composes — exactly what goes up. You can type in it; touching the form writes it again.';
 }
 $('briefShow').onclick = () => {
   state.briefOpen = !state.briefOpen; save(); renderBrief();
@@ -3401,7 +3389,7 @@ function paintMaskLib() {
     return;
   }
   const [pw, ph] = maskPreviewSize(), cur = h3Vids()[ML.at]?.mask || '';
-  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}" title="${p.note}">
+  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}">
       <div class="thumb"><video src="/api/masks/preview?${qs({ pattern: p.id, width: pw, height: ph })}" autoplay muted loop playsinline></video>
         <span class="tag">${p.colours} tones</span></div>
       <b>${p.label}</b><span class="note">${p.note}</span></div>`;
@@ -3410,7 +3398,7 @@ function paintMaskLib() {
       <div class="rs-info">Black and white, drawn at this render's size and length. A matte sits in the
         stack above the layer it works on: white is where that layer shows, black is where what is
         under it shows, and <b>Black / Mid / White</b> on the layer shape the greys in between.</div>
-      <button class="logbtn close" id="mlClose" title="Close (Esc)">\u2715</button>
+      <button class="logbtn close" id="mlClose">\u2715</button>
     </div><div class="sl-grid">${MASK_PATTERNS.map(card).join('')}</div>`;
   playTiles($('maskLib'));
   $('mlClose').onclick = () => toggleMaskLib(false);
@@ -3435,7 +3423,7 @@ function paintPulseLib() {
   }
   const at = ML.at >= 0 ? layers()[ML.at] : null, cur = at && at.pulse;
   const [pw, ph] = maskPreviewSize();
-  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}" title="${p.note}">
+  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}">
       <div class="thumb"><video src="/api/pulse/preview?${qs({ kind: p.id, width: pw, height: ph, v: PULSE_DRAW })}" autoplay muted loop playsinline></video>
         <span class="tag">${p.base === 'grey' ? 'mid grey at rest' : 'black at rest'}</span></div>
       <b>${p.label}</b><span class="note">${p.note}</span></div>`;
@@ -3444,7 +3432,7 @@ function paintPulseLib() {
       <div class="rs-info">A layer drawn at this render's size and length that moves on a beat —
         from a BPM you type, from the clip's own sound, or from a track you load. It is an ordinary
         layer after that, and under Warp the paint from one hit carries on into the frames after it.</div>
-      <button class="logbtn close" id="mlClose" title="Close (Esc)">\u2715</button>
+      <button class="logbtn close" id="mlClose">\u2715</button>
     </div><div class="sl-grid">${PULSE_PATTERNS.map(card).join('')}</div>`;
   playTiles($('maskLib'));
   $('mlClose').onclick = () => toggleMaskLib(false);
@@ -3461,7 +3449,7 @@ function paintNoiseLib() {
   }
   const at = ML.at >= 0 ? layers()[ML.at] : null, cur = at && at.noise && at.nkind;
   const [pw, ph] = maskPreviewSize();
-  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}" title="${p.note}">
+  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}">
       <div class="thumb"><video src="/api/noise/preview?${qs({ kind: p.id, width: pw, height: ph })}" autoplay muted loop playsinline></video>
         <span class="tag">mid grey at rest</span></div>
       <b>${p.label}</b><span class="note">${p.note}</span></div>`;
@@ -3474,7 +3462,7 @@ function paintNoiseLib() {
         next frame, where it becomes structure. Every kind rests at mid grey, so <b>overlay</b> and
         <b>soft light</b> leave the picture alone until the layer's <b>grain</b> opens it either
         side of that; the kinds made of something bigger than a pixel take a <b>size</b> too.</div>
-      <button class="logbtn close" id="mlClose" title="Close (Esc)">\u2715</button>
+      <button class="logbtn close" id="mlClose">\u2715</button>
     </div><div class="sl-grid">${NOISE_PATTERNS.filter(p => !p.level).map(card).join('')}</div>`;
   playTiles($('maskLib'));
   $('mlClose').onclick = () => toggleMaskLib(false);
@@ -3975,9 +3963,9 @@ const SWATCHES = [
 function paintSwatches() {
   const L = layers()[SOLID_AT] || {}, col = noiseColour(L);
   $('swatchPop').innerHTML =
-    `<b class="none${col ? '' : ' on'}" data-col="" title="No colour — the Level dial decides"></b>`
-    + SWATCHES.map(c => `<b class="${c === col ? 'on' : ''}" style="--c:${c}" data-col="${c}" title="${c}"></b>`).join('')
-    + `<b class="any" data-col="?" title="Any colour — opens the system picker"></b>`;
+    `<b class="none${col ? '' : ' on'}" data-col=""></b>`
+    + SWATCHES.map(c => `<b class="${c === col ? 'on' : ''}" style="--c:${c}" data-col="${c}"></b>`).join('')
+    + `<b class="any" data-col="?"></b>`;
 }
 function openSwatches(i, from) {
   const L = layers()[i];
@@ -4677,15 +4665,13 @@ function layerTile(L, i) {
 // One value box, the same shape as the dials above it. Drawn here rather than in renderLayers
 // because the bottom row has them too, and they are the same thing wherever they sit.
 function numBox(lv, k, label, v, title, unit = '', cls = '') {
-  return `<span class="num ${cls}" data-lv="${lv}" data-k="${k}" data-unit="${unit}"
-        title="${title} — drag sideways to change it, double-click for its default"><b>${label}</b><i></i></span>`;
+  return `<span class="num ${cls}" data-lv="${lv}" data-k="${k}" data-unit="${unit}"><b>${label}</b><i></i></span>`;
 }
 // The same box with its number already in it: a name over the value, and the proportion as the
 // fill behind both. Drag it sideways. Out here because the bottom row draws them as well.
 function dial(i, k, label, v, title, unit = '', cls = '') {
   const n = Math.round((v || 0) * 100);
-  return `<span class="num ${cls}${label ? '' : ' bare'}" data-lv="${i}" data-k="${k}" data-unit="${unit}" style="--f:${n}%"
-        title="${title} — drag sideways to change it, double-click for its default">
+  return `<span class="num ${cls}${label ? '' : ' bare'}" data-lv="${i}" data-k="${k}" data-unit="${unit}" style="--f:${n}%">
       ${label ? `<b>${label}</b>` : ''}<i>${n}${unit}</i></span>`;
 }
 // What sets the speed of the pulse, and what that speed is. Three ways of answering one question
@@ -4722,7 +4708,7 @@ function beatRow(i, L) {
     : at === 'clip'
       ? `${die}${swing}<span class="snd s${rest - 1}">${state.clip.name}</span>`
       : `${die}${swing}<span class="snd s${rest - 2}">${L.audioName || 'nothing loaded'}</span>
-         <button class="chip" data-snd="${i}" title="${L.audio ? 'Pace it by a different track' : 'Choose a track to pace it by — a sound file, or a video with sound in it'}">${
+         <button class="chip" data-snd="${i}">${
            L.audio ? 'change' : 'choose…'}</button>`;
   // Not "BPM": that is the name of the box underneath, and a tab and the value under it should
   // not answer to the same word. Pulse is the layer moving to a speed you set. The clip leads,
@@ -4732,7 +4718,7 @@ function beatRow(i, L) {
     .concat([['file', 'Import', 'Paced by a track you load — the layer follows its timing, whether or not that track is ever heard. Picking this asks for the file: a sound, or a video with sound in it']]);
   return `<span class="beat">
       <div class="seg" data-beat="${i}" style="grid-template-columns:repeat(${ways.length},1fr)">${
-        ways.map(([v, lbl, tip]) => `<button data-b="${v}"${at === v ? ' class="on"' : ''} title="${tip}">${lbl}</button>`).join('')}</div>
+        ways.map(([v, lbl, tip]) => `<button data-b="${v}"${at === v ? ' class="on"' : ''}>${lbl}</button>`).join('')}</div>
       <div class="bl">${line}</div></span>`;
 }
 // What the noise a pulse is made of looks like, for the patterns that are made of noise: how big
@@ -4752,12 +4738,12 @@ function renderLayers() {
   const levels = (i, L) => {
     const b = L.black ?? 0, m = L.mid ?? 0.5, w = L.white ?? 1;
     return `<span class="dial"><span class="dh">
-        <span class="lv" title="Black point, the bend between, and white point: below the first the layer is fully out, above the last fully in">levels</span>
+        <span class="lv">levels</span>
         <span class="pct">${lvlRead(b, m, w)}</span></span>
       <span class="lvl" data-lvl="${i}" style="--b:${(b * 100).toFixed(2)}%;--w:${(w * 100).toFixed(2)}%">
-        <i class="h hb" data-h="black" title="Below this, fully out"></i>
-        <i class="h hm" data-h="mid" title="Where the half-way value lands"></i>
-        <i class="h hw" data-h="white" title="Above this, fully in"></i>
+        <i class="h hb" data-h="black"></i>
+        <i class="h hm" data-h="mid"></i>
+        <i class="h hw" data-h="white"></i>
       </span></span>`;
   };
   $('layers').innerHTML = rows.map((raw, i) => {
@@ -4773,31 +4759,25 @@ function renderLayers() {
     // matte off. They are two questions and they both get a row.
     const own = !beats(L)
       ? (L.noise ? noiseRow(i, L) : '')
-      : stillBase() ? `<span class="beat"><div class="bl"><span class="snd s4"
-            title="The source is a picture with no length, so there is one frame to lay this over. Give the picture a length and the beat has something to run across">no length — flattened into frame 1</span></div></span>`
+      : stillBase() ? `<span class="beat"><div class="bl"><span class="snd s4">no length — flattened into frame 1</span></div></span>`
       : beatRow(i, L) + pulseRow(i, L);
     const bottom = own + (L.matte && !L.mask
       ? `<span class="beat"><div class="bl">${levels(i, L)}</div></span>` : '');
-    return `<div class="lay${L.matte ? ' is-matte' : ''}${L.hidden ? ' off' : ''}" data-i="${i}" title="${L.name || ''}">
-      <span class="hd" draggable="true"
-            title="Drag to reorder — the order of the stack is the composite">
+    return `<div class="lay${L.matte ? ' is-matte' : ''}${L.hidden ? ' off' : ''}" data-i="${i}">
+      <span class="hd" draggable="true">
         <span class="nm">${L.name || (L.mask ? 'drawn matte' : 'layer')}</span>
-        ${!beats(L) ? '' : `<button class="chip ico${L.pinvert ? ' on' : ''}" data-pinv="${i}" title="Upside down: the beat rests at full and is punched out on every hit, instead of resting at nothing and arriving on it. The neutral blend turns over with it — screen for the light one, multiply for this"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 2v15a7.5 7.5 0 0 1 0-15Z"/></svg></button>`}
-        ${L.matte ? '' : `<button class="chip ico" data-matte="${i}" title="${i === layers().length - 1
-          ? 'Matte: use this layer as a luma matte for the source under it — its brightness becomes the source&#39;s alpha, and what it hides goes black'
-          : 'Matte: use this layer as a luma matte for the layer below it — its brightness becomes that layer&#39;s alpha'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2.5 2.5h19v19h-19v-19Zm9.5 4.6a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Z"/></svg></button>`}
-        <button class="eye${L.hidden ? ' off' : ''}" data-eye="${i}" title="${L.hidden ? 'Hidden — out of the preview and out of the render' : 'Hide this layer'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${L.hidden ? '<path d="m3 3 18 18"/>' : ''}</svg></button>
-        <button class="x" title="Remove">\u2715</button>
+        ${!beats(L) ? '' : `<button class="chip ico${L.pinvert ? ' on' : ''}" data-pinv="${i}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 2v15a7.5 7.5 0 0 1 0-15Z"/></svg></button>`}
+        ${L.matte ? '' : `<button class="chip ico" data-matte="${i}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2.5 2.5h19v19h-19v-19Zm9.5 4.6a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Z"/></svg></button>`}
+        <button class="eye${L.hidden ? ' off' : ''}" data-eye="${i}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${L.hidden ? '<path d="m3 3 18 18"/>' : ''}</svg></button>
+        <button class="x">\u2715</button>
       </span>
-      <span class="tile${L.matte && L.invert ? ' inv' : ''}${noiseColours(L) ? ' pick' : ''}" data-swap="${i}"
-            title="${noiseColours(L) ? `This solid is ${noiseColour(L) || greyHex(noiseLevel(L))} — click to pick a colour`
-                                     : 'Double-click to put a different video or picture in it'}">${
+      <span class="tile${L.matte && L.invert ? ' inv' : ''}${noiseColours(L) ? ' pick' : ''}" data-swap="${i}">${
         layerTile(L, i)}<b class="band">${L.matte ? 'MATTE' : 'LAYER ' + (i + 1)}</b></span>
       <span class="side">
         <span class="ctl">${L.matte ? `
-          <button class="chip${L.invert ? ' on' : ''}" data-inv="${i}" title="Invert: swap what is in for what is out">invert</button>
-          <button class="chip" data-unmatte="${i}" title="Put it back to an ordinary layer with a blend mode, in colour">rgb</button>`
-        : `<select class="wide" data-mode="${i}" title="How this layer is laid over what is under it">${
+          <button class="chip${L.invert ? ' on' : ''}" data-inv="${i}">invert</button>
+          <button class="chip" data-unmatte="${i}">rgb</button>`
+        : `<select class="wide" data-mode="${i}">${
             BLEND_MODES.map(m => `<option${m === L.mode ? ' selected' : ''}>${m}</option>`).join('')}</select>`}
         </span>
         <span class="dials">${L.matte
@@ -4808,10 +4788,9 @@ function renderLayers() {
       </span>
       ${bottom}</div>`;
   }).join('')
-    + ((bs => bs ? `<div class="lay base" title="${bs.name}">
+    + ((bs => bs ? `<div class="lay base">
       <span class="hd"><span class="nm">${bs.name}</span></span>
-      <span class="tile" data-swap="base"
-            title="The ${bs.image ? 'picture' : 'clip'}, always the bottom of the stack \u00b7 double-click to load a different one"><img src="${
+      <span class="tile" data-swap="base"><img src="${
         bs.image ? `/api/image/file?${qs({ path: bs.path })}` : `/api/video/thumbnail?${qs({ path: bs.path })}`}" alt="" draggable="false"><b class="band">SOURCE</b></span>
       <span class="side">
         <span class="ctl">${dial('base', 'opacity', 'opacity', baseLayer().opacity, 'Nothing is under the source, so turning this down fades it to black', '%', 'wide')}</span>
@@ -5456,7 +5435,7 @@ function paintVidKey() {
     ...h3Vids().slice(0, vidRoom()).map((v, i) =>
       ({ tag: vidTag(i), c: v.mask ? '' : vidColour(i), what: v.mask ? 'the colour mask' : v.name }))];
   row.innerHTML = slots.map(s =>
-    `<b data-tag="${s.tag}"${s.c ? ` style="--key:${s.c}"` : ''} title="${s.what} — click to drop ${tagEsc(tagOf('video', s.tag))} in at the cursor">VIDEO ${s.tag}</b>`).join('');
+    `<b data-tag="${s.tag}"${s.c ? ` style="--key:${s.c}"` : ''}>VIDEO ${s.tag}</b>`).join('');
 }
 $('vidKey').onclick = e => {
   const b = e.target.closest('[data-tag]');
@@ -5477,21 +5456,19 @@ function renderH3Vids() {
   // hands it - and so does the empty box, before there is anything in it to frame.
   $('h3Vids').innerHTML = rows.map((v, i) => {
     const c = vidColour(i);
-    return `<div class="ref" data-i="${i}" draggable="true" title="Drag to reorder — the order decides which colour the mask hands each video">${
+    return `<div class="ref" data-i="${i}" draggable="true">${
     v.mask
-      ? `<span class="tile keyed" style="--key:${MASK_GREY}" title="${maskLegend(i)}"><video src="/api/masks/preview?${qs({ pattern: v.mask, width: pw, height: ph })}" autoplay muted loop playsinline></video><b class="band">VIDEO ${vidTag(i)}</b></span>`
+      ? `<span class="tile keyed" style="--key:${MASK_GREY}"><video src="/api/masks/preview?${qs({ pattern: v.mask, width: pw, height: ph })}" autoplay muted loop playsinline></video><b class="band">VIDEO ${vidTag(i)}</b></span>`
       : `<span class="tile${c ? ' keyed' : ''}"${c ? ` style="--key:${c}"` : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2"/></svg><img src="/api/video/thumbnail?${qs({ path: v.path, frame: 0 })}" alt="" draggable="false"><b class="band">VIDEO ${vidTag(i)}</b></span>`
   }${
     v.mask
-      ? `<button class="pick" data-pick="${i}" title="${(MASK_PATTERNS.find(p => p.id === v.mask) || {}).label || v.mask} — click to see every pattern move and swap it. Drawn here, at this render's size and length.">colour mask</button>`
-      : `<span class="nm" title="${v.path}">${v.name}</span>`
-  }<button class="x" title="Remove">\u2715</button></div>`;
+      ? `<button class="pick" data-pick="${i}">colour mask</button>`
+      : `<span class="nm">${v.name}</span>`
+  }<button class="x">\u2715</button></div>`;
   }).join('')
     + (rows.length >= room ? '' : `<div class="adds${rows.length ? '' : ' wide'}">
-      <div class="clip-empty${rows.length ? ' slim' : ''}${nc ? ' keyed' : ''}"${nc ? ` style="--key:${nc}"` : ''} data-add="video" title="${
-        nc ? `The next video in H3's context — the mask sends ${MASK_COLOUR_NAMES[MASK_COLOURS.indexOf(nc)]} to whatever lands here. Click, drop a file, or drag a run in off the strip`
-           : `Another whole video in H3's context — click, drop a file, or drag a run in off the strip`}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>${rows.length ? 'add video' : 'a video, or a run'}</div>${
-        MASK_PATTERNS.length && wf().masks ? `<div class="clip-empty${rows.length ? ' slim' : ''}" data-add="mask" title="A flat colour mask, drawn here, that says which video goes where"><span class="mini">${
+      <div class="clip-empty${rows.length ? ' slim' : ''}${nc ? ' keyed' : ''}"${nc ? ` style="--key:${nc}"` : ''} data-add="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>${rows.length ? 'add video' : 'a video, or a run'}</div>${
+        MASK_PATTERNS.length && wf().masks ? `<div class="clip-empty${rows.length ? ' slim' : ''}" data-add="mask"><span class="mini">${
           MASK_COLOURS.slice(0, 2).map(c => `<i style="background:${c}"></i>`).join('')}</span>colour mask</div>` : ''}
     </div>`);
   // a frame ffmpeg could not read leaves the icon underneath showing, not a broken picture
@@ -5875,7 +5852,7 @@ function shapeDialAt(k) {
 function shapeDialText(v) { return (+v % 1 ? (+v).toFixed(2).replace(/0$/, '') : String(+v)); }
 function shapeDialRow(k, d) {
   const v = shapeDialAt(k);
-  return `<div class="slider"><div class="slider-head"><b title="${d.note}">${
+  return `<div class="slider"><div class="slider-head"><b>${
       d.label.charAt(0).toUpperCase() + d.label.slice(1)}</b><span data-sdv="${k}">${
       shapeDialText(v)}</span></div>
     <input type="range" data-sd="${k}" min="${d.min}" max="${d.max}" step="${d.step || 0.5}" value="${v}"></div>`;
@@ -5908,13 +5885,13 @@ function renderShape() {
   const n = sh?.frames || 1;
   box.innerHTML = sh
     ? `<div class="clip"><div class="clip-top">
-         <button class="clip-thumb" title="Replace the mask"><img class="fx" src="${thumb()}" alt=""><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></button>
-         <div class="clip-name" title="${sh.path}">${sh.name}</div>
-         ${sh.video && n > 1 ? `<button class="loop${state.shapeLoop ? ' on' : ''}" title="${state.shapeLoop ? 'Loop: after Out it starts again at In (click to hold the Out frame instead)' : 'Hold: after Out the mask stays on its Out frame (click to loop it: animated textures)'}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></button>` : ''}<button class="inv${state.shapeInvert ? ' on' : ''}" title="Invert: now ${state.shapeInvert ? 'black' : 'white'} is the subject">◐</button><button class="del" title="No shape">✕</button></div>
-       ${sh.video && n > 1 ? `<div class="range" id="shapeRange" title="In / out: the part of the mask video used — drag the handles (double-click: all of it)">
+         <button class="clip-thumb"><img class="fx" src="${thumb()}" alt=""><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></button>
+         <div class="clip-name">${sh.name}</div>
+         ${sh.video && n > 1 ? `<button class="loop${state.shapeLoop ? ' on' : ''}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></button>` : ''}<button class="inv${state.shapeInvert ? ' on' : ''}">◐</button><button class="del">✕</button></div>
+       ${sh.video && n > 1 ? `<div class="range" id="shapeRange">
          ${Array.from({ length: 8 }, (_, i) => `<img class="fx" src="${thumb(Math.floor((i + .5) / 8 * (n - 1)))}" alt="">`).join('')}
          <div class="shade l" style="left:0"></div><div class="sel"><div class="h l"></div><div class="h r"></div></div><div class="shade r" style="right:0"></div></div>` : ''}</div>`
-    : `<div class="clip-empty" title="A mask: white where the subject goes (a colour video works too: its brightness is the mask). A video animates it: mask frame N steers render frame N. Click, or drop one here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>upload mask · image or video</div>`;
+    : `<div class="clip-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>upload mask · image or video</div>`;
   const dl = shapeDials();
   $('shapeDials').hidden = !dl;
   $('shapeDials').innerHTML = dl ? Object.keys(dl).map(k => shapeDialRow(k, dl[k])).join('') : '';
@@ -5922,7 +5899,6 @@ function renderShape() {
   $('shapeBgBox').hidden = !state.t2v;                     // Video: the background is the clip
   const il = modeCfg().illusion;                             // QR Code Monster: SD 1.5 / SDXL, when its file is there
   $('shapeIlluBox').hidden = !(il?.have || il?.fetch);
-  $('shapeIlluBox').title = il && !il.have && il.fetch ? `QR Code Monster downloads on the first render that uses it (${fmtGB(il.fetch)}, once)` : '';
   [...$('shapeBg').children].forEach(b => b.classList.toggle('on', +b.dataset.v === (state.shapeBg ? 1 : 0)));
   for (const k of SHAPE_SLIDERS) { $(k).value = state[k] ?? (k === 'shapeOpacity' ? 1 : 0); $(k + 'V').textContent = k === 'shapeBlur' ? `${state[k] || 0}px` : k === 'shapeIllu' && !state[k] ? 'off' : (+(state[k] ?? 1)).toFixed(2); }
   if ($('shapeRange')) { bindShapeRange(); paintShapeRange(); }
@@ -6224,17 +6200,17 @@ function renderClip() {
     stillLen();
     box.innerHTML = inputCard(`<div class="clip">
       <div class="clip-top">
-        <button class="clip-thumb" id="swap" title="Replace the picture (or drop one anywhere)">
+        <button class="clip-thumb" id="swap">
           <img src="/api/image/file?${qs({ path: state.clip.path })}" alt="">
           <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>
         </button>
-        <div id="clipInfo" title="Show the source on the stage" style="cursor:pointer;flex:1">
-          <div class="clip-name" title="${state.clip.path}">${state.clip.name}</div>
+        <div id="clipInfo" style="cursor:pointer;flex:1">
+          <div class="clip-name">${state.clip.name}</div>
           <div class="clip-meta" id="stillMeta">${s.width}\u00d7${s.height} \u00b7 a still \u00b7 ${s.frames} frames \u00b7 ${(+s.duration).toFixed(1)}s</div></div>
-        <button class="clip-del" id="clipDel" title="Remove the picture">\u2715</button>
+        <button class="clip-del" id="clipDel">\u2715</button>
       </div>
-      <div class="ons" id="clipSizeRow" title="Frame size in pixels (the long side)"><span>Size</span><div class="sizeSlot"></div></div>
-      <div class="ons" id="clipFpsRow" title="Draw every frame, or every 2nd / 3rd and hold it — like hand-drawn animation on twos / threes. Faster to render; the mp4 still plays at 24 fps">
+      <div class="ons" id="clipSizeRow"><span>Size</span><div class="sizeSlot"></div></div>
+      <div class="ons" id="clipFpsRow">
         <span>FPS</span><div class="seg" id="onN"><button data-n="1"></button><button data-n="2"></button><button data-n="3"></button></div>
       </div>
     </div>`, `a still · ${stillSecs().toFixed(1)}s`);
@@ -6269,13 +6245,13 @@ function renderClip() {
   }
   box.innerHTML = inputCard(`<div class="clip">
     <div class="clip-top">
-      <button class="clip-thumb" id="swap" title="Replace video (or drop one anywhere)">
+      <button class="clip-thumb" id="swap">
         <img src="/api/video/thumbnail?${qs({ path: state.clip.path })}" alt="">
         <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>
       </button>
-      <div id="clipInfo" title="Show the source clip on the stage" style="cursor:pointer;flex:1"><div class="clip-name" title="${state.clip.path}">${state.clip.name}</div>
+      <div id="clipInfo" style="cursor:pointer;flex:1"><div class="clip-name">${state.clip.name}</div>
       <div class="clip-meta">${s.width}×${s.height} · ${Math.round(s.fps)} fps · ${s.frames} frames · ${s.duration.toFixed(1)}s</div></div>
-      <button class="clip-del" id="clipDel" title="Remove the video">✕</button>
+      <button class="clip-del" id="clipDel">✕</button>
     </div>
     <div class="range" id="range">
       ${Array.from({ length: 8 }, (_, i) => `<img src="/api/video/thumbnail?${qs({ path: state.clip.path, frame: Math.floor((i + .5) / 8 * (s.frames - 1)) })}" alt="">`).join('')}
@@ -6284,8 +6260,8 @@ function renderClip() {
       <div class="shade" id="shadeR" style="right:0"></div>
     </div>
     <div class="range-text"><span id="rangeA"></span><span id="rangeLen"></span><span id="rangeB"></span></div>
-    <div class="ons" id="clipSizeRow" title="Frame size in pixels (the long side)"><span>Size</span><div class="sizeSlot"></div></div>
-    <div class="ons" id="clipFpsRow" title="Draw every frame, or every 2nd / 3rd and hold it — like hand-drawn animation on twos / threes. Faster to render; the mp4 still plays at the clip's fps">
+    <div class="ons" id="clipSizeRow"><span>Size</span><div class="sizeSlot"></div></div>
+    <div class="ons" id="clipFpsRow">
       <span>FPS</span><div class="seg" id="onN"><button data-n="1"></button><button data-n="2"></button><button data-n="3"></button></div>
     </div>
   </div>`, `${s.frames} frames · ${s.width}×${s.height}`);
@@ -6376,7 +6352,6 @@ function paintKeys() {
   const on = state.keys.length > 0;
   $('keyBar').hidden = !(state.clip || state.t2v) || isH3();   // H3: one prompt, nothing to travel along
   $('keyBar').classList.toggle('single', !on);
-  $('keyDel').title = state.keySel >= 0 ? 'Delete this keyframe' : 'Delete prompt 1 — prompt 2 takes over from the start';
   if (!state.keys[state.keySel]) state.keySel = -1;
   const k = keyAt(state.keySel), all = state.keys.length + 1;
   // which prompt, and where it starts: its time on the lane (frame on hover)
@@ -6465,9 +6440,6 @@ function paintLive() {
   // -- the engine takes the edit between windows -- but a promise of the next frame would be a
   // lie, and a lie is what makes a working thing feel broken.
   const win = adOn();
-  $('liveBtn').title = win
-    ? 'Live: starts a Render (or joins the running one); type a prompt and press Enter — ADiff paints 16 frames at a time, so it lands on the next window rather than the next frame (and is saved as a keyframe there). Live camera and live layers are not used by ADiff'
-    : 'Live: starts a Render (or joins the running one); type a prompt and press Enter — the video morphs into it from the frame being rendered (it\'s saved as a keyframe there)';
   $('promptHint').textContent = !liveOn() ? ''
     : liveRewrite ? 'live — Enter rewrites the playing keyframe (Esc: add new ones instead)'
     : win ? 'live — Enter sends it into the next 16-frame window (Shift+Enter: new line)'
@@ -6764,14 +6736,14 @@ function ckptOptions(mode) {
   const dup = n => list.filter(c => shortName(c.path) === n).length > 1;
   const label = path => dup(shortName(path)) ? path.split('/').slice(-2).join('/').replace(/\.(safetensors|ckpt)$/, '') : shortName(path);
   const first = `${bolt(def)}${shortName(def)} (${mode === 'sd15' ? 'look default' : 'default'})`;
-  return `<option value="" title="${def}">${first}</option>` + list.filter(c => c.path !== def).map(c =>
-    `<option value="${c.path}" title="${c.path}">${bolt(c.path)}${label(c.path)}${c.verified ? '' : ' (unverified .ckpt)'}</option>`).join('');
+  return `<option value="">${first}</option>` + list.filter(c => c.path !== def).map(c =>
+    `<option value="${c.path}">${bolt(c.path)}${label(c.path)}${c.verified ? '' : ' (unverified .ckpt)'}</option>`).join('');
 }
 function renderMode() {
   if (!isH3()) needCkpts();
   $('mode').style.gridTemplateColumns = `repeat(${Object.keys(MODES).length}, 1fr)`;
   $('mode').innerHTML = Object.entries(MODES).map(([k, m]) =>
-    `<button data-m="${k}" class="${k === state.mode ? 'on' : ''}"${m.cloud ? ` title="Renders on ${m.cloud}, not on your card — it costs credits"` : ''}>${m.label}${m.cloud ? ' ☁' : ''}</button>`).join('');
+    `<button data-m="${k}" class="${k === state.mode ? 'on' : ''}"${m.cloud ? `` : ''}>${m.label}${m.cloud ? ' ☁' : ''}</button>`).join('');
   $('model').innerHTML = ckptOptions(state.mode);
   $('model').value = state.ckpt[state.mode] || '';
   if (CKPT_READY && $('model').value !== (state.ckpt[state.mode] || '')) { state.ckpt[state.mode] = ''; $('model').value = ''; }
@@ -6902,7 +6874,7 @@ function renderMotion() {
     : dl ? `${p.label} · downloads on the first render (${fmtGB(dl)}, once)` : `${p.label} · ${p.steps} steps · CFG ${p.cfg} · 16 frames at a time`;
   $('mloraPane').hidden = !adI2V();
   const cam = MOTION.loras.filter(m => /^v2_lora_/i.test(m.name)), fx = MOTION.loras.filter(m => !cam.includes(m));
-  const opts = list => list.map(m => `<option value="${m.path}" title="${m.name}">${loraName(m.name)}</option>`).join('');
+  const opts = list => list.map(m => `<option value="${m.path}">${loraName(m.name)}</option>`).join('');
   $('mlora').innerHTML = `<option value="">${MOTION.loras.length ? 'none — the prompt alone' : 'none — add some to animatediff_motion_lora'}</option>` +
     (cam.length ? `<optgroup label="Camera">${opts(cam)}</optgroup>` : '') + (fx.length ? `<optgroup label="Effects">${opts(fx)}</optgroup>` : '');
   $('mlora').value = motionLora();
@@ -6984,10 +6956,6 @@ function renderControls() {
   // the row: Warp · Boil · ADiff for a video, Warp · ADiff for a picture; ADiff only on SD 1.5
   const fmB = f => $('frameMode').querySelector(`[data-f="${f}"]`);
   const cams = !srcClip() || stillClip() || !!stackClip();   // nothing to follow: the camera does the carrying
-  // One name for the mode either way: what changes on a still is what carries the paint forward,
-  // not what the mode is. (It used to say Camera here, which read as a second Camera card.)
-  fmB('warp').title = cams ? "Warp on a picture: there is no footage motion to follow, so the Camera card's move carries the paint on — and Source mix is how much of the stack lands on each frame"
-                           : "Carry the paint along the footage's motion: strokes stick to things";
   fmB('fresh').hidden = !srcClip(); fmB('motion').hidden = !adAllowed();
   $('frameMode').style.gridTemplateColumns = `repeat(${[...$('frameMode').children].filter(b => !b.hidden).length}, 1fr)`;
   if (ad) {                                // the motion model ties frames together: no warp settings, no Shape (Video: no camera)
@@ -7022,7 +6990,6 @@ function renderSeed() {
   $('seed').value = state.seed; $('seed').disabled = !state.seedLock;
   $('seedLock').textContent = state.seedLock ? '🔒' : '🔓';
   $('seedLock').classList.toggle('on', state.seedLock);
-  $('seedLock').title = state.seedLock ? 'Locked: every run uses this seed — each frame still takes its own noise from it (click to unlock)' : 'Unlocked: a new random seed each run — each frame still takes its own noise from it (click to lock)';
 }
 $('seed').onchange = e => {
   const v = Math.floor(+e.target.value);
@@ -7507,7 +7474,7 @@ function setLog(lines) {
 function paintLog() {
   const el = $('logPanel'), atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  el.innerHTML = `<div class="loghead">Log<button class="logbtn close" id="logClose" title="Close (L)">\u2715</button></div>` + (logLines.length ? logLines.slice(-400).map(l => {
+  el.innerHTML = `<div class="loghead">Log<button class="logbtn close" id="logClose">\u2715</button></div>` + (logLines.length ? logLines.slice(-400).map(l => {
     const cls = /error|traceback|failed|exception/i.test(l) ? 'bad'
       : /loaded|reusing|extracted|assembled|live prompts|(style|denoise) [\d.]+ on frame/i.test(l) ? 'hot'
       : /^\s*(SD gradient|Warped frame|CN hint)/.test(l) ? 'dim' : '';
@@ -7681,6 +7648,13 @@ const HELP = {
        <a href="https://github.com/tencent-ailab/IP-Adapter" target="_blank">IP-Adapter</a>: its colours, its strokes,
        its mood, and things in it can show up too. <b>strength</b> around 50–80%; with a strong LoRA or look, lower. SD 1.5 and SDXL; it uses your models folder's
        <b>ipadapter</b> / <b>clip_vision</b> files, or downloads them on first use. Refine uses it too.</p>
+    <p><b>style only</b> / <b>style + content</b>, over the decks, is how much of a record is read.
+       <b>style + content</b> is the default and the usual answer: the look and the things in the picture both.
+       <b>style only</b> is <a href="https://instantstyle.github.io/" target="_blank">InstantStyle</a> — the record
+       speaks through the one block of the model that carries style and is silent in the rest, so what is
+       <i>in</i> it stays out of the frames. It takes the colours cleanly and often lets the look go, which is
+       why it is the thing to try rather than the thing to start from. It is asked of both decks at once, and
+       like the strengths it can be switched while a render is going: the next frame has it.</p>
     <p><b>Two decks.</b> It is a pair of them, <b>LEFT</b> and <b>RIGHT</b>, each with its own <b>strength</b>
        under the picture — drag the box sideways, the way the Layers dials work. One record on one deck is a
        style ref as it has always been, and both are optional: empty decks mean no style ref at all.</p>
@@ -8137,7 +8111,7 @@ function paintHelp() {
   if (!HELP[helpTab]) helpTab = 'basics';
   $('helpPanel').innerHTML = `<button class="logbtn close" id="helpClose">✕</button>
     <div class="htabs">${Object.entries(HELP).map(([k, [label]]) =>
-      `<button data-h="${k}" class="${k === helpTab ? 'on' : ''}">${label}</button>`).join('')}<button data-tour="1" title="A quick walk through the screen, area by area">Tour ▸</button></div>
+      `<button data-h="${k}" class="${k === helpTab ? 'on' : ''}">${label}</button>`).join('')}<button data-tour="1">Tour ▸</button></div>
     ${HELP[helpTab][1]()}`;
   $('helpClose').onclick = () => toggleHelp(false);
   $('helpPanel').querySelector('.htabs').onclick = e => {
@@ -8309,7 +8283,7 @@ async function paintSettings() {
   const c = await api('/api/config?count=1').catch(() => null);   // only Settings needs the total
   if (!c) { $('setPanel').innerHTML = '<p>Settings need the server — restart run.bat.</p>'; return; }
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  const fold = w => `<button class="fold" data-open="${w}" title="Open this folder"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg></button>`;
+  const fold = w => `<button class="fold" data-open="${w}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg></button>`;
   // a path row: folder icon, the path, Save (Enter saves too)
   const pathRow = (id, key, value, placeholder) => `<div class="row">${fold(key)}<input type="text" id="${id}" data-key="${key}"
       value="${esc(value)}" placeholder="${esc(placeholder)}" spellcheck="false"><button class="setbtn" data-save="${id}">Save</button></div>`;
@@ -8340,7 +8314,7 @@ async function paintSettings() {
         DWARP never shows it again. Get one at
         <a href="https://platform.comfy.org/profile/api-keys" target="_blank">platform.comfy.org</a>; a render needs
         an active subscription and spends credits.</div>
-      <div class="row"><span class="keyicon" title="Comfy Cloud API key"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.3-8.3"/><path d="m17 6 2.5 2.5"/><path d="m14.5 8.5 2.5 2.5"/></svg></span><input type="password" id="setComfy" data-key="comfy" placeholder="${c.comfy_key ? 'A key is set — type a new one to replace it' : 'comfyui-…'}"
+      <div class="row"><span class="keyicon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.3-8.3"/><path d="m17 6 2.5 2.5"/><path d="m14.5 8.5 2.5 2.5"/></svg></span><input type="password" id="setComfy" data-key="comfy" placeholder="${c.comfy_key ? 'A key is set — type a new one to replace it' : 'comfyui-…'}"
         spellcheck="false" autocomplete="off"><button class="setbtn" data-save="setComfy">Save</button></div>
       <div class="note" id="setComfyInfo">${c.comfy_key
         ? `<span class="ok">✓</span> key set${c.comfy_key_env ? ' (from the environment)' : ''}`
@@ -8449,9 +8423,9 @@ function paintRunsPanel(intro) {
       <h3>Runs</h3><div class="rs-info" id="rsInfo"></div>
       <select id="rsKind">${Object.entries({ all: 'All runs', frame: 'Frames', test: 'Previews', render: 'Renders', removed: 'Removed' }).map(([k, label]) =>
         `<option value="${k}" ${RS.kind === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
-      <button class="logbtn close" id="rsClose" title="Close (Esc)">\u2715</button>
+      <button class="logbtn close" id="rsClose">\u2715</button>
     </div>
-    <div class="rs-grid" id="rsGrid" title="Click to select \u00b7 shift-click for a range \u00b7 ctrl-A for all shown \u00b7 double-click opens a run"></div>`;
+    <div class="rs-grid" id="rsGrid"></div>`;
   $('rsClose').onclick = () => toggleRunsPanel(false);
   $('rsKind').onchange = e => { RS.kind = e.target.value; RS.ask = false; paintRsGrid(true); paintRsAct(); };
   paintRsAct(); paintRsGrid(intro);
@@ -8494,8 +8468,7 @@ const RS_CHUNK = 48;
 var rsImgs = null, rsMore = null;
 function rsCard(r) {
   const when = new Date(r.modified * 1000), b = RS.sizes[r.id];
-  return `<div class="rs-card ${r.id === viewRun ? 'on' : ''} ${r.hidden ? 'hid' : ''} ${RS.sel.has(r.id) ? 'sel' : ''} ${RS.ask && RS.sel.has(r.id) ? 'doomed' : ''}" data-id="${r.id}"
-    title="Double-click to open it on the stage${r.hidden ? ' (it stays out of the strip)' : ''}">
+  return `<div class="rs-card ${r.id === viewRun ? 'on' : ''} ${r.hidden ? 'hid' : ''} ${RS.sel.has(r.id) ? 'sel' : ''} ${RS.ask && RS.sel.has(r.id) ? 'doomed' : ''}" data-id="${r.id}">
     <div class="thumb">${r.frames ? `<img data-src="${thumbSrc(r)}" alt="">` : ''}${r.hidden ? '<span class="tag">hidden</span>' : ''}</div>
     <b>${runLabel(r.label, r.id)}</b>
     <span>#${r.id} \u00b7 ${r.frames}f \u00b7 ${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
@@ -8859,7 +8832,7 @@ function ensureFrameEl(hasInit) {
     <img class="ctl" id="imgCtl" alt="">
     <canvas class="ctl" id="cvMask"></canvas>
     <div class="divider" id="divider"></div>
-    <button class="save" id="frameSave" title="Save this image"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg></button>
+    <button class="save" id="frameSave"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg></button>
     </div>`;
   $('imgOut').addEventListener('load', fitOut);
   $('imgOut').addEventListener('load', paintFootSize);
@@ -8948,9 +8921,7 @@ function setControlTabs(layers = runLayers) {
   controlTabs = Object.fromEntries(entries);
   $('view').querySelectorAll('[data-ctl]').forEach(b => b.remove());
   for (const [id, label] of [...entries].reverse())   // after Source: source, hints, output, split
-    $('view').querySelector('[data-v="src"]').insertAdjacentHTML('afterend', `<button data-v="${id}" data-ctl title="${id === 'mask'
-      ? 'The DepthDiff mask from the current sliders, live: white repaints, black keeps the source' : id === 'shape'
-      ? 'The Shape mask with invert and blur, live. Scrub it; Frame renders at the frame shown' : state.t2v ? 'The depth the 3D camera moved through' : 'What the ControlNet saw'}">${label}</button>`);
+    $('view').querySelector('[data-v="src"]').insertAdjacentHTML('afterend', `<button data-v="${id}" data-ctl>${label}</button>`);
   $('view').querySelector('[data-v="out"]').hidden = noRun;
   $('view').querySelector('[data-v="split"]').hidden = noRun;
   if (((view.startsWith('control_') || view === 'mask' || view === 'shape') && !controlTabs[view]) || (noRun && (view === 'out' || view === 'split')))
@@ -9642,7 +9613,7 @@ function trainCkpt() {
 }
 function trainCkptOptions() {
   const cur = trainCkpt(), list = CHECKPOINTS.filter(c => c.family === state.mode);
-  const opt = path => `<option value="${path}" title="${path}"${path === cur ? ' selected' : ''}>${
+  const opt = path => `<option value="${path}"${path === cur ? ' selected' : ''}>${
       isFast(path) ? '\u26a1 ' : ''}${shortName(path)}</option>`;
   // A checkpoint that is listed to download but not on disk yet is still what the Model card says.
   return (list.some(c => c.path === cur) ? '' : opt(cur)) + list.map(c => opt(c.path)).join('');
@@ -9683,11 +9654,11 @@ function paintTrain() {
   const capped = t.pics.filter(p => TRAIN.caps[p.path]).length, capText = trainCapText();
   const card = (pic, i) => `<div class="sl-card${TRAIN.sel.has(i) ? ' on' : ''}" data-pic="${i}">
       <div class="thumb"><img src="/api/image/file?${qs({ path: pic.path })}" alt="" loading="lazy">
-        ${running ? '' : '<button class="x" title="Take it out">\u2715</button>'}</div>
-      <b class="${TRAIN.caps[pic.path] ? 'cap' : ''}" title="${tnQ(TRAIN.caps[pic.path] || pic.name)}">${
+        ${running ? '' : '<button class="x">\u2715</button>'}</div>
+      <b class="${TRAIN.caps[pic.path] ? 'cap' : ''}">${
         tnQ(TRAIN.caps[pic.path] || pic.name)}</b></div>`;
   const seg = (id, k, opts) => `<div class="seg" id="${id}" style="--n:${opts.length}">${opts.map(([v, label, title]) =>
-      `<button data-v="${v}" class="${t[k] === v ? 'on' : ''}" title="${title}">${label}</button>`).join('')}</div>`;
+      `<button data-v="${v}" class="${t[k] === v ? 'on' : ''}">${label}</button>`).join('')}</div>`;
   const ready = n >= 3 && !trainBad(t.token);
   // Any full repaint -- a dropped picture, a changed setting -- would otherwise scroll the set
   // back to the top, because innerHTML builds a fresh box with a fresh scrollTop.
@@ -9697,25 +9668,24 @@ function paintTrain() {
       <div class="rs-info">${running ? `training <b>${TRAIN.job?.run_id?.replace(/^train-/, '') || ''}</b>`
         : `<b>${n}</b> picture${n === 1 ? '' : 's'} \u00b7 ${px}px \u00b7 ${steps} steps \u00b7 ${vecs} vectors`}</div>
       <span class="rs-btns">
-        ${running || !TRAIN.sel.size ? '' : `<button class="setbtn danger" id="tnDel" title="Take these out of the set (Delete)">Remove ${TRAIN.sel.size}</button>`}
-        ${running ? '<button class="setbtn danger" id="tnStop" title="Stop \u2014 what has trained so far is still saved">Stop</button>' : ''}
+        ${running || !TRAIN.sel.size ? '' : `<button class="setbtn danger" id="tnDel">Remove ${TRAIN.sel.size}</button>`}
+        ${running ? '<button class="setbtn danger" id="tnStop">Stop</button>' : ''}
       </span>
-      <button class="logbtn close" id="tnClose" title="Close">\u2715</button>
+      <button class="logbtn close" id="tnClose">\u2715</button>
     </div>
     <div class="tndesc">20 to 30 pictures of one style, or one subject. What comes out is a word — put it in any prompt, keyframe, Look or negative.</div>
     <div class="tnbody">
       <div class="tnpics"><div class="tnbox pics"><div class="sl-grid" id="tnGrid">
-          ${running ? '' : `<div class="sl-card tnadd" title="Pick pictures \u2014 or drop them anywhere in here. Any size: each one is scaled on its short side and cropped square at the training size">
+          ${running ? '' : `<div class="sl-card tnadd">
             <div class="thumb">+</div><b>pictures</b></div>`}
           ${t.pics.map(card).join('')}
       </div></div></div>
       <div class="tnset">
         <label for="tnCkpt">Checkpoint</label>
-        <select class="model" id="tnCkpt" ${running ? 'disabled' : ''} title="The model this word is trained against. A word works best on the model it was trained on; on another model of the same family it still reads — they share a text encoder — but the look drifts. Base SD 1.5 travels furthest">${trainCkptOptions()}</select>
+        <select class="model" id="tnCkpt" ${running ? 'disabled' : ''}>${trainCkptOptions()}</select>
         <label for="tnTok">Trigger word</label>
         <input class="tntok" id="tnTok" value="${(t.token || '').replace(/"/g, '&quot;')}" placeholder="waterpaint"
-               spellcheck="false" ${running ? 'disabled' : ''}
-               title="What you type in a prompt to use it. It is the file name too, so: letters, digits, - and _, starting with a letter. Make one up \u2014 a real English word trains over a word the model already knows">
+               spellcheck="false" ${running ? 'disabled' : ''}>
         <div class="tntaken" id="tnTaken" hidden></div>
         <label>What it learns</label>
         ${seg('tnKind', 'kind', [['style', 'Style', 'A way of looking \u2014 trained against sentences that say nothing about the subject, so it can be put on anything'],
@@ -9725,18 +9695,14 @@ function paintTrain() {
                                    ['fast', 'Fast', `${TRAIN_PLAN[t.kind].fast[0]} steps, ${TRAIN_PLAN[t.kind].fast[1]} vectors`]])}
         <label>Picture size</label>
         <div class="seg" id="tnSize" style="--n:2">
-          <button data-v="512" class="${px === 512 ? 'on' : ''}" title="What SD 1.5 was trained at, and the usual size for a word">512</button>
-          <button data-v="768" class="${px === 768 ? 'on' : ''}" title="What SD 2.x-768 was trained at. About twice as long a step, and it only pays on a 768 model">768</button>
+          <button data-v="512" class="${px === 512 ? 'on' : ''}">512</button>
+          <button data-v="768" class="${px === 768 ? 'on' : ''}">768</button>
         </div>
         <label for="tnCap">Caption${capped ? ` \u00b7 ${capped} of ${n}` : ''}</label>
         <input class="tntok" id="tnCap" value="${tnQ(capText)}" ${running || !TRAIN.sel.size ? 'disabled' : ''}
                placeholder="${running || !TRAIN.sel.size ? 'click a picture' : TRAIN.sel.size > 1
-                              ? `${TRAIN.sel.size} pictures` : 'what is in this one'}"
-               title="What is IN this picture, not how it looks \u2014 “a woman\u2019s face, underwater”. Whatever the
-sentence does not account for is what the trigger word learns, so naming the subject here leaves it the style.
-Saved as a .txt beside the picture, which is where AUTOMATIC1111 keeps it. Pick several to caption them together">
-        ${running ? '' : `<button class="setbtn tngo" id="tnGo" ${ready ? '' : 'disabled'}
-            title="${n < 3 ? 'at least 3 pictures' : trainBad(t.token) ? 'a trigger word first' : `trains against ${shortName(trainCkpt())}`}">${
+                              ? `${TRAIN.sel.size} pictures` : 'what is in this one'}">
+        ${running ? '' : `<button class="setbtn tngo" id="tnGo" ${ready ? '' : 'disabled'}>${
             'Start Training'}</button>`}
 
       </div>
@@ -9880,7 +9846,7 @@ function paintTrainReady() {
       const how = was ? ` \u00b7 ${[was.kind, was.vectors && `${was.vectors} vectors`,
                                    was.done && `${was.done} steps`].filter(Boolean).join(' \u00b7 ')}` : '';
       box.innerHTML = `already trained \u00b7 ${taken.length} file${taken.length > 1 ? 's' : ''}${how}` +
-        `<a id="tnDrop" title="Delete them \u2014 the word stops working in any prompt that uses it">delete</a>`;
+        `<a id="tnDrop">delete</a>`;
       box.title = was ? `${was.when}, ${was.pictures || '?'} pictures at ${was.size || '?'}px`
                       + (was.checkpoint ? `, against ${was.checkpoint}` : '') : '';
       bindTrainDrop();
@@ -10017,9 +9983,8 @@ function paintShapeLib(intro) {
   const tab = (k, label) => `<button class="setbtn${SL.tab === k ? ' on' : ''}" data-tab="${k}">${label}</button>`;
   const card = e => {
     const src = e.video ? `/api/video/thumbnail?${qs({ path: e.path, frame: 0 })}` : `/api/image/file?${qs({ path: e.path })}`;
-    return `<div class="sl-card${state.shape?.path === e.path ? ' on' : ''}" data-path="${e.path.replace(/"/g, '&quot;')}" data-video="${e.video ? 1 : ''}" data-name="${e.name.replace(/"/g, '&quot;')}"
-      title="${e.video ? 'A loop: hover to play it, click to use it as the Shape' : 'Click to use it as the Shape'}">
-      <div class="thumb"><img src="${src}" alt="" loading="lazy">${e.video ? '<span class="tag">loop</span>' : ''}${yours ? `<button class="x${SL.armed === e.path ? ' armed' : ''}" title="${SL.armed === e.path ? 'Click again to delete it' : 'Delete'}">${SL.armed === e.path ? '\u2713' : '\u2715'}</button>` : ''}</div>
+    return `<div class="sl-card${state.shape?.path === e.path ? ' on' : ''}" data-path="${e.path.replace(/"/g, '&quot;')}" data-video="${e.video ? 1 : ''}" data-name="${e.name.replace(/"/g, '&quot;')}">
+      <div class="thumb"><img src="${src}" alt="" loading="lazy">${e.video ? '<span class="tag">loop</span>' : ''}${yours ? `<button class="x${SL.armed === e.path ? ' armed' : ''}">${SL.armed === e.path ? '\u2713' : '\u2715'}</button>` : ''}</div>
       <b>${e.name}</b></div>`;
   };
   const stills = list.filter(e => !e.video), loops = list.filter(e => e.video);
@@ -10027,9 +9992,9 @@ function paintShapeLib(intro) {
   $('shapeLib').innerHTML = `<div class="rs-head">
       <h3>Shape library</h3><div class="sl-tabs">${tab('presets', 'Presets')}${tab('yours', `Yours${d.yours.length ? ' \u00b7 ' + d.yours.length : ''}`)}</div>
       <div class="rs-info">${!d.ready && !yours ? 'drawing the presets\u2026 (first time only)' : 'black = background, white = the subject; ◐ on the card flips it'}</div>
-      <span class="rs-btns"><button class="setbtn" id="slUpload" title="Add your own masks (images or videos) — or drop them here">Upload</button>
-        ${yours ? '<button class="setbtn" id="slFolder" title="Open the folder (shapes/yours)">Folder</button>' : ''}</span>
-      <button class="logbtn close" id="slClose" title="Close (Esc)">\u2715</button>
+      <span class="rs-btns"><button class="setbtn" id="slUpload">Upload</button>
+        ${yours ? '<button class="setbtn" id="slFolder">Folder</button>' : ''}</span>
+      <button class="logbtn close" id="slClose">\u2715</button>
     </div>
     ${list.length ? section('Stills', stills) + section('Loops', loops)
       : `<p class="rs-empty">${yours ? 'None yet — Upload, or drop images / videos here.' : 'Drawing the presets\u2026'}</p>`}`;
@@ -10158,9 +10123,9 @@ function runCard(r) {
   const thumb = r.frames ? `<img src="${thumbSrc(r)}" alt="" loading="lazy">` : '';
   const stamp = `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   return `<div class="run ${r.id === armedId ? 'armed' : ''} ${r.id === viewRun ? 'on' : ''} ${selected.has(r.id) ? 'sel' : ''} ${doomedIds.includes(r.id) ? 'doomed' : ''} ${removingIds.includes(r.id) ? 'removing' : ''}" data-id="${r.id}">
-      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf live</span>` : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x" title="${r.id === armedId ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'}">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
+      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf live</span>` : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
       <b>${runLabel(r.label, r.id)}</b>
-      <span title="${stamp}">${[`${r.frames}f`, aspectLabel(r.width, r.height),
+      <span>${[`${r.frames}f`, aspectLabel(r.width, r.height),
           r.width && r.height ? Math.max(r.width, r.height) : stamp].filter(Boolean).join(' \u00b7 ')}</span></div>`;
 }
 // An enhance only becomes a run at the very end -- the mp4 has to exist before it can be adopted --
@@ -10199,7 +10164,7 @@ function runsAppend(upto) {
   let html = list.slice(from, upto).map(runCard).join('');
   if (upto < list.length) html += '<div class="tail"></div>';
   else if (runsCache.length > list.length)
-    html += `<div class="run more" title="Open Runs — every render ever made, with its size, and the only place they can be deleted for good"><div class="thumb">+${
+    html += `<div class="run more"><div class="thumb">+${
       runsCache.length - list.length}</div><b>older runs</b><span>open Runs</span></div>`;
   box.insertAdjacentHTML('beforeend', html);
   const tail = box.querySelector('.tail');
@@ -10238,7 +10203,7 @@ function confirmInline(ids, question) {
   doomedIds = ids;
   document.querySelectorAll('.run').forEach(el => el.classList.toggle('doomed', ids.includes(el.dataset.id)));
   $('runsHint').style.display = 'none';
-  $('selBar').innerHTML = `<span class="ask" title="Takes them off the list — the frames and mp4 stay in the renders folder"></span><a class="del" id="askYes">remove</a><a id="askNo">keep</a>`;
+  $('selBar').innerHTML = `<span class="ask"></span><a class="del" id="askYes">remove</a><a id="askNo">keep</a>`;
   $('selBar').querySelector('.ask').textContent = question;
   return new Promise(resolve => {
     const done = yes => {
@@ -10485,7 +10450,7 @@ async function renderOutputs(runId) {
   if (runId !== viewRun) return;
   $('outputs').innerHTML = outs.map(o => {
     const label = o.name.replace(/\.mp4$/, '').replace(/_/g, ' ');
-    return `<span class="outchip"><a href="/api/runs/${runId}/post/${encodeURIComponent(o.name)}?v=${Math.round(o.modified)}" target="_blank" title="${(o.bytes / 1e6).toFixed(1)} MB">▶ ${label}</a><a class="outx" data-name="${o.name}" title="Remove from the list — the file stays in the run's post folder">✕</a></span>`;
+    return `<span class="outchip"><a href="/api/runs/${runId}/post/${encodeURIComponent(o.name)}?v=${Math.round(o.modified)}" target="_blank">▶ ${label}</a><a class="outx" data-name="${o.name}">✕</a></span>`;
   }).join('');
   $('outputs').querySelectorAll('.outx').forEach(x => x.onclick = async () => {
     await api(`/api/runs/${runId}/post/${encodeURIComponent(x.dataset.name)}`, { method: 'DELETE' }).catch(() => {});
@@ -10523,7 +10488,7 @@ function paintEnhance() {
 function paintCloudUp() {
   const u = cloudUp();
   $('enhCloud').innerHTML = cloudUps().map(x =>
-    `<option value="${x.id}"${x.model ? ` title="${x.model}"` : ''}>${x.label}</option>`).join('');
+    `<option value="${x.id}"${x.model ? `` : ''}>${x.label}</option>`).join('');
   $('enhCloud').value = u ? u.id : '';
   const held = cloudParams(u);
   $('enhCloudCtl').innerHTML = u ? (u.controls || []).map(c => cloudControl(c, held[c.id])).join('') : '';
@@ -10634,7 +10599,7 @@ const refLoraOn = () => LORAS.some(l => l.path === refPrefs().lora && l.family =
 function renderRefSampler() {
   const r = refPrefs(), sm = SAMPLERS[r.sampler] ? r.sampler : 'dpmpp_2m', ok = SAMPLERS[sm][2];
   if (!ok.includes(r.schedule)) r.schedule = ok[0];
-  $('refSampler').innerHTML = Object.entries(SAMPLERS).map(([k, [label, tip]]) => `<option value="${k}" title="${tip}">${label}</option>`).join('');
+  $('refSampler').innerHTML = Object.entries(SAMPLERS).map(([k, [label, tip]]) => `<option value="${k}">${label}</option>`).join('');
   $('refSampler').value = sm; $('refSampler').title = SAMPLERS[sm][1];
   $('refSchedule').innerHTML = ok.map(k => `<option value="${k}">${SCHEDULES[k]}</option>`).join('');
   $('refSchedule').value = r.schedule;
@@ -10681,15 +10646,10 @@ function paintRefine() {
     (tiles > 1 ? ` · ${tiles} tiles of ${side}` : ` · one pass at ${side}`) +
     ` · ${real} of ${steps} steps, CFG ${(+r.cfg).toFixed(1)}` +
     (rf.controlnet?.have ? '' : rf.controlnet ? ' · tile ControlNet missing' : ' · no tile ControlNet');
-  // A tile bigger than the frame is a tile that never happens: say so on the button rather than
-  // letting it look like a choice that did nothing.
-  [...$('refDetail').children].forEach(b => {
-    const dead = +b.dataset.v > 0 && +b.dataset.v >= Math.min(W, H);
-    b.classList.toggle('idle', dead);
-    b.dataset.tip ||= b.title;              // its own words, kept for when it can bite again
-    b.title = dead ? `At ${W}×${H} a ${b.dataset.v} bite is the whole frame — raise Scale to use it`
-                   : b.dataset.tip;
-  });
+  // A tile bigger than the frame is a tile that never happens: it greys out rather than looking
+  // like a choice that did nothing.
+  [...$('refDetail').children].forEach(b =>
+    b.classList.toggle('idle', +b.dataset.v > 0 && +b.dataset.v >= Math.min(W, H)));
   $('refGo').disabled = !!busy || !!postJob;
 }
 $('refModel').onchange = e => { refPrefs().ckpt[refineMode()] = e.target.value; refModelDefaults(); save(); paintRefine(); };
