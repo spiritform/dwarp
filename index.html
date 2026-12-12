@@ -255,6 +255,8 @@
   /* The decks: two records side by side, and the fader under them. Same card as a Comfy reference
      slot, because it is the same thing -- a picture in a numbered place. */
   #styleRef { display: flex; gap: 6px; }
+  /* What the records are read for, over the records themselves: it is about both of them. */
+  #styleOnly { margin: 10px 0 6px; }
   #deckBar[hidden] { display: none; }
   #styleRef .deck { flex: 0 0 calc(50% - 3px); min-width: 0; position: relative;
                       background: #25242b; border-radius: var(--radius); padding: 6px; cursor: pointer;
@@ -1449,6 +1451,9 @@
       <input type="range" id="embedW" min="0" max="1.5" step="0.05">
     </div>
     <div class="sublabel" id="styleRefLabel">Style Mix</div>
+    <div class="seg" id="styleOnly" style="grid-template-columns:1fr 1fr" hidden>
+      <button data-v="style" title="Only the look — colours, strokes, mood — and not what is in the picture. InstantStyle: the record speaks through the one block of the model that carries style, and is silent in the rest">style only</button>
+      <button data-v="full" title="The look and the content: things in the picture can turn up in the frames too">style + content</button></div>
     <div id="styleRef"></div>
     <div id="deckBar" hidden>
       <div class="ends"><span>LEFT</span><span id="deckMixV"></span><span>RIGHT</span></div>
@@ -2268,7 +2273,7 @@ function renderStyleRef() {
   const sr = modeCfg().style_ref, box = $('styleRef');
   // no IP-Adapter was made for SD 2.x: the whole Style Mix row steps aside
   $('styleRefLabel').hidden = box.hidden = !sr;
-  if (!sr) { box.innerHTML = ''; $('deckBar').hidden = true; return; }
+  if (!sr) { box.innerHTML = ''; $('deckBar').hidden = $('styleOnly').hidden = true; return; }
   const d = deck();
   const side = (k, pic) =>
     `<div class="deck${pic && deckUp(k, d.x) ? ' up' : ''}" data-deck="${k}">`
@@ -2292,6 +2297,10 @@ function renderStyleRef() {
   $('deckGo').classList.toggle('on', d.to >= 0);
   // Nothing to cross to with one record on: the row stands down rather than offering a dead button
   $('deckBar').hidden = !(deckL() && deckR());
+  // One record is enough for the question to mean something -- it is asked of whatever is on, and
+  // of both at once, which is why it is over them rather than under either.
+  $('styleOnly').hidden = !anyDeck();
+  segPick($('styleOnly'), state.styleOnly ? 'style' : 'full');
   paintNum($('styleBlend'), state.styleBlend);
 }
 // Colour: where each painted frame's colour is pulled back to. The engine has always done this
@@ -5820,13 +5829,22 @@ function numDrag(host, read, write, after) {
 numDrag($('styleRef'), el => gainOf(el.dataset.deck), (el, v) => setGain(el.dataset.deck, v),
         () => paintSums && paintSums());
 numDrag($('deckBar'), () => state.styleBlend, (el, v) => (state.styleBlend = Math.round(v)));
+// Style only is a per-layer scale, not a different encode, so the engine can be told mid-render
+// and the next frame has it. Nothing is re-encoded and no picture moves: the same embeds are
+// simply heard in fewer places.
+$('styleOnly').onclick = e => {
+  const v = e.target.dataset.v;
+  if (!v || !!state.styleOnly === (v === 'style')) return;
+  state.styleOnly = v === 'style';
+  renderStyleRef(); save(); pushStyleRef();
+};
 function styleRefJob(mode = state.mode) {    // the job's style-ref fields (empty = none)
   const sr = (MODES[mode] || {}).style_ref;
   const d = deck(), decks = [deckL()?.path, deckR()?.path].filter(Boolean);
   if (!sr || !decks.length) return { style_image: '' };
   // style_scale is the fallback for a deck with no Strength of its own, which is what every
   // render made before the per-deck boxes has: the left deck's value stands in for it.
-  return { style_image: decks[0], style_scale: gainOf('l'), style_only: false,
+  return { style_image: decks[0], style_scale: gainOf('l'), style_only: !!state.styleOnly,
            style_decks: decks, style_gains: [deckL(), deckR()].filter(Boolean).map((_, n) => gainOf(n ? 'r' : 'l')),
            style_mix: d.x, style_mix_to: d.to, style_blend: state.styleBlend,
            ip_adapter: sr.path, ip_adapter_repo: `${sr.repo}::${sr.repo_file}`,
@@ -9501,7 +9519,7 @@ $('loadRun').onclick = async () => {
     if (!made) { setStatus('this run has no saved DWARP settings', 'bad'); return; }
     return useEnhanceRun(viewRun, ui, made, '');
   }
-  for (const k of ['preset', 'prompt', 'style', 'hold', 'range', 'mode', 'steps', 'cfg', 'cn', 'dd', 'keys', 'blend', 'negative', 'srcMix', 'styleEnd', 'fresh', 'frameLock', 'onN', 'embed', 'embedW', 'lora', 'loraW', 'styleRef', 'styleRefW', 'styleBlend', 'deck', 'sampler', 'schedule', 't2v', 'i2v', 'image', 't2vLen', 't2vAspect', 'cam', 'edgePad',
+  for (const k of ['preset', 'prompt', 'style', 'hold', 'range', 'mode', 'steps', 'cfg', 'cn', 'dd', 'keys', 'blend', 'negative', 'srcMix', 'styleEnd', 'fresh', 'frameLock', 'onN', 'embed', 'embedW', 'lora', 'loraW', 'styleRef', 'styleRefW', 'styleOnly', 'styleBlend', 'deck', 'sampler', 'schedule', 't2v', 'i2v', 'image', 't2vLen', 't2vAspect', 'cam', 'edgePad',
                    'shape', 'shapeFit', 'shapeRange', 'shapeLv', 'shapeInvert', 'shapeLoop', 'shapeBlur', 'shapeOpacity', 'shapeIllu', 'shapeBg', 'shapeRepaint', 'ad']) if (k in ui) state[k] = ui[k];
   if (!('shape' in ui)) state.shape = null;       // older runs had no Shape: none now either
   // A run that held Denoise still has no ramp, and taking its settings has to turn yours off --
@@ -10776,7 +10794,10 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   state.onN ??= 1;
   state.embed ??= ''; state.embedW ??= 1; state.lora ??= ''; state.loraW ??= 0.8;
   state.styleRef ??= null; state.styleRefW ??= 0.6;
-  delete state.styleOnly;        // InstantStyle's style-only layers: never held a look well enough
+  // InstantStyle's style-only layers. Style + content is the default -- style only takes the
+  // colours and lets the look go often enough that it is the thing you try, not the thing you
+  // start from. An older save that had this on had it deleted in between, so it starts off.
+  state.styleOnly ??= false;
   state.styleBlend ??= 12;                             // how long the crossfade button takes
   state.deck ??= { r: null, x: 0, to: -1, cue: null };  // the right deck; the left is state.styleRef
   if (state.deck.to >= 0) { state.deck.to = -1; state.deck.cue = null; }   // no render to walk it now

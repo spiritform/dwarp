@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-11
 
+- **Style only is back, over the records.** Two buttons above the Style Mix decks: *style only*
+  reads a record for its look alone — colours, strokes, mood — and *style + content*, the
+  default, lets what is in the picture turn up in the frames as well. It is asked of both decks
+  at once, which is why it sits over them, and it can be switched mid-render: the next frame
+  has it, with nothing re-encoded.
+
 - **A seed on noise layers.** Which take of the noise you are looking at, in a box beside the
   grain the way a pulse has had one: drag it sideways for the take next door, double-click to
   roll a fresh one. The same seed always draws the same noise, so one you like comes back. It
