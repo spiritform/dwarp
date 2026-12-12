@@ -11,3 +11,6 @@ tools/
 logo/
 shapes/
 concepts/
+
+# Motion Capture bundle: install.bat fetches it, pinned by SHA-256 (~24 MB)
+vendor/mediapipe/

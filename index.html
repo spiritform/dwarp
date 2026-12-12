@@ -716,6 +716,11 @@
   .embrow #embedVer { flex: none; width: 92px; }
   .embrow #embedVer[hidden] { display: none; }
   #cnSel[hidden], #loraBox[hidden], #embedBox[hidden], #shapeDials[hidden] { display: none; }
+  /* Where the pose comes from: the frame being painted, or a performance recorded once. */
+  #poseSrc { margin-top: 8px; display: grid; grid-template-columns: 1fr auto; gap: 6px;
+             align-items: center; }
+  #poseSrc select { min-width: 0; }
+  #poseSrc .loop { font-size: 10px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .slider-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
   .slider-head span { color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -915,6 +920,53 @@
   .enh .hint { color: var(--faint); font-size: 11px; margin-top: 5px; }
   .enh .cost { color: var(--accent-2); }                    /* what a cloud upscale will spend */
   .enh .ctl { margin-top: 10px; }                           /* one control a cloud upscaler declares */
+  /* Motion Capture: the camera, and the takes under it. */
+  .mocap-view { position: relative; aspect-ratio: 16 / 9; background: #0b0b0e; border-radius: 8px;
+                overflow: hidden; display: grid; place-items: center; }
+  .mocap-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mocap-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mocap-view.off canvas { display: none; }
+  .mocap-view.off video { display: none; }
+  .mocap-view .band { position: absolute; left: 8px; bottom: 8px; }
+  /* Pose only: the skeleton against the black it will be drawn on for the render, so what you are
+     judging is the thing the ControlNet gets rather than a tracing over your own face. */
+  .mocap-view .solo { position: absolute; left: 8px; top: 8px; z-index: 2; width: 26px; height: 26px;
+                      padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px;
+                      background: rgba(10,10,12,.66); color: var(--dim); cursor: pointer; }
+  .mocap-view .solo:hover { background: rgba(10,10,12,.9); color: var(--text); }
+  .mocap-view .solo svg { width: 15px; height: 15px; }
+  .mocap-view.lone video { visibility: hidden; }
+  .mocap-view .dot { position: absolute; right: 8px; top: 8px; width: 9px; height: 9px;
+                     border-radius: 50%; background: #ff5f45; display: none; }
+  .mocap-view.rec .dot { display: block; animation: blip 1s steps(2, end) infinite; }
+  @keyframes blip { 50% { opacity: .15; } }
+  /* The one button here you actually press mid-take: it reads as a control, not as an empty slot. */
+  #mocapRec { margin-top: 10px; padding: 12px; background: var(--accent); color: #1a0d07;
+              font-weight: 600; letter-spacing: .02em; }
+  #mocapRec:hover { background: var(--accent-2); color: #1a0d07; }
+  /* Rolling: the one state where it is a stop button, so it stops looking like a go button. */
+  #mocapRec.on, #mocapRec.on:hover { background: #3a1412; color: #ff9a8a; }
+  /* The takes, as cards rather than a list -- the same read as a run: look at it, then use it. */
+  #mocapTakes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .take { cursor: pointer; min-width: 0; }
+  .take .thumb { aspect-ratio: 16 / 9; background: #0b0b0e; border-radius: 6px; overflow: hidden;
+                 display: grid; place-items: center; }
+  .take .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .take:hover .thumb { outline: 2px solid var(--accent, #ff5f45); outline-offset: -2px; }
+  .take b { display: block; font-size: 10px; font-weight: 600; margin-top: 4px; color: var(--dim);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .take span { display: block; font-size: 10px; color: var(--faint); }
+  .take.on b { color: var(--text); }
+  /* Takes the card off the panel; the file stays in inputs/, the way removing a run keeps its
+     frames. Shown on hover so three small cards are pictures first and controls second. */
+  .take .x { position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border: 0;
+             border-radius: 5px; background: rgba(10,10,12,.72); color: var(--dim); font-size: 11px;
+             line-height: 18px; padding: 0; cursor: pointer; display: none; }
+  .take:hover .x { display: block; }
+  .take .x:hover { background: #3a1412; color: #ff9a8a; }
+  .take .x.add { right: 24px; font-size: 13px; }
+  .take .x.add:hover { background: #12301c; color: #86e0a6; }
+  .take .wrap { position: relative; }
   .enh textarea { min-height: 84px; }
   .enh .btn { width: 100%; }
 
@@ -1498,8 +1550,25 @@
     <div id="layers"></div>
     </div></div>
     <input type="file" id="layerFile" accept="video/*,image/*" hidden>
+    <input type="file" id="poseFile" accept="video/*,image/*" hidden>
     <input type="file" id="pulseFile" accept="audio/*,video/*" hidden>
     <input type="color" id="solidColour" hidden>
+  </section>
+
+  <section id="mocapBox">
+    <div class="card" data-card="mocap">
+    <div class="card-head"><span class="title">Motion Capture</span><span class="sum" id="sum_mocap"></span><span class="chev">▾</span></div>
+    <div class="card-body">
+    <div class="seg" id="mocapArm" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
+      <button data-v="on">camera</button><button data-v="off">off</button></div>
+    <div class="mocap-view off" id="mocapView">
+      <video id="mocapCam" autoplay muted playsinline></video>
+      <canvas id="mocapOver"></canvas>
+      <button class="solo" id="mocapSolo" hidden></button>
+      <b class="band" id="mocapBand">camera off</b><i class="dot"></i></div>
+    <div class="clip-empty slim" id="mocapRec" hidden>record</div>
+    <div id="mocapTakes"></div>
+    </div></div>
   </section>
 
   <section id="guideBox">
@@ -1511,6 +1580,7 @@
       <div class="preset-model" id="cnFetch" hidden></div>
       <div class="preset-model" id="cnNone" hidden>No ControlNets for this mode — the warp and DepthDiff keep the structure.</div>
       <div class="seg cnsel" id="cnSel"><button data-c="off">off</button><button data-c="depth">depth</button><button data-c="edge">edge</button><button data-c="pose">pose</button></div>
+      <div id="poseSrc" hidden></div>
       <div class="slider" id="holdBox">
         <div class="slider-head"><b>Hold</b><span id="holdV"></span></div>
         <input type="range" id="hold" min="0" max="100" step="1">
@@ -4777,7 +4847,7 @@ function renderLayers() {
         <i class="h hw" data-h="white"></i>
       </span></span>`;
   };
-  $('layers').innerHTML = rows.map((raw, i) => {
+  const cards = rows.map((raw, i) => {
     const L = layerDefaults(raw);
     // What is about the whole layer goes under the rule: a matte's levels, a pulse's beat.
     // A beat over a single frame is one frame of it. With the picture at no length the stack is
@@ -6203,9 +6273,49 @@ function paintCam() {
   $('camSum').textContent = (c.d3 ? '3D · ' : '') + (moves.length ? moves.join(' · ') : 'still');
 }
 // Each card's header summary: what's set inside, so a folded card still tells you
+// A pose ControlNet normally reads the pose out of the frame it is painting, which means it follows
+// whatever was already in the picture. Pointed at a take instead it follows THAT -- so a performance
+// recorded once can steer a still, or a clip of something else entirely.
+// Anything that could steer the pose: a take recorded as markers, a take's drawn markers, and
+// whatever file you point at. Not only the marker takes -- a slot you cannot see is a slot that
+// does not exist, and the one thing it must always say is where the pose is coming from.
+function poseOptions() {
+  const out = [];
+  mocapTakes().forEach(t => {
+    if (t.pose) out.push({ path: t.path, label: `${t.name} \u00b7 ${t.secs}s` });
+    if (t.mark) out.push({ path: t.mark, label: `${t.name} \u00b7 markers` });
+  });
+  const cur = state.poseClip;
+  if (cur && !out.some(o => o.path === cur)) out.push({ path: cur, label: cur.split(/[\\/]/).pop() });
+  return out;
+}
+function renderPoseSrc() {
+  const box = $('poseSrc'); if (!box) return;
+  box.hidden = !cnOn().includes('pose');
+  if (box.hidden) return;
+  const cur = state.poseClip || '', list = poseOptions();
+  box.innerHTML = `<select id="posePick">
+      <option value=""${cur ? '' : ' selected'}>pose read from the frame</option>
+      ${list.map(o => `<option value="${o.path}"${o.path === cur ? ' selected' : ''}>${o.label}</option>`).join('')}
+      <option value="__file">a video\u2026</option>
+    </select>
+    <button class="chip loop${state.poseLoop ? ' on' : ''}" id="poseLoop"${cur ? '' : ' disabled'}>loop</button>`;
+}
+$('poseSrc').onchange = e => {
+  if (e.target.id !== 'posePick') return;
+  if (e.target.value === '__file') { e.target.value = state.poseClip || ''; return $('poseFile').click(); }
+  state.poseClip = e.target.value || '';
+  save(); renderPoseSrc(); paintSums();
+  setStatus(state.poseClip ? 'the pose comes from that take now' : 'the pose is read from the frame again');
+};
+$('poseSrc').onclick = e => {
+  if (!e.target.closest('#poseLoop')) return;
+  state.poseLoop = !state.poseLoop; save(); renderPoseSrc();
+};
 function paintSums() {
   const set = (k, t) => { const el = $('sum_' + k); if (el) el.textContent = t; };
   set('prompt', state.keys.length && !isH3() ? `${state.keys.length + 1} keyframes` : '');
+  set('mocap', mocapTakes().length ? `${mocapTakes().length} take${mocapTakes().length > 1 ? 's' : ''}` : '');
   set('model', isH3()
     ? [wf().label, h3Refs().filter(Boolean).length && `${h3Refs().filter(Boolean).length} ref`,
        comfyFast() && 'fast',
@@ -6730,6 +6840,276 @@ function uploadFile(file) {
   xhr.send(file);
 }
 $('fileInput').onchange = e => uploadFile(e.target.files[0]);
+// A skeleton from somewhere else entirely -- drawn, exported, or a take from another session.
+$('poseFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const res = await api(`/api/upload?${qs({ filename: f.name })}`, { method: 'POST', body: f });
+    state.poseClip = res.path; save(); renderPoseSrc(); paintSums();
+    setStatus('the pose comes from ' + res.name);
+  } catch (err) { setStatus('upload failed: ' + err.message, 'bad'); }
+};
+
+// ---- Motion Capture ---------------------------------------------------------------------------
+// A take off the camera, kept as two things: the footage, and the performance inside it. The
+// footage is a clip like any other. The performance is landmarks -- and that is the half that
+// travels: it can be redrawn at any size, retimed, mirrored, or handed to a cloud workflow that
+// takes pose. The marker video a ControlNet wants is one RENDERING of those landmarks, not the
+// thing itself, which is why the data is kept rather than only the picture of it.
+var mocapStream = null, mocapTape = null, mocapBits = [], mocapT0 = 0, mocapTick = 0, mocapWasPose = false;
+// ---- the skeleton -----------------------------------------------------------------------------
+// OpenPose's own COCO-18 drawing, because that is what the ControlNet was trained to read: the
+// eighteen points, the seventeen limbs between them, and the palette. Getting the colours wrong is
+// not a cosmetic mistake here -- hue is how the net tells an arm from a leg, so a pretty skeleton
+// in the wrong colours is one the net quietly ignores.
+const POSE_COLS = [[255,0,0],[255,85,0],[255,170,0],[255,255,0],[170,255,0],[85,255,0],[0,255,0],
+  [0,255,85],[0,255,170],[0,255,255],[0,170,255],[0,85,255],[0,0,255],[85,0,255],[170,0,255],
+  [255,0,255],[255,0,170],[255,0,85]];
+const POSE_LIMBS = [[1,2],[1,5],[2,3],[3,4],[5,6],[6,7],[1,8],[8,9],[9,10],[1,11],[11,12],[12,13],
+                    [1,0],[0,14],[14,16],[0,15],[15,17]];
+// BlazePose gives 33 points and no neck; COCO wants 18 and has one. Everything else is a rename --
+// and MediaPipe's left/right are the subject's, which is the same way round COCO means them.
+const BLAZE_TO_COCO = [0, null, 12, 14, 16, 11, 13, 15, 24, 26, 28, 23, 25, 27, 5, 2, 8, 7];
+function cocoFromBlaze(lm) {
+  if (!lm || !lm.length) return null;
+  const pt = i => { const p = lm[i]; return p ? { x: p.x, y: p.y, v: p.visibility ?? 1 } : null; };
+  const out = BLAZE_TO_COCO.map(i => i === null ? null : pt(i));
+  const r = pt(12), l = pt(11);                 // the neck: where the shoulders meet
+  out[1] = r && l ? { x: (r.x + l.x) / 2, y: (r.y + l.y) / 2, v: Math.min(r.v, l.v) } : null;
+  return out;
+}
+// One drawing, three homes: the live overlay, the marker video written at render size, and the
+// stage tab. They cannot disagree about what a pose looks like if there is only one of them.
+function drawPose(c, pts, w, h, { black = false, alpha = 0.6, floor = 0.35 } = {}) {
+  c.save();
+  if (black) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); }
+  else c.clearRect(0, 0, w, h);
+  if (!pts) { c.restore(); return; }
+  const at = p => p && p.v >= floor ? [p.x * w, p.y * h] : null;
+  const thick = Math.max(2, Math.round(Math.min(w, h) / 180));
+  c.globalAlpha = alpha;
+  POSE_LIMBS.forEach(([a, b], i) => {
+    const p = at(pts[a]), q = at(pts[b]);
+    if (!p || !q) return;
+    // OpenPose lays each limb down as a filled ellipse along the bone, not as a stroked line --
+    // which is why its skeletons have that tapered look rather than a pipework one.
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    c.fillStyle = `rgb(${POSE_COLS[i % 18].join(',')})`;
+    c.beginPath();
+    c.ellipse(mx, my, len / 2, thick, Math.atan2(q[1] - p[1], q[0] - p[0]), 0, Math.PI * 2);
+    c.fill();
+  });
+  c.globalAlpha = 1;
+  pts.forEach((p, i) => {
+    const o = at(p); if (!o) return;
+    c.fillStyle = `rgb(${POSE_COLS[i % 18].join(',')})`;
+    c.beginPath(); c.arc(o[0], o[1], thick * 1.4, 0, Math.PI * 2); c.fill();
+  });
+  c.restore();
+}
+function mocapTakes() { return (state.takes ||= []); }
+function mocapRolling() { return !!mocapTape && mocapTape.state === 'recording'; }
+function mocapSay(t) { const b = $('mocapBand'); if (b) b.textContent = t; }
+
+// ---- the landmarker ---------------------------------------------------------------------------
+// Loaded on the camera button, never on page open: the wasm and the model are 24 MB between them,
+// and a page that pulls those down to show you a panel you did not ask for is a page that got
+// slower for nothing. Bundled under /vendor/mediapipe by install.bat, so this works with no network.
+var poseKit = null, poseBusy = false, poseRaf = 0, poseLast = null, poseTrack = [], poseT0 = 0;
+async function poseLoad() {
+  if (poseKit) return poseKit;
+  const ok = await api('/api/mediapipe').catch(() => ({ ready: false, missing: ['the bundle'] }));
+  if (!ok.ready) {
+    setStatus('motion capture needs its bundle — run install.bat (' + (ok.missing || []).join(', ') + ')', 'bad');
+    return null;
+  }
+  try {
+    const V = await import('/vendor/mediapipe/vision_bundle.mjs');
+    const files = await V.FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
+    poseKit = await V.PoseLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: '/vendor/mediapipe/pose_landmarker_full.task', delegate: 'GPU' },
+      runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5 });
+    return poseKit;
+  } catch (e) {
+    setStatus('could not start the landmarker: ' + (e.message || e), 'bad');
+    return null;
+  }
+}
+// A detection a frame, as fast as the camera and the card allow. The landmarks are kept while a
+// take is rolling, stamped with where in the take they are -- that list IS the performance, and
+// the marker video is only one way of looking at it.
+function poseLoop() {
+  poseRaf = requestAnimationFrame(poseLoop);
+  const v = $('mocapCam'), cv = $('mocapOver');
+  if (!poseKit || !v || v.readyState < 2 || poseBusy) return;
+  if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) {
+    cv.width = v.videoWidth || 640; cv.height = v.videoHeight || 360;
+  }
+  poseBusy = true;
+  try {
+    const res = poseKit.detectForVideo(v, performance.now());
+    poseLast = cocoFromBlaze(res?.landmarks?.[0]);
+    if (mocapRolling() && poseLast)
+      poseTrack.push({ t: Math.round(performance.now() - poseT0), p: poseLast.map(q =>
+        q ? [+q.x.toFixed(4), +q.y.toFixed(4), +q.v.toFixed(3)] : null) });
+  } catch (e) { poseLast = null; }
+  poseBusy = false;
+  drawPose(cv.getContext('2d'), poseLast, cv.width, cv.height, { black: !!state.mocapSolo });
+}
+function poseStop() { cancelAnimationFrame(poseRaf); poseRaf = 0; poseLast = null;
+  const cv = $('mocapOver'); cv?.getContext('2d').clearRect(0, 0, cv.width, cv.height); }
+
+async function mocapOpen() {
+  if (mocapStream) return true;
+  // Asked for on the button, never on load: a page that reaches for the camera the moment it opens
+  // is a page nobody trusts twice.
+  try {
+    mocapStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      audio: true });
+  } catch (e) {
+    setStatus('no camera: ' + (e.message || e.name), 'bad');
+    segPick($('mocapArm'), 'off');
+    return false;
+  }
+  const v = $('mocapCam');
+  v.srcObject = mocapStream; v.muted = true;
+  $('mocapView').classList.remove('off');
+  $('mocapRec').hidden = false;
+  mocapSay('ready');
+  if (await poseLoad()) { $('mocapSolo').hidden = false; paintSolo(); if (!poseRaf) poseLoop(); }
+  return true;
+}
+function mocapClose() {
+  if (mocapRolling()) mocapEnd();
+  poseStop();
+  mocapStream?.getTracks().forEach(t => t.stop());
+  mocapStream = null;
+  $('mocapCam').srcObject = null;
+  $('mocapSolo').hidden = true;
+  $('mocapView').classList.remove('lone');
+  $('mocapView').classList.add('off');
+  $('mocapRec').hidden = true;
+  mocapSay('camera off');
+}
+function mocapBegin() {
+  if (!mocapStream || mocapRolling()) return;
+  // The eye decides what the take IS, not just what you are looking at. On the markers, the canvas
+  // is the recording -- stick figure on black, which is the thing a ControlNet reads -- so there is
+  // no second step that draws it afterwards and no chance of the two disagreeing. On the video it
+  // is the camera, sound and all.
+  const solo = !!state.mocapSolo;
+  const feed = solo ? $('mocapOver').captureStream(30) : mocapStream;
+  const want = solo ? ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+                    : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const type = want.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  mocapBits = []; mocapWasPose = solo;
+  mocapTape = new MediaRecorder(feed, type ? { mimeType: type } : undefined);
+  mocapTape.ondataavailable = e => { if (e.data && e.data.size) mocapBits.push(e.data); };
+  mocapTape.onstop = mocapKeep;
+  mocapTape.start(250);                       // a chunk a quarter second: nothing is lost on a crash
+  mocapT0 = poseT0 = performance.now();
+  poseTrack = [];
+  $('mocapView').classList.add('rec');
+  $('mocapRec').classList.add('on');
+  $('mocapRec').textContent = 'stop';
+  clearInterval(mocapTick);
+  mocapTick = setInterval(() => mocapSay(mocapClock()), 100);
+  mocapSay(mocapClock());
+}
+function mocapClock() {
+  const t = (performance.now() - mocapT0) / 1000;
+  return `\u25cf ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+}
+function mocapEnd() { if (mocapRolling()) mocapTape.stop(); }
+async function mocapKeep() {
+  clearInterval(mocapTick); mocapTick = 0;
+  $('mocapView').classList.remove('rec');
+  $('mocapRec').classList.remove('on');
+  $('mocapRec').textContent = 'record';
+  const secs = (performance.now() - mocapT0) / 1000;
+  const blob = new Blob(mocapBits, { type: mocapTape?.mimeType || 'video/webm' });
+  mocapBits = []; mocapTape = null;
+  if (!blob.size) { mocapSay('ready'); return setStatus('nothing recorded', 'bad'); }
+  mocapSay('saving\u2026');
+  const name = `take-${mocapWasPose ? 'pose-' : ''}${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+  try {
+    const res = await api(`/api/upload?${qs({ filename: name })}`, { method: 'POST', body: blob });
+    // The performance goes with the footage. It is small -- eighteen points a frame -- and it is
+    // the half that can be redrawn, retimed or handed to something that is not a ControlNet.
+    let posed = 0;
+    if (poseTrack.length) {
+      try {
+        const t = await api(`/api/mocap/track?${qs({ path: res.path })}`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ secs: Math.round(secs * 100) / 100, frames: poseTrack,
+                                 width: $('mocapCam').videoWidth || 0,
+                                 height: $('mocapCam').videoHeight || 0 }) });
+        posed = t.frames || 0;
+      } catch (e) { setStatus('the take saved, but its pose track did not: ' + e.message, 'bad'); }
+    }
+    poseTrack = [];
+    mocapTakes().unshift({ path: res.path, name: res.name || name, pose: mocapWasPose,
+                           secs: Math.round(secs * 10) / 10, posed });
+    mocapTakes().length = Math.min(mocapTakes().length, 12);
+    save(); renderMocap(); paintSums();
+    mocapSay('ready');
+    setStatus(`take saved \u00b7 ${secs.toFixed(1)}s${posed ? ` \u00b7 ${posed} frames of pose` : ''}`, 'done');
+  } catch (e) {
+    mocapSay('ready');
+    setStatus('could not save the take: ' + e.message, 'bad');
+  }
+}
+// The last take, and only that one. The others are not lost -- they are files in inputs/ like any
+// other clip, and the Input card is where you go back for one. A list that grows under the camera
+// is a list you end up scrolling instead of performing.
+function renderMocap() {
+  const box = $('mocapTakes'); if (!box) return;
+  // The last three, read the way a run is read: a picture of it, then what it is. Older takes are
+  // not lost -- they are clips in inputs/ like any other, and the Input card goes back for one.
+  renderPoseSrc();
+  box.innerHTML = mocapTakes().slice(0, 3).map((t, i) => `<div class="take${
+      state.clip && state.clip.path === t.path ? ' on' : ''}" data-use="${i}">
+    <div class="wrap"><div class="thumb"><img src="/api/video/thumbnail?${qs({ path: t.path, frame: 0 })}" alt="" draggable="false"></div>
+      <button class="x add" data-add="${i}">+</button>
+      <button class="x" data-drop="${i}">\u2715</button></div>
+    <b>${t.secs}s</b><span>${t.pose ? 'markers' : (t.posed ? `${t.posed} pose` : 'video')}</span></div>`).join('');
+}
+// The eye the layer cards use, for the same question: is the picture under this showing or not.
+function paintSolo() {
+  const on = !!state.mocapSolo;
+  $('mocapSolo').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${on ? '<path d="m3 3 18 18"/>' : ''}</svg>`;
+  $('mocapSolo').classList.toggle('on', on);
+  $('mocapView').classList.toggle('lone', on);
+}
+$('mocapSolo').onclick = () => { state.mocapSolo = !state.mocapSolo; save(); paintSolo(); };
+$('mocapArm').onclick = async e => {
+  const v = e.target.dataset.v; if (!v) return;
+  segPick($('mocapArm'), v);
+  if (v === 'on') { if (!await mocapOpen()) return; } else mocapClose();
+};
+$('mocapRec').onclick = () => mocapRolling() ? mocapEnd() : mocapBegin();
+$('mocapTakes').onclick = e => {
+  const a = e.target.closest('[data-add]');
+  if (a) {                                   // onto the stack, over whatever is there
+    const t = mocapTakes()[+a.dataset.add]; if (!t) return;
+    return addLayer({ path: t.path, name: t.name });
+  }
+  const d = e.target.closest('[data-drop]');
+  if (d) {                                   // off the panel, not off the disk
+    const gone = mocapTakes().splice(+d.dataset.drop, 1)[0];
+    if (gone && state.poseClip === gone.path) state.poseClip = '';
+    save(); renderMocap(); paintSums();
+    return setStatus('take removed from the panel \u2014 the file is still in inputs', 'done');
+  }
+  const u = e.target.closest('[data-use]'); if (!u) return;
+  const t = mocapTakes()[+u.dataset.use]; if (!t) return;
+  useInput({ path: t.path, name: t.name });
+};
+// The camera is a light left on: a tab that walks away from the panel should not keep it.
+addEventListener('pagehide', () => mocapClose());
 let dragDepth = 0;
 addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; document.body.classList.add('dragging'); } });
 addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
@@ -7012,6 +7392,7 @@ function renderControls() {
   if (!cnList.length && asked.length && nets) cnList = [chips[0]];
   state.cn[state.mode] = cnWrite(cnList);
   $('cnNone').hidden = nets > 0; $('cnSel').hidden = !nets;
+  renderPoseSrc();
   // nets that download on first use (DWARP installs without them): say so while they're missing.
   // Only the ones switched on -- pose sitting there unlit is not something a render will fetch.
   const toFetch = [...new Map(Object.values(modeCfg().controlnets || {})
@@ -7529,6 +7910,8 @@ async function buildConfig(kind) {
     steps: state.steps, cfg: state.cfg,
     sampler: SAMPLERS[state.sampler] ? state.sampler : 'dpmpp_2m', schedule: state.schedule,
     lora: loraOn(), lora_weight: state.loraW, embed_weight: state.embedW, ...styleRefJob(),
+    // A recorded performance steers the pose net instead of the detector reading the frame.
+    pose_clip: cnOn().includes('pose') ? (state.poseClip || '') : '', pose_loop: !!state.poseLoop,
     // Seed: the lock decides between the chosen seed and a fresh roll for this run.
     seed: state.seedLock ? state.seed : randomSeed(),
     controlnets: t2v && !t2vSrc() ? [] : adOn() && adI2V() ? [] : controlnets,     // the prompt alone: nothing to follow; ADiff on a still: the module moves it
@@ -10916,6 +11299,7 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   PULSE_PATTERNS = pulsePats.patterns || []; PULSE_DRAW = pulsePats.version || 0;
   NOISE_PATTERNS = noisePats.patterns || [];
   if (layers().some(L => L.noise || L.pulse)) renderLayers();   // their dials were waiting on the kinds
+  renderMocap(); segPick($('mocapArm'), 'off');    // the takes from last time; the camera starts shut
   // A pulse layer saved before it was generated has the mp4 it was drawn from and no envelope of
   // its own, so it would come up black. One small fetch each and it is the layer it was.
   freshenLayers();

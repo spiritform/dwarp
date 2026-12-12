@@ -180,6 +180,8 @@ class RenderJob:
     shape_opacity: float = 1.0           # fades the whole effect: black areas become grey (partly held); 0 = no mask
     shape_illusion: float = 0.0          # QR Code Monster at this weight: the scene's light and dark bend into the
     shape_qr_cn: str = ""                # mask (the "hidden shape" / illusion look); its file. 0 = off
+    pose_clip: str = ""                  # a drawn skeleton to steer by: the pose hint comes from THIS
+    pose_loop: bool = False              # ... and runs again from its start when the render outlasts it
     shape_cn: str = ""                   # the mode's depth ControlNet, for Pull
     shape_cn_repo: str = ""              # where it downloads from on first use, when missing
     shape_pull: float = 0.0              # the mask as a depth hint at this weight: something near where it's white
@@ -302,6 +304,31 @@ def shape_frames(job: RenderJob, dest: Path) -> list[Path]:
     frames = sorted(dest.glob("*.jpg"))
     if not frames:
         raise RuntimeError(f"no frames in the shape video {src.name}")
+    return frames
+
+
+def pose_frames(job: RenderJob, dest: Path) -> list[Path]:
+    """The frames of a drawn pose, at render size.
+
+    A pose ControlNet normally has its hint DETECTED from the frame being painted -- which means the
+    pose it follows is the pose already in the picture. Handed a skeleton instead, it follows that:
+    a performance recorded once can steer a still, a different clip, or nothing at all. Same
+    extraction as the Shape's, and for the same reason -- it is a second clip read alongside the
+    render, not something derived from it.
+    """
+    src = Path(job.pose_clip)
+    if src.is_dir():
+        return sorted(f for f in src.iterdir()
+                      if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))[::max(1, job.nth)]
+    if src.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+        return [src]
+    dest.mkdir(parents=True, exist_ok=True)
+    vf = f"select=not(mod(n\\,{max(1, job.nth)}))," + scale_vf(job.width, job.height, "fit")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", vf, "-vsync", "vfr",
+                    "-q:v", "2", "-start_number", "0", str(dest / "%06d.jpg")], check=True)
+    frames = sorted(dest.glob("*.jpg"))
+    if not frames:
+        raise RuntimeError(f"no frames in the pose clip {src.name}")
     return frames
 
 
@@ -1202,6 +1229,10 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
     (out / "job.json").write_text(json.dumps(asdict(job), indent=2), encoding="utf-8")
 
     t0 = time.time()
+    poses: list[Path] = []
+    if job.pose_clip and any(c.kind == "openpose" for c in job.controlnets):
+        poses = pose_frames(job, out / "pose_src")
+        log(f"pose from {Path(job.pose_clip).name}: {len(poses)} frames (the detector is not run)")
     shapes, shape_hint = [], None
     if job.shape:
         shapes = shape_frames(job, out / "shape_src")
@@ -1588,7 +1619,14 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         def shape_img(k):                       # the depth pull reads the mask as is; illusion as 20-80% greys:
             m = shint if k == "shape" else 0.2 + 0.6 * shint   # pure white / black turn into flat areas, greys let
             return Image.fromarray((m[0, 0].cpu().numpy() * 255).astype(np.uint8)).convert("RGB")   # the scene form
-        hints = [shape_img(c.kind) if c.kind in ("shape", "qr") else ann(c.kind, src_np) for c in job.controlnets]
+        def pose_img():
+            """This frame of the drawn pose. Held on its last frame once it runs out, unless it loops --
+            a skeleton that snapped back to the start mid-shot would be a cut nobody asked for."""
+            k = i % len(poses) if job.pose_loop else min(i, len(poses) - 1)
+            return Image.open(poses[k]).convert("RGB")
+        hints = [shape_img(c.kind) if c.kind in ("shape", "qr")
+                 else pose_img() if (poses and c.kind == "openpose")
+                 else ann(c.kind, src_np) for c in job.controlnets]
         if shape_hint == "merge":
             hints = [Image.fromarray(np.maximum(np.asarray(h), (shint[0, 0].cpu().numpy() * 255 * job.shape_pull * job.shape_opacity).astype(np.uint8)[..., None]))
                      if c.kind == "depth" else h for c, h in zip(job.controlnets, hints)]

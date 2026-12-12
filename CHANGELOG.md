@@ -4,6 +4,18 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-12
 
+- **Motion Capture: record a performance, and steer a render with it.** A new panel opens the
+  camera (only when you press it), tracks you live with MediaPipe, and records. The eye over the
+  preview decides what the take *is* — the footage, or the skeleton on black that a ControlNet
+  reads. Either way the landmarks are kept beside the take as JSON, so a performance can be
+  redrawn, retimed or sent somewhere that is not a ControlNet at all.
+
+- **A pose ControlNet can be handed a pose instead of guessing one.** With *pose* on, a slot under
+  it says where the pose comes from: read from the frame as before, or a take, or any video you
+  point at. Given one, the detector never runs — so a performance recorded once can drive a still
+  picture, or a clip of something else entirely, which detection could never do. It holds on its
+  last frame when the render outlasts it, or loops if you ask.
+
 - **The source is a layer you can move.** It sat at the bottom of the stack because that is where
   the engine read the render's size and length from — nothing to do with how a stack looks. It
   reads them off the clip wherever the clip now sits, so the source card has a handle like every

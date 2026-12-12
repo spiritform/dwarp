@@ -12,6 +12,13 @@ set "FF_URL=https://github.com/GyanD/codexffmpeg/releases/download/7.1/ffmpeg-7.
 set "FF_SHA=fa7d4d7e795db0e2503f49f105f46ed5852386f0cfdd819899be3b65ebde24fc"
 set "RIFE_URL=https://github.com/Fannovel16/ComfyUI-Frame-Interpolation/releases/download/models/rife49.pth"
 set "RIFE_SHA=e55fd00f3cc184e3c65961f4bb827a9da022e78eed36b055242c0ac30000d533"
+REM MediaPipe Tasks Vision (Apache-2.0), for Motion Capture. Bundled rather than fetched from a CDN
+REM so the page keeps working with no network, the way the font and anime.js already are.
+set "MP_VER=1.3.0"
+set "MP_URL=https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-%MP_VER%.tgz"
+set "MP_SHA=3cd0ef3e0e24d772580eb79c021c971d6efa0f8406bd72ae0c5b46acc9209e7a"
+set "POSE_URL=https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
+set "POSE_SHA=5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"
 REM PyTorch CUDA build. cu128 needs an NVIDIA driver from 2025 or newer.
 set "TORCH_INDEX=https://download.pytorch.org/whl/cu128"
 REM -------------------------------------------------------------------------------
@@ -75,6 +82,18 @@ if errorlevel 1 (
     echo   ffmpeg found on PATH
 )
 %FETCH% -Url "%RIFE_URL%" -Sha256 %RIFE_SHA% -Dest "models\rife\rife49.pth" || goto :fail
+REM Motion Capture: the landmarker and its model, unpacked into vendor\mediapipe.
+if not exist "vendor\mediapipe\vision_bundle.mjs" (
+    %FETCH% -Url "%MP_URL%" -Sha256 %MP_SHA% -Dest "tools\tasks-vision.tgz" || goto :fail
+    if not exist "vendor\mediapipe\wasm" mkdir "vendor\mediapipe\wasm"
+    tar -xzf "tools\tasks-vision.tgz" -C "vendor\mediapipe" --strip-components=1 ^
+        package/vision_bundle.mjs package/wasm/vision_wasm_internal.js ^
+        package/wasm/vision_wasm_internal.wasm package/LICENSE package/NOTICE || goto :fail
+    del "tools\tasks-vision.tgz"
+) else (
+    echo   already have mediapipe
+)
+%FETCH% -Url "%POSE_URL%" -Sha256 %POSE_SHA% -Dest "vendor\mediapipe\pose_landmarker_full.task" || goto :fail
 REM Depth for DepthDiff (and the depth ControlNet hints). Other models, like the SD 2.1 ControlNets,
 REM download on first use.
 "%PY%" "%~dp0scripts\fetch_depth.py" || goto :fail

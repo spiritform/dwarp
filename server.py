@@ -169,6 +169,63 @@ def build_app() -> FastAPI:
             raise HTTPException(404, detail="No such script")
         return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "max-age=86400"})
 
+    @app.get("/vendor/mediapipe/{name:path}")
+    def vendor_mediapipe(name: str):
+        """MediaPipe Tasks Vision, bundled by install.bat so Motion Capture works offline.
+
+        Its own folder rather than the flat /vendor route above: this one is a tree (wasm/ under
+        it), and it serves three kinds of file the page route would refuse -- the ES module, the
+        WebAssembly, and the .task model. Apache-2.0; LICENSE and NOTICE come down with it.
+        """
+        root = (HERE / "vendor" / "mediapipe").resolve()
+        f = (root / name).resolve()
+        if not str(f).startswith(str(root)) or not f.is_file():   # no climbing out of the folder
+            raise HTTPException(404, detail="No such file")
+        kind = {".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm",
+                ".task": "application/octet-stream", ".txt": "text/plain"}.get(f.suffix)
+        if not kind:
+            raise HTTPException(404, detail="No such file")
+        return FileResponse(f, media_type=kind,
+                            headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+    @app.post("/api/mocap/track")
+    async def mocap_track(request: Request, path: str):
+        """The landmarks of a take, written beside it as <take>.pose.json.
+
+        Kept as data rather than only as the marker video, because the data is the half that can be
+        redrawn at another size, retimed, or handed to something that is not a ControlNet at all.
+        """
+        clip = Path(path)
+        if clip.parent.resolve() != INPUTS.resolve() or not clip.is_file():
+            raise HTTPException(400, detail="Not a take in inputs/")
+        body = await request.json()
+        frames = body.get("frames") or []
+        if not isinstance(frames, list):
+            raise HTTPException(422, detail="frames must be a list")
+        dest = clip.with_suffix(clip.suffix + ".pose.json")
+        dest.write_text(json.dumps({"source": clip.name, "points": "coco18",
+                                    "secs": body.get("secs"), "width": body.get("width"),
+                                    "height": body.get("height"), "frames": frames}), encoding="utf-8")
+        return {"path": str(dest), "frames": len(frames)}
+
+    @app.get("/api/mocap/track")
+    def mocap_track_read(path: str):
+        """A take's landmarks back again, for drawing the markers or editing the performance."""
+        clip = Path(path)
+        track = clip.with_suffix(clip.suffix + ".pose.json")
+        if clip.parent.resolve() != INPUTS.resolve() or not track.is_file():
+            raise HTTPException(404, detail="That take has no pose track")
+        return JSONResponse(json.loads(track.read_text(encoding="utf-8")))
+
+    @app.get("/api/mediapipe")
+    def mediapipe_ready():
+        """Whether the bundle is on disk, so the panel can say so instead of failing at import."""
+        root = HERE / "vendor" / "mediapipe"
+        need = ["vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm",
+                "pose_landmarker_full.task"]
+        missing = [n for n in need if not (root / n).is_file()]
+        return {"ready": not missing, "missing": missing}
+
     @app.get("/presets.json")
     def presets():
         return JSONResponse(settings(), headers={"Cache-Control": "no-store"})
