@@ -3678,7 +3678,26 @@ var LAYER_MAX = 8;                  // they all flatten into one upload, so the 
 function layers() { return (state.layers ||= []); }
 // The clip's own dials. It is the bottom of the stack, so there is nothing under it for its opacity
 // to reveal -- turning it down fades it to black, which is what it is for.
-function baseLayer() { return (state.baseLayer ||= { opacity: 1, blur: 0 }); }
+function baseLayer() { return (state.baseLayer ||= { opacity: 1, blur: 0, mode: 'normal' }); }
+// Where the source sits in the stack, counted from the top like every other card. The flatten IS
+// the input -- the clip is one layer in it, not a floor the others stand on -- so the only reason
+// it lived at the bottom was that the engine read the render's size and length off whichever layer
+// was down there. It reads them off the clip wherever it is now, so this is free to move, and a
+// layer under the source is a layer the source's matte reveals.
+function baseAt() { return Math.max(0, Math.min(layers().length, state.baseAt ?? layers().length)); }
+function baseBottom() { return baseAt() >= layers().length; }
+// Display order: the list with the source card among them, 'base' standing in for it.
+function stackOrder() {
+  const d = layers().map((_, i) => i);
+  if (baseSrc()) d.splice(baseAt(), 0, 'base');
+  return d;
+}
+function setStackOrder(d) {
+  const was = layers();
+  state.baseAt = d.indexOf('base');
+  if (state.baseAt < 0) state.baseAt = was.length;
+  state.layers = d.filter(x => x !== 'base').map(i => was[i]);
+}
 function layerDefaults(L) {
   const d = Object.assign({ mode: 'normal', opacity: 1, blur: 0, matte: false, hidden: false,
                             black: 0, mid: 0.5, white: 1, invert: false }, L);
@@ -3794,8 +3813,15 @@ function layerJob() {
   const stack = t2vSplit()[1];
   if (!stack.length && plain) return [];   // all of them hidden is the clip on its own, not a flatten
   const src = baseSrc();
-  if (src) stack.push({ path: src.path, mode: 'normal', matte: false,
-                        opacity: b.opacity, blur: b.blur });
+  // Where it goes in is where it sits in the panel, counted in VISIBLE layers: an eye that is off
+  // takes a card out of this list, and the source should not move because something over it was
+  // hidden. At the bottom -- the default -- this is the push it has always been.
+  if (src) {
+    const above = layers().slice(0, LAYER_MAX).map(L => layerDefaults(L))
+      .slice(0, baseAt()).filter(L => !L.hidden).length;
+    stack.splice(above, 0, { path: src.path, mode: baseBottom() ? 'normal' : (b.mode || 'normal'),
+                             matte: false, opacity: b.opacity, blur: b.blur });
+  }
   // A pulse row goes over with its envelope on it. One float per frame is small next to a clip,
   // and it is the only part of a pulse the engine cannot work out for itself.
   const drawn = stack.filter(L => !L.matte);
@@ -4792,19 +4818,31 @@ function renderLayers() {
         </span>
       </span>
       ${bottom}</div>`;
-  }).join('')
-    + ((bs => bs ? `<div class="lay base">
-      <span class="hd"><span class="nm">${bs.name}</span></span>
+  });
+  // The source goes in at its own place in the order rather than after everybody. Its header is
+  // draggable like the rest; it has no eye and no cross, because hiding or removing the input is
+  // not a thing a layer card gets to do -- that is the clip slot's job.
+  ((bs => { if (!bs) return; cards.splice(baseAt(), 0, `<div class="lay base">
+      <span class="hd" draggable="true"><span class="nm">${bs.name}</span></span>
       <span class="tile" data-swap="base"><img src="${
         bs.image ? `/api/image/file?${qs({ path: bs.path })}` : `/api/video/thumbnail?${qs({ path: bs.path })}`}" alt="" draggable="false"><b class="band">SOURCE</b></span>
       <span class="side">
-        <span class="ctl">${dial('base', 'opacity', 'opacity', baseLayer().opacity, 'Nothing is under the source, so turning this down fades it to black', '%', 'wide')}</span>
-        <span class="dials">${dial('base', 'blur', 'blur', baseLayer().blur, 'Soften the source before anything is laid over it', '', 'wide')}</span>
+        <span class="ctl">${baseBottom()
+          ? dial('base', 'opacity', 'opacity', baseLayer().opacity, 'Nothing is under the source, so turning this down fades it to black', '%', 'wide')
+          : `<select class="wide" data-mode="base">${BLEND_MODES.map(m =>
+              `<option${m === (baseLayer().mode || 'normal') ? ' selected' : ''}>${m}</option>`).join('')}</select>`}
+        </span>
+        <span class="dials">${baseBottom()
+          ? dial('base', 'blur', 'blur', baseLayer().blur, 'Soften the source before anything is laid over it', '', 'wide')
+          : `${dial('base', 'opacity', 'opacity', baseLayer().opacity, 'Opacity: how strongly the source is laid over what is under it', '%')}
+             ${dial('base', 'blur', 'blur', baseLayer().blur, 'Soften the source before anything is laid over it')}`}
+        </span>
       </span>
       ${(bs.pic || bs.image) ? `<span class="beat"><div class="bl">
         ${numBox('base', 'secs', 'length', 0, "How long this picture runs for. It is the source at this length: repainted every frame with the stack over it, so layers move and a beat can be kept. Drag it to nothing instead and the picture becomes frame 1 of something the camera carries on — the stack is flattened into that one frame and stays there")}
         <span class="snd s3" id="stillLenV">${bs.pic ? `seconds · ${stillFrames()} frames`
-          : 'no length — the picture is animated'}</span></div></span>` : ''}</div>` : '')(baseSrc()));
+          : 'no length — the picture is animated'}</span></div></span>` : ''}</div>`); })(baseSrc()));
+  $('layers').innerHTML = cards.join('');
   $('layers').querySelectorAll('.lvl').forEach(bar => paintLvl(bar, layers()[+bar.dataset.lvl]));
   genTiles();                          // a canvas comes back empty when the panel is redrawn
   // The boxes that are not percentages paint themselves from what they are for.
@@ -5147,10 +5185,16 @@ function paintPlate(soft) {
   pairs.reverse();
   // A matte on the base is kept: what is under the base is black, the same black its opacity
   // fades into, so the matte punches the source out against it. (engine/layers.py pair_index.)
-  const base = layerFrame(pairs[0][0], at, dim && dim[0], dim && dim[1]);
-  if (!base) return;
-  const cv = $('cvPlate'), w = dim ? dim[0] : srcW(base), h = dim ? dim[1] : srcH(base);
+  // The box: the lowest layer that HAS one, not whichever is at the bottom. A generated layer is
+  // drawn at the size of what it is going over, so with the source moved up the stack it cannot be
+  // the one asked how big this is -- the clip is, wherever it now sits. (engine/layers.py sized().)
+  const sizer = dim ? null : (pairs.find(([L]) => !L.noise && !L.pulse) || [])[0];
+  const szF = sizer ? layerFrame(sizer, at) : null;
+  const w = dim ? dim[0] : (szF && srcW(szF)), h = dim ? dim[1] : (szF && srcH(szF));
   if (!w || !h) return;
+  const base = layerFrame(pairs[0][0], at, w, h);
+  if (!base) return;
+  const cv = $('cvPlate');
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const c = cv.getContext('2d');
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
@@ -5591,8 +5635,48 @@ function listDrag(host, list, sel = '.ref', after = renderH3) {
 }
 listDrag($('h3Vids'), h3Vids);
 listDrag($('h3Refs'), h3Refs);
-// The stack: the order is the composite, so dragging one past another is the edit.
-listDrag($('layers'), layers, '.lay', () => { renderLayers(); stageSource(); });
+// The stack: the order is the composite, so dragging one past another is the edit. It has its own
+// handlers rather than listDrag's because there is one more card in it than there are layers -- the
+// source -- and what a drag edits here is the order on the screen, not an index into the list.
+(function stackDrag() {
+  const host = $('layers');
+  const rows = () => [...host.querySelectorAll('.lay')];
+  const at = row => rows().indexOf(row);
+  host.addEventListener('dragstart', e => {
+    const row = e.target.closest('.lay');
+    if (!row) return;
+    // The handle has marks on it -- hide, matte, remove. Pressing one of those is pressing it.
+    if (e.target.closest('button')) return e.preventDefault();
+    DRAG_AT = at(row); DRAG_FROM = host;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/dwarp-slot', String(DRAG_AT));
+    try { e.dataTransfer.setDragImage(row, 24, 16); } catch (err) {}
+    row.classList.add('drag');
+  });
+  const clear = () => rows().forEach(r => r.classList.remove('drag', 'over'));
+  host.addEventListener('dragend', () => { DRAG_AT = -1; DRAG_FROM = null; clear(); });
+  host.addEventListener('dragover', e => {
+    if (DRAG_FROM !== host) return;          // a file or a run, not one of ours
+    e.preventDefault(); e.stopImmediatePropagation();
+    e.dataTransfer.dropEffect = 'move';
+    const row = e.target.closest('.lay');
+    rows().forEach(r => r.classList.toggle('over', r === row && at(r) !== DRAG_AT));
+  }, true);
+  host.addEventListener('drop', e => {
+    if (DRAG_FROM !== host) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const row = e.target.closest('.lay'), d = stackOrder(), from = DRAG_AT;
+    const to = row ? at(row) : d.length - 1;
+    DRAG_AT = -1; DRAG_FROM = null; clear();
+    if (to === from || from < 0 || from >= d.length) return;
+    d.splice(to, 0, d.splice(from, 1)[0]);
+    setStackOrder(d);
+    renderLayers(); stageSource(); paintSums(); save();
+    paintPlate(); needPlate(); pushLayers();     // the composite changed: preview, server, render
+    setStatus(d[to] === 'base' ? (baseBottom() ? 'the source is back at the bottom'
+                                               : 'the source moved up the stack') : 'reordered', 'done');
+  }, true);
+})();
 $('h3Vids').addEventListener('dragover', e => e.preventDefault());
 $('h3Vids').addEventListener('drop', e => {
   e.preventDefault(); e.stopPropagation(); dragDepth = 0; document.body.classList.remove('dragging');

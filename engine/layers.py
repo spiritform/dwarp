@@ -212,6 +212,25 @@ def pair_index(stack) -> list[tuple]:
     return pairs
 
 
+def sized(pairs):
+    """The layer the output's size and length come from: the lowest one that HAS them.
+
+    A generated layer -- noise, a solid, a pulse -- is drawn at the size of whatever it is going
+    over and runs as long as it is asked to, so it can tell you neither. It used to be the BOTTOM
+    layer that was asked, which made the stack's order load-bearing for a reason that has nothing
+    to do with what the stack looks like: you could not put a solid under the clip, because the
+    solid was then the one being asked how big the render is. What matters is only that SOMETHING
+    in the stack knows, so that is what this looks for. None if nothing does.
+    """
+    for drawn, _ in pairs:
+        if not generated(drawn):
+            return drawn
+    return None
+
+
+NO_SIZE = "a stack needs one clip or picture somewhere in it to take its size and length from"
+
+
 def plan(layers) -> list[tuple]:
     """(drawn layer, its matte or None) bottom-up -- the order they get composited in."""
     stack = clean(layers)
@@ -391,11 +410,9 @@ def flatten_like_base(layers, dest: Path) -> Path:
     pairs = plan(layers)
     if not pairs:
         raise ValueError("a plate needs at least one layer that is not a matte")
-    base = pairs[0][0]                          # bottom-up, so the first pair is the base
-    if generated(base):
-        # Generated layers have no size of their own -- they are drawn at the size of what they are
-        # going over. With nothing underneath there is nothing to take that from.
-        raise ValueError("the bottom of the stack has to be a clip or a picture, not a generated layer")
+    base = sized(pairs)                         # wherever the clip sits, that is the shape
+    if base is None:
+        raise ValueError(NO_SIZE)
     w, h, frames, fps = probe(base["path"])
     return flatten(layers, dest, width=w, height=h, frames=frames, fps=fps)
 
@@ -425,9 +442,10 @@ def plate(dest_dir: Path, layers, *, width: int = 0, height: int = 0, frames: in
     if not pairs:
         raise ValueError("a plate needs at least one layer that is not a matte")
     if not (width and height and frames and fps):
-        if generated(pairs[0][0]):
-            raise ValueError("the bottom of the stack has to be a clip or a picture, not a generated layer")
-        bw, bh, bn, bf = probe(pairs[0][0]["path"])
+        base = sized(pairs)
+        if base is None:
+            raise ValueError(NO_SIZE)
+        bw, bh, bn, bf = probe(base["path"])
         width, height, frames, fps = width or bw, height or bh, frames or bn, fps or bf
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -450,9 +468,10 @@ def plate_still(dest_dir: Path, layers, *, width: int = 0, height: int = 0) -> d
     if not pairs:
         raise ValueError("a plate needs at least one layer that is not a matte")
     if not (width and height):
-        if generated(pairs[0][0]):
-            raise ValueError("the bottom of the stack has to be a clip or a picture, not a generated layer")
-        bw, bh, _, _ = probe(pairs[0][0]["path"])
+        base = sized(pairs)
+        if base is None:
+            raise ValueError(NO_SIZE)
+        bw, bh, _, _ = probe(base["path"])
         width, height = width or bw, height or bh
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -528,6 +547,10 @@ class FrameStack:
         # layer here is an overlay -- none of them is the base -- and none of them is trimmed,
         # because there is no trim to be an offset into.
         self.over = bool(over)
+        # The box the render is painting in. The flatten reads its size off the clip; here the job
+        # already knows it, which is what lets the bottom of the stack be a generated layer -- it is
+        # drawn at this size onto black, the same black a base's opacity fades into.
+        self.size = (int(getattr(job, "width", 0) or 0), int(getattr(job, "height", 0) or 0))
         base_k = None if self.over else self.pairs[0][0]
         self.off: dict[int, int] = {}
         # A picture given a length is the one base that cannot be trimmed: it has a single frame, so
@@ -602,9 +625,9 @@ class FrameStack:
             return keep
         live = clean(stack)
         pairs = pair_index(live)
-        if not pairs or (not self.over and generated(live[pairs[0][0]])):
-            # Nothing to draw, or a generated layer has become the base. Out here the base is where
-            # the size and the length come from, and a generated layer has neither.
+        if not pairs or (not self.over and generated(live[pairs[0][0]]) and not all(self.size)):
+            # Nothing to draw, or a generated layer has become the bottom in a render that never
+            # learned its own size. With a size this is fine: the bottom is drawn at it.
             return keep
         have: dict = {}
         for k, L in enumerate(self.stack):
@@ -663,8 +686,14 @@ class FrameStack:
         pairs = pair_index(live)
         if under is None:
             base_L = live[pairs[0][0]]
-            img = self._frame(src[pairs[0][0]], i)
-            w, h = img.size
+            if generated(base_L):
+                # Nothing on disk to be the bottom: draw it at the render's box. Everything below
+                # is black, which is where a base's opacity has always faded to.
+                w, h = self.size if all(self.size) else (512, 512)
+                img = self._frame(None, i, (w, h), base_L)
+            else:
+                img = self._frame(src[pairs[0][0]], i)
+                w, h = img.size
         else:
             arr = np.asarray(under)
             under = arr.astype(np.float32) / (255.0 if arr.dtype == np.uint8 else 1.0)

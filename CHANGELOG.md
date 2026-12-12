@@ -2,6 +2,15 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-12
+
+- **The source is a layer you can move.** It sat at the bottom of the stack because that is where
+  the engine read the render's size and length from — nothing to do with how a stack looks. It
+  reads them off the clip wherever the clip now sits, so the source card has a handle like every
+  other card, and a blend mode once it is off the bottom. Put a layer *under* it and a matte on
+  the source reveals that layer instead of black, which is the whole point of being able to move
+  it. Noise and solids can go under it too.
+
 ## 2026-12-11
 
 - **Auto crossfade arms, instead of going off in your hand.** Pressed with nothing rendering, it
