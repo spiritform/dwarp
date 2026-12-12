@@ -9,7 +9,7 @@ travel with the things they belong to, so the result moves like the footage inst
 **What sets DWARP apart is DepthDiff**: it doesn't have to repaint everything. Built on spiritform's
 [Comfy-DepthDiff](https://github.com/spiritform/Comfy-DepthDiff), a luma or depth map of each frame sets the
 denoise *per pixel*, deciding **where** the style goes — keep a face photographic and dissolve the room into
-paint, or paint only the shadows. [More below](#depthdiff-choose-where-it-repaints).
+paint, or paint only the shadows. [More below](#depthdiff).
 
 One screen: drop a clip, pick a model and a style, write what's in the shot, hit **Frame** or **Preview**.
 
@@ -34,7 +34,7 @@ Or switch **Warp** to **Boil**: steps 1–3 are skipped and every frame is repai
 noise, so the strokes shimmer and redraw like hand-painted animation (*line boil*), while ControlNet keeps them on the
 footage.
 
-## DepthDiff: choose where it repaints
+## DepthDiff
 
 DWARP builds in **[DepthDiff](https://github.com/spiritform/Comfy-DepthDiff)** by spiritform — a ComfyUI node that
 drives [Differential Diffusion](https://differential-diffusion.github.io/) with a luma or depth map. DWARP ports the
@@ -280,7 +280,7 @@ empty field. A render needs an active Comfy subscription.
 - **ADiff (AnimateDiff)**: a third way next to Warp and Boil (SD 1.5): a motion model paints 16 frames at a time, for smooth, coherent movement. Quality (TemporalDiff for video, AnimateDiff v2 for a picture) or Fast (AnimateLCM, ~2–3× quicker); motion LoRAs and the Camera move a still; Style ref, LoRAs and ControlNet still apply
 - **FPS on ones, twos or threes**: render every frame, or every 2nd / 3rd and hold it like hand-drawn animation — half or a third of the render time, and the mp4 still plays at the clip's fps
 - **Live**: while a Preview or Render runs, type a prompt and press Enter — the video morphs into it from the frame being rendered, saved as a keyframe
-- **[DepthDiff](#depthdiff-choose-where-it-repaints)**: the source's luma or depth decides where the style repaints, per pixel, with a live preview of the map
+- **[DepthDiff](#depthdiff)**: the source's luma or depth decides where the style repaints, per pixel, with a live preview of the map
 - **[Layers](#layers-a-stack-of-sources)**: a stack of sources composited into the frame the model paints — another video, a picture, generated noise, a drawn matte — with blend modes, opacity, blur and luma mattes with their own levels. It previews live in the browser and keeps following the dials while the render runs
 - **[Pulse](#pulse-a-layer-that-moves-on-a-beat)**: a layer that moves on a beat — static, light, rings, big hard-edged squares and polygons, or thick fractal noise, paced by the clip's own soundtrack, by a BPM you type (with a metronome) or by a track you load. Any layer can take the beat
 - **[Sound](#sound)**: a render comes out with the clip's audio on it, and the frames on the stage play with that audio under them — in sync, and while the render is still going
