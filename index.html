@@ -1020,6 +1020,13 @@
            border-radius: var(--radius-sm); min-width: 48px; }
   .runs::-webkit-scrollbar-thumb:hover { background: #5d5b68; background-clip: padding-box; }
   .runs .empty { color: var(--faint); font-size: 12px; align-self: center; }
+  /* The strip's tail: nothing to look at, something to watch. When it comes into view the
+     next chunk of cards is built, so the strip costs what you have actually scrolled to. */
+  .runs .tail { flex: none; width: 1px; }
+  /* Past the strip's ceiling: the way through to the panel, which holds every run there is. */
+  .run.more .thumb { display: grid; place-items: center; background: #1b1b20; color: var(--dim);
+                     font-size: 13px; font-weight: 600; }
+  .run.more:hover .thumb { background: #22222a; color: var(--text); }
   .run { flex: none; width: 124px; cursor: pointer; user-select: none; -webkit-user-select: none; }
   .run .thumb { width: 124px; height: 70px; border-radius: var(--radius-sm); border: 1px solid transparent; overflow: hidden; background: #000; position: relative; }
   /* the thumbnail stays natively draggable: that is how a run is dropped on a video / picture slot */
@@ -10082,10 +10089,15 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------- runs strip
 // A run's name as shown. Older runs were labelled "single frame": shown as "frame", like new ones.
 var runLabel = (label, id) => (label || 'run ' + id).replace(/ · single frame$/, ' · frame');
-// How much of the strip is drawn at once, and the generation counter that lets a newer
-// refresh abandon an older background fill. Declared here: refreshRuns reads them.
-// runsWant is where a refresh is trying to scroll back to, in pixels, or 0 for nowhere.
-var RUNS_FIRST = 12, RUNS_CHUNK = 24, runsFill = 0, runsWant = 0;
+// How much of the strip is drawn at once, how far it is drawn at all, and where a refresh is
+// trying to scroll back to (in pixels, or 0 for nowhere). A card is 134 px of flex layout and
+// about a line of markup: eight hundred of them is a hundred thousand pixels and eight hundred
+// cards built so that a dozen can be looked at, which is the strip hanging the page every time a
+// render lands. It draws twelve, then a chunk each time you reach the end of what is there, and
+// stops at RUNS_MAX -- the Runs panel was built for the whole catalogue and lazies its pictures,
+// so that is where the rest of them live.
+var RUNS_FIRST = 12, RUNS_CHUNK = 24, RUNS_MAX = 240, runsWant = 0, runsMore = null;
+function runsStrip() { return runsCache.slice(0, RUNS_MAX); }
 async function refreshRuns() {
   let res;
   const box = $('runs'), first = box.classList.contains('loading');
@@ -10105,17 +10117,20 @@ async function refreshRuns() {
   const keep = box.scrollLeft;
   // A strip full of cards is a strip full of thumbnail requests, and the ones off the right-hand
   // edge are not being looked at yet. Draw what fits, then feed in the rest between frames.
-  const gen = ++runsFill;
-  box.innerHTML = pendingCard() + runsCache.slice(0, RUNS_FIRST).map(runCard).join('');
+  runsMore?.disconnect();
+  runsMore = new IntersectionObserver(es => {
+    if (es.some(e => e.isIntersecting)) runsAppend(drawnRuns() + RUNS_CHUNK);
+  }, { root: box, rootMargin: '0px 400px' });
+  box.innerHTML = pendingCard();
+  runsAppend(RUNS_FIRST);
   // The first paint is twelve cards wide, so a place further right than that is clamped here and
-  // reached again in fillRuns, once the chunk it was in has been appended.
+  // reached again in runsAppend, once the chunk it was in has been built.
   box.scrollLeft = keep;
   runsWant = box.scrollLeft < keep ? keep : 0;
   // first load: the real cards rise in one after another where the grey cells were
   if (first && window.anime) anime({ targets: box.querySelectorAll('.run'), opacity: [0, 1], translateX: [-10, 0],
     duration: 520, easing: 'easeOutCubic', delay: anime.stagger(40, { start: 40 }),
     complete: a => a.animatables.forEach(({ target }) => { target.style.transform = ''; target.style.opacity = ''; }) });
-  fillRuns(gen, RUNS_FIRST);
 }
 // Is this job still going? Renders end "completed", a post job ends "completed" too, and the
 // tracker says "done" -- so the question is asked once, here, rather than spelled out at each of
@@ -10169,24 +10184,30 @@ function paintPending() {
   const el = $('runs').querySelector('.run.pending span');
   if (el && working(postJob)) el.textContent = postJob.message || 'starting\u2026';
 }
-// The rest of the strip, a chunk at a time while the page is idle. `gen` is the generation this
-// fill belongs to: a newer refresh has already replaced the strip, so an older one stops here
-// rather than appending its cards to someone else's list.
-function fillRuns(gen, from) {
-  if (gen !== runsFill || from >= runsCache.length) return;
-  const go = () => {
-    if (gen !== runsFill) return;           // the strip has been redrawn since this was queued
-    const box = $('runs');
-    box.insertAdjacentHTML('beforeend', runsCache.slice(from, from + RUNS_CHUNK).map(runCard).join(''));
-    if (runsWant) {                         // the place the strip was at, now that it is wide enough
-      box.scrollLeft = runsWant;
-      if (box.scrollLeft >= runsWant - 1) runsWant = 0;
-    }
-    fillRuns(gen, from + RUNS_CHUNK);
-  };
-  // every chunk waits, the first one included: the point is that the page paints the strip you can
-  // see before it builds the part you cannot
-  window.requestIdleCallback ? requestIdleCallback(go, { timeout: 400 }) : setTimeout(go, 16);
+// How many real cards are standing in the strip. Asked of the DOM rather than kept in a variable:
+// the strip is rebuilt from nothing often enough that a counter would be one more thing to be wrong.
+function drawnRuns() { return $('runs').querySelectorAll('.run[data-id]').length; }
+// The rest of the strip, a chunk at a time, each one built when you scroll within reach of the end
+// of what is there. The last thing in the strip is either the tail -- a 1 px cell the observer
+// watches -- or, once the ceiling is reached, the card that opens the panel holding the rest.
+function runsAppend(upto) {
+  const box = $('runs'), list = runsStrip(), from = drawnRuns();
+  upto = Math.min(upto, list.length);
+  if (from >= upto) return;
+  box.querySelector('.tail')?.remove();
+  box.querySelector('.run.more')?.remove();
+  let html = list.slice(from, upto).map(runCard).join('');
+  if (upto < list.length) html += '<div class="tail"></div>';
+  else if (runsCache.length > list.length)
+    html += `<div class="run more" title="Open Runs — every render ever made, with its size, and the only place they can be deleted for good"><div class="thumb">+${
+      runsCache.length - list.length}</div><b>older runs</b><span>open Runs</span></div>`;
+  box.insertAdjacentHTML('beforeend', html);
+  const tail = box.querySelector('.tail');
+  if (tail) runsMore?.observe(tail);
+  if (runsWant) {                         // the place the strip was at, now that it is wide enough
+    box.scrollLeft = runsWant;
+    if (box.scrollLeft >= runsWant - 1) runsWant = 0;
+  }
 }
 // Restoring the place is a want, not a rule: touching the strip yourself calls it off, because a
 // strip scrolling itself under your hand is worse than one that lost where it was.
@@ -10358,6 +10379,8 @@ function clearStage() {
   }, { passive: false });
 })();
 $('runs').onclick = e => {
+  // Not a run: the end of the strip, and the way to the ones past its ceiling.
+  if (e.target.closest('.run.more')) return toggleRunsPanel(true);
   const el = e.target.closest('.run'); if (!el) return;
   const id = el.dataset.id;
   if (e.target.closest('.x')) {

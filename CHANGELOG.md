@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-11
 
+- **The runs strip stops building what you are not looking at.** It drew a card for every run
+  there was — eight hundred of them here — so every render landing rebuilt the lot and the page
+  hung on it. Twelve now, then another two dozen each time you scroll within reach of the end,
+  and it stops at 240: the last card says how many are past it and opens the Runs panel, which
+  was built for the whole catalogue and fetches its pictures as they come into view.
+
 - **Style only is back, over the records.** Two buttons above the Style Mix decks: *style only*
   reads a record for its look alone — colours, strokes, mood — and *style + content*, the
   default, lets what is in the picture turn up in the frames as well. It is asked of both decks
