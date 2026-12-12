@@ -4,6 +4,15 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-11
 
+- **Auto crossfade arms, instead of going off in your hand.** Pressed with nothing rendering, it
+  used to slide the fader across there and then — so the render began at the far deck with the
+  cross already spent. Now the fader stays where it is and the button lights up: the target goes
+  out with the job and the engine walks it from the first frame, which is where a crossfade was
+  always meant to happen. Press it again, touch the fader, or put a record on to call it off. It
+  keeps across a reload. The bar also follows the engine exactly now, a flat step a frame rather
+  than a slide spread over the journey — it used to run slightly ahead and land a frame early
+  whenever the length and the distance did not divide evenly.
+
 - **The long hover notes are gone.** Every one of the two hundred and fifty little essays that
   appeared when the pointer rested somewhere — what Zoom does, what an embedding is, how
   InstantStyle works — has been taken out. The panel is quiet now, and the Help panel under the

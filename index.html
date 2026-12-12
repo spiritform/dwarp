@@ -2215,22 +2215,20 @@ function paintFader(x) {
 // Start the fader moving to a deck. It never jumps: the whole point of a crossfade is the journey,
 // and the journey is the same length either way -- walked against the render's frames while one is
 // running, and against the clock when none is, so you can set one up and watch what it will do.
-var faderTimer = 0;
-function faderStop() { clearInterval(faderTimer); faderTimer = 0; }
+// A cross that has a target but no cue is ARMED: it has not started, and the render will start it.
+function armed(d) { return d.to >= 0 && !d.cue; }
 function cueDeck(to) {
   const d = deck();
-  faderStop();
   if (d.x === to) return;
-  d.to = to; d.cue = [liveFrameNo, d.x];
-  if (liveRef()) { pushStyleRef({ to }); renderStyleRef(); save(); return; }
-  const from = d.x, t0 = performance.now(), ms = xfSecs() * 1000 * Math.abs(to - from);
-  if (ms <= 0) { d.x = to; d.to = -1; d.cue = null; renderStyleRef(); save(); return; }
-  faderTimer = setInterval(() => {
-    const k = Math.min(1, (performance.now() - t0) / ms);
-    d.x = from + (to - from) * k;
-    $('deckMix').value = d.x; paintFader(d.x);
-    if (k >= 1) { faderStop(); d.to = -1; d.cue = null; renderStyleRef(); save(); }
-  }, 1000 / 60);
+  d.to = to;
+  // Mid-render the engine moves the fader, a step a frame, and the bar follows its frame counter
+  // from wherever the cross began -- so that is what the cue stamps. Off-air there is no counter to
+  // follow and nothing is painting, so the cross is armed instead of performed: the fader stays
+  // where it is, the target rides out with the job, and the engine sets off on frame one. Sliding
+  // it across here was worse than useless -- the render then began at the far deck with the cross
+  // already spent, which is the one thing pressing it cannot have meant.
+  d.cue = liveRef() ? [liveFrameNo, d.x] : null;
+  if (liveRef()) pushStyleRef({ to });
   renderStyleRef(); save();
 }
 // The crossfade, drawn from the render's own frames rather than a wall clock. A frame can take two
@@ -2240,20 +2238,31 @@ function cueDeck(to) {
 var liveFrameNo = 0;
 function stepFader(frame) {
   const d = state.deck;
-  if (!d || !(d.to >= 0) || !d.cue || faderTimer) return;
+  if (!d || !(d.to >= 0)) return;
+  // Armed, and a render has just started painting: this frame is where the walk begins. The job
+  // went out carrying the mix the fader was sitting at, so the engine has taken exactly one step
+  // by the time this frame is reported -- which is what stamping the frame before it says. Until
+  // a render starts there is nothing to follow and nothing to land: it stays armed.
+  if (!d.cue) {
+    if (!frame || !liveRef()) return;
+    d.cue = [frame - 1, d.x];
+  }
   // The render it was walking with is over -- cancelled, failed, or simply done. Land the bar on
   // the deck it was heading for rather than leave the button saying "crossfading" at nothing.
   if (!frame || !liveRef()) {
     d.x = d.to; d.to = -1; d.cue = null;
     save(); renderStyleRef(); return;
   }
-  const [at, from] = d.cue;
-  const span = Math.max(1, Math.round(Math.max(1, state.styleBlend) * Math.abs(d.to - from)));
-  const k = Math.min(1, Math.max(0, (frame - at) / span));
-  d.x = from + (d.to - from) * k;
+  // The engine's own arithmetic, not an interpolation across the journey: a flat 1/Blend a frame
+  // from where the cross began, clamped on arrival. Spreading the distance evenly over the frames
+  // it would take looked the same whenever Blend x distance came out whole and drifted whenever it
+  // did not -- 0.25 to 1 over 19 is 14.25 steps, which the engine walks in fifteen frames at
+  // 1/19 each and the bar was walking in fourteen at 1/20.
+  const [at, from] = d.cue, gone = (frame - at) / Math.max(1, state.styleBlend);
+  d.x = d.to > from ? Math.min(from + gone, d.to) : Math.max(from - gone, d.to);
   $('deckMix').value = d.x;
   paintFader(d.x);
-  if (k >= 1) { d.to = -1; d.cue = null; save(); renderStyleRef(); }
+  if (Math.abs(d.x - d.to) < 1e-6) { d.x = d.to; d.to = -1; d.cue = null; save(); renderStyleRef(); }
 }
 // Live camera: while a Text / Image -> Video render runs, the sliders steer it (the engine eases in)
 var camTimer = null;
@@ -2283,23 +2292,19 @@ function renderStyleRef() {
   const d = deck();
   const side = (k, pic) =>
     `<div class="deck${pic && deckUp(k, d.x) ? ' up' : ''}" data-deck="${k}">`
-    + `<span class="tile" title="${pic
-          ? pic.name + (deckL() && deckR() ? ' \u2014 click to crossfade to this deck'
-                                           : ' \u2014 \u2715 takes it off, and the deck is free again')
-          : 'Empty \u2014 click, or drop a picture or a frame off the stage'
-            + (sr.have ? '' : ' (the IP-Adapter downloads on the first render that uses it)')}">`
+    + `<span class="tile">`
     + `${pic ? `<img src="/api/image/file?${qs({ path: pic.path })}" alt="">` : UPICON}</span>`
     // Its own Strength, under its own picture: at the ends of the fader this is the whole of it,
     // and across the middle the two are mixed the same way the pictures are.
-    + (pic ? `<div class="num" data-deck="${k}" data-k="ipa" title="How strongly this deck steers every frame"><b>strength</b><i></i></div>`
-           + `<button class="x" data-clear="${k}" title="Take this record off">\u2715</button>`
+    + (pic ? `<div class="num" data-deck="${k}" data-k="ipa"><b>strength</b><i></i></div>`
+           + `<button class="x" data-clear="${k}">\u2715</button>`
            : '<div class="gap"></div>')
     + '</div>';
   box.innerHTML = side('l', deckL()) + side('r', deckR());
   box.querySelectorAll('.num').forEach(el => paintNum(el, gainOf(el.dataset.deck)));
   $('deckMix').value = d.x;
   paintFader(d.x);
-  $('deckGo').textContent = d.to >= 0 ? 'crossfading\u2026' : 'auto crossfade';
+  $('deckGo').textContent = d.to >= 0 && !armed(d) ? 'crossfading\u2026' : 'auto crossfade';
   $('deckGo').classList.toggle('on', d.to >= 0);
   // Nothing to cross to with one record on: the row stands down rather than offering a dead button
   $('deckBar').hidden = !(deckL() && deckR());
@@ -5745,7 +5750,6 @@ function putOnDeck(res, which) {
 // A hand on the fader cancels whatever the button was doing: you are driving now.
 $('deckMix').oninput = e => {
   const d = deck();
-  faderStop();
   d.x = +e.target.value; d.to = -1; d.cue = null;
   paintFader(d.x);
   $('deckGo').textContent = 'auto crossfade'; $('deckGo').classList.remove('on');
@@ -5755,7 +5759,6 @@ $('deckMix').oninput = e => {
 // each land the fader where the pointer is first; the push is debounced, so only this one goes out.
 $('deckMix').ondblclick = () => {
   const d = deck();
-  faderStop();
   d.x = 0.5; d.to = -1; d.cue = null;
   $('deckMix').value = 0.5; paintFader(0.5);
   renderStyleRef(); save(); pushStyleRef({ mix: 0.5 });
@@ -5763,9 +5766,13 @@ $('deckMix').ondblclick = () => {
 // The button cues the deck you are not on, which is the only thing "crossfade" can mean with no
 // record named. Clicking a record is the same move, aimed.
 $('deckGo').onclick = () => {
-  const to = deck().x > 0.5 ? 0 : 1;
+  const d = deck();
+  // Pressed again while it is armed: take it off. Nothing moved, so there is nothing to put back.
+  if (armed(d)) { d.to = -1; renderStyleRef(); save(); return setStatus('crossfade off'); }
+  const to = d.x > 0.5 ? 0 : 1, side = to ? 'right' : 'left';
   cueDeck(to);
-  setStatus(`crossfading to the ${to ? 'right' : 'left'} deck over ${xfRead(state.styleBlend)}`,
+  setStatus(liveRef() ? `crossfading to the ${side} deck over ${xfRead(state.styleBlend)}`
+                      : `the render crosses to the ${side} deck over ${xfRead(state.styleBlend)}`,
             liveRef() ? 'live' : '');
 };
 
@@ -10783,7 +10790,9 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   state.styleOnly ??= false;
   state.styleBlend ??= 12;                             // how long the crossfade button takes
   state.deck ??= { r: null, x: 0, to: -1, cue: null };  // the right deck; the left is state.styleRef
-  if (state.deck.to >= 0) { state.deck.to = -1; state.deck.cue = null; }   // no render to walk it now
+  // A cross caught mid-walk has no render to carry it on now, so it is dropped. An ARMED one is a
+  // thing you set rather than a thing in progress: it keeps, and the next render performs it.
+  if (state.deck.cue) { state.deck.to = -1; state.deck.cue = null; }
   delete state.styleKeys; delete state.styleMode;      // the cue list that came before the decks
   state.mute ??= false;        // saved before the stage had a sound switch: it was on
   state.negative ??= ''; state.negOpen ??= false;
