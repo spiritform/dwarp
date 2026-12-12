@@ -337,7 +337,11 @@ def guide_frames(job: RenderJob, path: str, dest: Path) -> list[Path]:
     if src.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
         return [src]
     dest.mkdir(parents=True, exist_ok=True)
-    vf = f"select=not(mod(n\\,{max(1, job.nth)}))," + scale_vf(job.width, job.height, "fit")
+    # Filled, not fitted: a 16:9 performance steering a 1:1 render is centre-cropped to the frame,
+    # the way the camera preview shows it. Fitting it would letterbox the pose into a band across
+    # the middle and tell the net that nothing happens in the bars -- and the footage half of the
+    # same take is cropped identically, so depth and pose cannot drift apart.
+    vf = f"select=not(mod(n\\,{max(1, job.nth)}))," + scale_vf(job.width, job.height, "fill")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", vf, "-vsync", "vfr",
                     "-q:v", "2", "-start_number", "0", str(dest / "%06d.jpg")], check=True)
     frames = sorted(dest.glob("*.jpg"))

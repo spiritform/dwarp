@@ -57,7 +57,40 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   send it: the + , a drag, or a click on the card. Footage takes are unchanged, and are still what
   the source is for. If the take in the slot is also the source, the panel says so.
 
-- **Motion Capture: record a performance, and steer a render with it.** A new panel opens the
+- **What you watch and what the net reads are two different drawings now.** The overlay is
+  MediaPipe's own tracking markers — all 33 points it gives, joined its way, red on green,
+  including the fifteen the ControlNet's own format throws away. The picture the net is handed is
+  still the OpenPose skeleton on black, drawn on a canvas of its own. Two consequences: the overlay
+  can show anything without changing the render, and the marker recording no longer depends on
+  whether you happened to leave the solo view on. Markers the camera cannot actually see — legs
+  guessed below the bottom of the frame — are left out of both.
+
+- **A 16:9 capture into a square render is cropped, not squashed — and you can see the crop
+  while you perform.** A guidance clip used to be fitted into the frame: the whole 16:9 picture
+  letterboxed into the middle of a 1:1 render, which puts the performance in a band and tells the
+  net that nothing happens in the bars. It is centre-filled now, the way the camera preview already
+  shows it, and both halves of a take are cropped identically so depth and pose cannot drift apart.
+  The camera view dims what falls outside the render's frame: perform in the bright part. Nothing
+  dims when the two shapes already agree.
+
+- **The pose net is never told to guess twice.** A take's markers are the landmarks MediaPipe
+  tracked live, on the camera's own picture, and they are handed to the net as drawn — no
+  detector runs over the footage afterwards. Point a pose card at a take and it takes the markers
+  even when you drop the footage half on it. The card's band says which you are getting: **MARKERS**
+  when the landmarks are being drawn, **ESTIMATED** when there is nothing to read but pixels.
+
+- **Hands and a face, if the performance has them.** Two switches on the picture, off until asked,
+  because each is another model looking at every frame. Hands are 21 points each, drawn for the net
+  the way OpenPose draws a hand: a hue a finger, which is how the net tells a thumb from a little
+  finger. The face is MediaPipe's mesh: 478 points as a web over the performer, features
+  picked out the way MediaPipe picks them out, so there is something to act against. The net is
+  handed the contours of that mesh instead — jaw, brows, eyes, lips, about 136 points —
+  because OpenPose's face is roughly seventy points on the features, and the whole mesh drawn out
+  reads as a ball of dots where a head should be. install.bat fetches the face model. The take's track
+  keeps the body and the hands, small enough to retime or mirror or hand to a cloud workflow; the
+  face is 478 points a frame and travels in the marker video instead.
+
+- **Capture: record a performance, and steer a render with it.** A new panel opens the
   camera (only when you press it), tracks you live with MediaPipe, and records. The eye over the
   preview decides what the take *is* — the footage, or the skeleton on black that a ControlNet
   reads. Either way the landmarks are kept beside the take as JSON, so a performance can be

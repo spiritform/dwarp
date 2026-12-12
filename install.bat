@@ -19,6 +19,9 @@ set "MP_URL=https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-%M
 set "MP_SHA=3cd0ef3e0e24d772580eb79c021c971d6efa0f8406bd72ae0c5b46acc9209e7a"
 set "POSE_URL=https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
 set "POSE_SHA=5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"
+REM The face mesh, for the face switch in Capture: 478 points, tracked live, not detected after.
+set "FACE_URL=https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+set "FACE_SHA=64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
 REM PyTorch CUDA build. cu128 needs an NVIDIA driver from 2025 or newer.
 set "TORCH_INDEX=https://download.pytorch.org/whl/cu128"
 REM -------------------------------------------------------------------------------
@@ -94,6 +97,7 @@ if not exist "vendor\mediapipe\vision_bundle.mjs" (
     echo   already have mediapipe
 )
 %FETCH% -Url "%POSE_URL%" -Sha256 %POSE_SHA% -Dest "vendor\mediapipe\pose_landmarker_full.task" || goto :fail
+%FETCH% -Url "%FACE_URL%" -Sha256 %FACE_SHA% -Dest "vendor\mediapipe\face_landmarker.task" || goto :fail
 REM Depth for DepthDiff (and the depth ControlNet hints). Other models, like the SD 2.1 ControlNets,
 REM download on first use.
 "%PY%" "%~dp0scripts\fetch_depth.py" || goto :fail

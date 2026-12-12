@@ -219,12 +219,16 @@ def build_app() -> FastAPI:
 
     @app.get("/api/mediapipe")
     def mediapipe_ready():
-        """Whether the bundle is on disk, so the panel can say so instead of failing at import."""
+        """Whether the bundle is on disk, so the panel can say so instead of failing at import.
+        `has` says which of the optional models install.bat has fetched: the panel offers hands and
+        a face only when their model is here, rather than failing when the switch is pressed."""
         root = HERE / "vendor" / "mediapipe"
         need = ["vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm",
                 "pose_landmarker_full.task"]
         missing = [n for n in need if not (root / n).is_file()]
-        return {"ready": not missing, "missing": missing}
+        has = {"hand": (root / "hand_landmarker.task").is_file(),
+               "face": (root / "face_landmarker.task").is_file()}
+        return {"ready": not missing, "missing": missing, "has": has}
 
     @app.get("/presets.json")
     def presets():

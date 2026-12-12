@@ -940,7 +940,7 @@
   .enh .hint { color: var(--faint); font-size: 11px; margin-top: 5px; }
   .enh .cost { color: var(--accent-2); }                    /* what a cloud upscale will spend */
   .enh .ctl { margin-top: 10px; }                           /* one control a cloud upscaler declares */
-  /* Motion Capture: the camera, and the takes under it. */
+  /* Capture: the camera, and the takes under it. */
   .mocap-view { position: relative; aspect-ratio: 16 / 9; background: #0b0b0e; border-radius: 8px;
                 overflow: hidden; display: grid; place-items: center; }
   .mocap-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -955,6 +955,15 @@
                       padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px;
                       background: rgba(10,10,12,.66); color: var(--dim); cursor: pointer; }
   .mocap-view .solo:hover { background: rgba(10,10,12,.9); color: var(--text); }
+  /* What else to track, on the picture it is tracked in. Off until asked: each one is another
+     model watching every frame, and hands and a face are not in every performance. */
+  .mocap-view .marks { position: absolute; right: 8px; top: 8px; z-index: 2; display: flex; gap: 4px; }
+  .mocap-view .marks button { height: 26px; padding: 0 9px; border-radius: var(--radius-sm);
+            background: rgba(10,10,12,.72); color: var(--dim); font-size: 10px; font-weight: 700;
+            letter-spacing: .06em; text-transform: uppercase; }
+  .mocap-view .marks button:hover { color: var(--text); }
+  .mocap-view .marks button.on { background: var(--accent); color: #fff; }
+  .mocap-view .marks button.gone { opacity: .4; }
   .mocap-view .solo svg { width: 15px; height: 15px; }
   .mocap-view.lone video { visibility: hidden; }
   .mocap-view .dot { position: absolute; right: 8px; top: 8px; width: 9px; height: 9px;
@@ -1578,7 +1587,7 @@
 
   <section id="mocapBox">
     <div class="card" data-card="mocap">
-    <div class="card-head"><span class="title">Motion Capture</span><span class="sum" id="sum_mocap"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Capture</span><span class="sum" id="sum_mocap"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="seg" id="mocapArm" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
       <button data-v="on">camera</button><button data-v="off">off</button></div>
@@ -1586,6 +1595,7 @@
       <video id="mocapCam" autoplay muted playsinline></video>
       <canvas id="mocapOver"></canvas>
       <button class="solo" id="mocapSolo" hidden></button>
+      <span class="marks" id="mocapMarks" hidden><button data-mp="hands">hands</button><button data-mp="face">face</button></span>
       <b class="band" id="mocapBand">camera off</b><i class="dot"></i></div>
     <div class="clip-empty slim" id="mocapRec" hidden>record</div>
     <div id="mocapTakes"></div>
@@ -6336,7 +6346,7 @@ function renderGuideSrc() {
       <span class="tile" data-pick="${i}">${r.src
         ? `<img src="${poseThumb(r.src)}" alt="" draggable="false">`
         : `<span class="frame">${FRAMEICON}</span>`}<b class="band">${
-          r.src ? (r.drawn ? 'AS DRAWN' : 'READ') : 'THE FRAME'}</b></span>
+          r.src ? (r.drawn ? 'MARKERS' : r.pass === 'pose' ? 'ESTIMATED' : 'READ') : 'THE FRAME'}</b></span>
       <span class="side">
         <span class="ctl"><select class="wide" data-pass="${i}"${opts.length < 2 ? ' disabled' : ''}>${
           opts.map(c => `<option value="${c}"${c === r.pass ? ' selected' : ''}>${c}</option>`).join('')}</select></span>
@@ -6972,7 +6982,7 @@ $('fileInput').onchange = e => uploadFile(e.target.files[0]);
 // A skeleton from somewhere else entirely -- drawn, exported, or a take from another session.
 $('poseFile').onchange = e => { uploadGuide(e.target.files[0], poseFileRow); e.target.value = ''; };
 
-// ---- Motion Capture ---------------------------------------------------------------------------
+// ---- Capture ---------------------------------------------------------------------------------
 // A take off the camera, kept as two things: the footage, and the performance inside it. The
 // footage is a clip like any other. The performance is landmarks -- and that is the half that
 // travels: it can be redrawn at any size, retimed, mirrored, or handed to a cloud workflow that
@@ -7002,6 +7012,64 @@ function cocoFromBlaze(lm) {
   const r = pt(12), l = pt(11);                 // the neck: where the shoulders meet
   out[1] = r && l ? { x: (r.x + l.x) / 2, y: (r.y + l.y) / 2, v: Math.min(r.v, l.v) } : null;
   return out;
+}
+// MediaPipe's own tracking markers: all 33 points it actually gives, joined the way it joins them,
+// red on green. This is the WATCHING drawing -- what you perform against. It is not what the net
+// reads (that is the OpenPose one below), so it is free to show everything: the fifteen points
+// COCO throws away, the hands, the face.
+const BLAZE_EDGES = [[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],[11,12],[11,13],
+  [13,15],[15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],[11,23],
+  [12,24],[23,24],[23,25],[24,26],[25,27],[26,28],[27,29],[28,30],[29,31],[30,32],[27,31],[28,32]];
+const HAND_EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],
+                    [0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20]];
+// A hue a finger, the way OpenPose colours a hand: the net reads which finger from the colour.
+function hueRGB(h) {
+  const f = (n, k = (n + h * 6) % 6) => Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1))));
+  return [255 - f(5), 255 - f(3), 255 - f(1)];
+}
+const HAND_COLS = HAND_EDGES.map((_, i) => hueRGB(i / HAND_EDGES.length));
+function drawMarks(c, mp, w, h, { black = false } = {}) {
+  c.save();
+  if (black) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); } else c.clearRect(0, 0, w, h);
+  const r = Math.max(1.5, Math.min(w, h) / 320), line = Math.max(1, r * 0.9);
+  // Points it cannot actually see are still guessed, off the edge of the frame and all -- drawing
+  // them is how an overlay grows legs the performer does not have in shot.
+  const seen = p => p && (p.visibility ?? 1) >= 0.5;
+  const dots = (pts, edges, dot, size) => {
+    if (!pts) return;
+    c.strokeStyle = '#19d44a'; c.lineWidth = line; c.lineCap = 'round';
+    for (const [a, b] of edges) {
+      const p = pts[a], q = pts[b]; if (!seen(p) || !seen(q)) continue;
+      c.beginPath(); c.moveTo(p.x * w, p.y * h); c.lineTo(q.x * w, q.y * h); c.stroke();
+    }
+    c.fillStyle = dot;
+    for (const p of pts) { if (!seen(p)) continue; c.beginPath(); c.arc(p.x * w, p.y * h, size, 0, 7); c.fill(); }
+  };
+  // The face first and faintest, so the body's markers sit on top of it rather than in it: the
+  // mesh as a web, then the features over it, which is MediaPipe's own way of showing a face.
+  if (mp.face && faceWeb) {
+    const web = (set, col, wid) => {
+      c.strokeStyle = col; c.lineWidth = wid; c.beginPath();
+      for (const e of set) {
+        const a = mp.face[e.start], b = mp.face[e.end]; if (!a || !b) continue;
+        c.moveTo(a.x * w, a.y * h); c.lineTo(b.x * w, b.y * h);
+      }
+      c.stroke();
+    };
+    web(faceWeb.tess, 'rgba(255,255,255,.20)', Math.max(0.4, line * 0.35));
+    web(faceWeb.oval, 'rgba(255,255,255,.85)', line * 0.7);
+    web(faceWeb.lips, 'rgba(255,255,255,.85)', line * 0.7);
+    web(faceWeb.rEye, '#ff2b2b', line * 0.7); web(faceWeb.rBrow, '#ff2b2b', line * 0.7);
+    web(faceWeb.rIris, '#ff2b2b', line * 0.7);
+    web(faceWeb.lEye, '#19d44a', line * 0.7); web(faceWeb.lBrow, '#19d44a', line * 0.7);
+    web(faceWeb.lIris, '#19d44a', line * 0.7);
+  } else if (mp.face) {
+    c.fillStyle = 'rgba(255,255,255,.55)';
+    for (const p of mp.face) { c.beginPath(); c.arc(p.x * w, p.y * h, r * 0.34, 0, 7); c.fill(); }
+  }
+  for (const hand of mp.hands || []) dots(hand, HAND_EDGES, '#ff2b2b', r * 0.8);
+  dots(mp.body, BLAZE_EDGES, '#ff2b2b', r);
+  c.restore();
 }
 // One drawing, three homes: the live overlay, the marker video written at render size, and the
 // stage tab. They cannot disagree about what a pose looks like if there is only one of them.
@@ -7033,6 +7101,80 @@ function drawPose(c, pts, w, h, { black = false, alpha = 0.6, floor = 0.35 } = {
   });
   c.restore();
 }
+// OpenPose draws a hand as five coloured fingers off one wrist and the joints in blue, and a face
+// as plain white points. The ControlNet was trained on exactly that, so this is a transcription,
+// not a style. MediaPipe's hands are 21 points in the same order OpenPose uses, which is luck.
+function drawHandPose(c, pts, w, h) {
+  if (!pts) return;
+  const thick = Math.max(1, Math.round(Math.min(w, h) / 320));
+  c.save();
+  c.lineWidth = thick; c.lineCap = 'round';
+  HAND_EDGES.forEach(([a, b], i) => {
+    const p = pts[a], q = pts[b]; if (!p || !q) return;
+    c.strokeStyle = `rgb(${HAND_COLS[i].join(',')})`;
+    c.beginPath(); c.moveTo(p.x * w, p.y * h); c.lineTo(q.x * w, q.y * h); c.stroke();
+  });
+  c.fillStyle = 'rgb(0,0,255)';
+  for (const p of pts) { if (!p) continue; c.beginPath(); c.arc(p.x * w, p.y * h, thick * 1.2, 0, 7); c.fill(); }
+  c.restore();
+}
+// OpenPose's face is about seventy points on the features -- jaw, brows, eyes, nose, lips -- not a
+// mesh. MediaPipe's 478 drawn whole come out as a ball of dots over the head, which is not a face
+// to a net trained on contours, so only the points its own contour tables name are drawn.
+var faceEdge = null;
+function faceEdgeIdx() {
+  if (faceEdge || !faceWeb) return faceEdge;
+  const keep = new Set();
+  for (const k of ['oval', 'lips', 'rEye', 'rBrow', 'rIris', 'lEye', 'lBrow', 'lIris'])
+    for (const e of faceWeb[k] || []) { keep.add(e.start); keep.add(e.end); }
+  return (faceEdge = [...keep]);
+}
+function drawFacePose(c, pts, w, h) {
+  if (!pts) return;
+  const r = Math.max(0.8, Math.min(w, h) / 420);
+  const idx = faceEdgeIdx();
+  const draw = p => { if (!p) return; c.beginPath(); c.arc(p.x * w, p.y * h, r, 0, 7); c.fill(); };
+  c.save(); c.fillStyle = '#fff';
+  if (idx) for (const i of idx) draw(pts[i]); else for (const p of pts) draw(p);
+  c.restore();
+}
+// What the ControlNet is handed: the skeleton on black, plus the hands and the face when they are
+// switched on. Its own canvas, never the one on screen -- so what you watch and what the net reads
+// can differ, and the recording no longer changes with the view you happened to leave it on.
+var markCv = null;
+function markCanvas(w, h) {
+  if (!markCv) markCv = document.createElement('canvas');
+  if (markCv.width !== w || markCv.height !== h) { markCv.width = w; markCv.height = h; }
+  return markCv;
+}
+function drawNetMarks(mp, w, h) {
+  const c = markCanvas(w, h).getContext('2d');
+  drawPose(c, mp.coco, w, h, { black: true });
+  for (const hand of mp.hands || []) drawHandPose(c, hand, w, h);
+  if (mp.face) drawFacePose(c, mp.face, w, h);
+}
+// The render's shape, whatever is driving it: the frame a Text -> Video job makes, or the clip's
+// own. 0 when there is nothing to compare a capture against yet.
+function outAspect() {
+  try {
+    const [w, h] = state.t2v ? t2vDims(state.size) : renderSize();
+    return w && h ? w / h : 0;
+  } catch { return 0; }
+}
+// The camera is 16:9 and the render might not be. The engine centre-crops a take into the frame,
+// so the preview says where that frame falls: perform inside the bright part, because the dim part
+// is not in the picture. Nothing is drawn when the two shapes already agree.
+function cropGuide(c, w, h) {
+  const ar = outAspect(); if (!ar) return;
+  const cw = Math.min(w, h * ar), ch = Math.min(h, w / ar);
+  if (Math.abs(cw - w) < 1 && Math.abs(ch - h) < 1) return;
+  const x = (w - cw) / 2, y = (h - ch) / 2;
+  c.save();
+  c.fillStyle = 'rgba(0,0,0,.55)';
+  if (cw < w) { c.fillRect(0, 0, x, h); c.fillRect(w - x, 0, x, h); }
+  if (ch < h) { c.fillRect(0, 0, w, y); c.fillRect(0, h - y, w, y); }
+  c.restore();
+}
 function mocapTakes() { return (state.takes ||= []); }
 function mocapRolling() { return !!mocapTape && mocapTape.state === 'recording'; }
 function mocapSay(t) { const b = $('mocapBand'); if (b) b.textContent = t; }
@@ -7041,18 +7183,34 @@ function mocapSay(t) { const b = $('mocapBand'); if (b) b.textContent = t; }
 // Loaded on the camera button, never on page open: the wasm and the model are 24 MB between them,
 // and a page that pulls those down to show you a panel you did not ask for is a page that got
 // slower for nothing. Bundled under /vendor/mediapipe by install.bat, so this works with no network.
-var poseKit = null, poseBusy = false, poseRaf = 0, poseLast = null, poseTrack = [], poseT0 = 0;
-async function poseLoad() {
-  if (poseKit) return poseKit;
+var poseKit = null, handKit = null, faceKit = null;
+var poseBusy = false, poseRaf = 0, poseLast = null, poseTrack = [], poseT0 = 0;
+// Everything the camera is giving us this frame, in MediaPipe's own terms: 33 body points, a hand
+// each for as many as two hands, and the face mesh. coco is the same body said in COCO-18, which
+// is the only part of it the ControlNet has words for.
+var mpLast = { body: null, coco: null, hands: null, face: null };
+var mpV = null, mpFiles = null, mpHave = {};
+// Which points join to which, straight off the model's own tables -- the mesh, the oval, the lips,
+// an eye, a brow and an iris a side. Filled in when the face model loads.
+var faceWeb = null;
+// The wasm and the fileset once, whichever model asks for them first.
+async function mpBase() {
+  if (mpFiles) return mpFiles;
   const ok = await api('/api/mediapipe').catch(() => ({ ready: false, missing: ['the bundle'] }));
+  mpHave = ok.has || {};
   if (!ok.ready) {
-    setStatus('motion capture needs its bundle — run install.bat (' + (ok.missing || []).join(', ') + ')', 'bad');
+    setStatus('capture needs its bundle — run install.bat (' + (ok.missing || []).join(', ') + ')', 'bad');
     return null;
   }
+  mpV = await import('/vendor/mediapipe/vision_bundle.mjs');
+  mpFiles = await mpV.FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
+  return mpFiles;
+}
+async function poseLoad() {
+  if (poseKit) return poseKit;
+  const files = await mpBase(); if (!files) return null;
   try {
-    const V = await import('/vendor/mediapipe/vision_bundle.mjs');
-    const files = await V.FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
-    poseKit = await V.PoseLandmarker.createFromOptions(files, {
+    poseKit = await mpV.PoseLandmarker.createFromOptions(files, {
       baseOptions: { modelAssetPath: '/vendor/mediapipe/pose_landmarker_full.task', delegate: 'GPU' },
       runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5 });
     return poseKit;
@@ -7061,6 +7219,57 @@ async function poseLoad() {
     return null;
   }
 }
+// Hands and face are the same story one model down: loaded the first time they are switched on,
+// never on open, and only if install.bat has fetched them.
+async function markLoad(kind) {
+  if (kind === 'hands' && handKit) return handKit;
+  if (kind === 'face' && faceKit) return faceKit;
+  const files = await mpBase(); if (!files) return null;
+  if (!mpHave[kind === 'hands' ? 'hand' : 'face']) {
+    setStatus(`the ${kind} model is not here yet — run install.bat to fetch it`, 'bad');
+    return null;
+  }
+  try {
+    if (kind === 'hands')
+      handKit = await mpV.HandLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: '/vendor/mediapipe/hand_landmarker.task', delegate: 'GPU' },
+        runningMode: 'VIDEO', numHands: 2 });
+    else
+      faceKit = await mpV.FaceLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: '/vendor/mediapipe/face_landmarker.task', delegate: 'GPU' },
+        runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: false });
+      const F = mpV.FaceLandmarker;
+      faceWeb = { tess: F.FACE_LANDMARKS_TESSELATION, oval: F.FACE_LANDMARKS_FACE_OVAL,
+                  lips: F.FACE_LANDMARKS_LIPS,
+                  rEye: F.FACE_LANDMARKS_RIGHT_EYE, rBrow: F.FACE_LANDMARKS_RIGHT_EYEBROW,
+                  rIris: F.FACE_LANDMARKS_RIGHT_IRIS,
+                  lEye: F.FACE_LANDMARKS_LEFT_EYE, lBrow: F.FACE_LANDMARKS_LEFT_EYEBROW,
+                  lIris: F.FACE_LANDMARKS_LEFT_IRIS };
+    return kind === 'hands' ? handKit : faceKit;
+  } catch (e) {
+    setStatus(`could not start the ${kind} model: ` + (e.message || e), 'bad');
+    return null;
+  }
+}
+function paintMarks() {
+  const box = $('mocapMarks'); if (!box) return;
+  for (const b of box.children) {
+    const on = b.dataset.mp === 'hands' ? !!state.mpHands : !!state.mpFace;
+    const have = !!mpHave[b.dataset.mp === 'hands' ? 'hand' : 'face'];
+    b.classList.toggle('on', on);
+    b.classList.toggle('gone', !have);
+    b.title = !have ? 'run install.bat to fetch this model'
+      : b.dataset.mp === 'hands' ? 'track both hands: 21 points each, drawn for the net the way OpenPose draws a hand'
+      : 'track the face mesh: points for the net, and something to perform against';
+  }
+}
+$('mocapMarks').onclick = async e => {
+  const kind = e.target.dataset.mp; if (!kind) return;
+  const key = kind === 'hands' ? 'mpHands' : 'mpFace';
+  if (!state[key] && !await markLoad(kind)) { paintMarks(); return; }
+  state[key] = !state[key];
+  paintMarks(); save();
+};
 // A detection a frame, as fast as the camera and the card allow. The landmarks are kept while a
 // take is rolling, stamped with where in the take they are -- that list IS the performance, and
 // the marker video is only one way of looking at it.
@@ -7072,18 +7281,31 @@ function poseLoop() {
     cv.width = v.videoWidth || 640; cv.height = v.videoHeight || 360;
   }
   poseBusy = true;
+  const now = performance.now();
   try {
-    const res = poseKit.detectForVideo(v, performance.now());
-    poseLast = cocoFromBlaze(res?.landmarks?.[0]);
-    if (mocapRolling() && poseLast)
-      poseTrack.push({ t: Math.round(performance.now() - poseT0), p: poseLast.map(q =>
-        q ? [+q.x.toFixed(4), +q.y.toFixed(4), +q.v.toFixed(3)] : null) });
-  } catch (e) { poseLast = null; }
+    mpLast.body = poseKit.detectForVideo(v, now)?.landmarks?.[0] || null;
+    poseLast = mpLast.coco = cocoFromBlaze(mpLast.body);
+    mpLast.hands = state.mpHands && handKit ? (handKit.detectForVideo(v, now).landmarks || null) : null;
+    mpLast.face = state.mpFace && faceKit ? (faceKit.detectForVideo(v, now).faceLandmarks?.[0] || null) : null;
+    // The track keeps the body and the hands -- small enough to retime, mirror or hand to a cloud
+    // workflow. The face is 478 points a frame; it travels in the marker video instead.
+    if (mocapRolling() && poseLast) {
+      const fix = q => q ? [+q.x.toFixed(4), +q.y.toFixed(4), +(q.v ?? q.visibility ?? 1).toFixed(3)] : null;
+      const beat = { t: Math.round(now - poseT0), p: poseLast.map(fix) };
+      if (mpLast.hands && mpLast.hands.length) beat.h = mpLast.hands.map(hand => hand.map(fix));
+      poseTrack.push(beat);
+    }
+  } catch (e) { poseLast = mpLast.body = mpLast.coco = mpLast.hands = mpLast.face = null; }
   poseBusy = false;
-  drawPose(cv.getContext('2d'), poseLast, cv.width, cv.height, { black: !!state.mocapSolo });
+  const ctx = cv.getContext('2d');
+  drawMarks(ctx, mpLast, cv.width, cv.height, { black: !!state.mocapSolo });
+  cropGuide(ctx, cv.width, cv.height);              // where the render's frame falls on the camera
+  drawNetMarks(mpLast, cv.width, cv.height);        // the net's own canvas, whatever the view shows
 }
 function poseStop() { cancelAnimationFrame(poseRaf); poseRaf = 0; poseLast = null;
-  const cv = $('mocapOver'); cv?.getContext('2d').clearRect(0, 0, cv.width, cv.height); }
+  mpLast = { body: null, coco: null, hands: null, face: null };
+  const cv = $('mocapOver'); cv?.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  if (markCv) markCv.getContext('2d').clearRect(0, 0, markCv.width, markCv.height); }
 
 async function mocapOpen() {
   if (mocapStream) return true;
@@ -7103,7 +7325,14 @@ async function mocapOpen() {
   $('mocapView').classList.remove('off');
   $('mocapRec').hidden = false;
   mocapSay('ready');
-  if (await poseLoad()) { $('mocapSolo').hidden = false; paintSolo(); if (!poseRaf) poseLoop(); }
+  if (await poseLoad()) {
+    $('mocapSolo').hidden = false; $('mocapMarks').hidden = false; paintSolo();
+    // Switched on last time: load them before the first frame rather than on the first press.
+    if (state.mpHands) await markLoad('hands');
+    if (state.mpFace) await markLoad('face');
+    paintMarks();
+    if (!poseRaf) poseLoop();
+  }
   return true;
 }
 function mocapClose() {
@@ -7113,6 +7342,7 @@ function mocapClose() {
   mocapStream = null;
   $('mocapCam').srcObject = null;
   $('mocapSolo').hidden = true;
+  $('mocapMarks').hidden = true;
   $('mocapView').classList.remove('lone');
   $('mocapView').classList.add('off');
   $('mocapRec').hidden = true;
@@ -7132,7 +7362,8 @@ function mocapBegin() {
   mocapTape = new MediaRecorder(mocapStream, type ? { mimeType: type } : undefined);
   mocapTape.ondataavailable = e => { if (e.data && e.data.size) mocapBits.push(e.data); };
   mocapTape.onstop = mocapKeep;
-  markTape = new MediaRecorder($('mocapOver').captureStream(30), mtype ? { mimeType: mtype } : undefined);
+  drawNetMarks(mpLast, $('mocapCam').videoWidth || 640, $('mocapCam').videoHeight || 360);
+  markTape = new MediaRecorder(markCv.captureStream(30), mtype ? { mimeType: mtype } : undefined);
   markTape.ondataavailable = e => { if (e.data && e.data.size) markBits.push(e.data); };
   markDone = new Promise(done => { markTape.onstop = () => done(new Blob(markBits, { type: markTape?.mimeType || 'video/webm' })); });
   markTape.start(250);
