@@ -272,6 +272,22 @@ def unpack(run_id: str) -> bool:
     return any(fdir.glob("*.png"))
 
 
+def unpack_at(path: str | Path) -> bool:
+    """Put back the frames of whichever run a path inside .work belongs to.
+
+    Things that point into a run's working folder outlive the folder: the Refine panel hands the
+    page a frames/ path and the page sends it back whenever you press Render, and by then three
+    other runs may have been opened. The path says which run it is -- .work/<id>/... -- so the
+    answer is to unpack that run rather than to tell you the frames are gone.
+    """
+    try:
+        rel = Path(path).resolve().relative_to(WORK.resolve())
+    except (ValueError, OSError, TypeError):
+        return False
+    rid = rel.parts[0] if rel.parts else ""
+    return unpack(rid) if rid.isdigit() else False
+
+
 WORK_KEEP = 3           # how many finished runs stay unpacked: the one you are on, and a step back
 
 
@@ -308,7 +324,13 @@ def _trim_work(keep: str = "") -> None:
             mine = [(e.stat().st_mtime, e.name, Path(e.path)) for e in it if e.is_dir() and e.name.isdigit()]
     except OSError:
         return
-    spare = [m for m in mine if m[1] != str(keep) and is_flat(m[1])]
+    # Only a cache may go, and a folder is a cache only if everything in it can be made again.
+    # A folder whose run has no file is a render that never finished, and its frames are the only
+    # copy. A folder holding post/ is an enhance at work, or its finished output waiting to be
+    # promoted to a run of its own -- also the only copy. Everything else is frames unpacked from
+    # the mp4 sitting beside it, and a path into one that has gone is answered by unpack_at.
+    spare = [m for m in mine
+             if m[1] != str(keep) and is_flat(m[1]) and not (m[2] / "post").exists()]
     spare.sort(reverse=True)
     for _, _, path in spare[max(0, WORK_KEEP - 1):]:
         shutil.rmtree(path, ignore_errors=True)

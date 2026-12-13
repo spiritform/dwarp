@@ -146,6 +146,10 @@ def start(run_dir: Path, batch: str, *, fps: float, smooth: int, upscaler_path: 
         say(job, f"{' + '.join(bits)} on your card · {len(frames)} frames "
                  f"→ {(len(frames) - 1) * smooth + 1} at {out_fps:g} fps")
         _jobs[job["id"]] = job
+    # The output folder is made now rather than when the first frame lands: it is what marks this
+    # run's working folder as holding something that is not a cache, and the unpacked frames of
+    # other runs are thinned the moment one of them is opened.
+    (run_dir / "post").mkdir(parents=True, exist_ok=True)
     threading.Thread(target=_run, args=(job, frames, run_dir / "post" / name, out_fps, smooth,
                                         upscaler_path, scale, interp), daemon=True).start()
     return job
@@ -181,6 +185,7 @@ def start_cloud(run_dir: Path, wid: str, params: dict | None = None, *, batch: s
             "started": time.time(), "cancel": False,
         }
         _jobs[job["id"]] = job
+    (run_dir / "post").mkdir(parents=True, exist_ok=True)   # claimed now; see start() above
     threading.Thread(target=_guarded, args=(_run_cloud, job, run_dir, w["id"], values, name),
                      daemon=True).start()
     return job

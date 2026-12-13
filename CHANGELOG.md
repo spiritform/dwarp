@@ -9,6 +9,16 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   first write now, and the one write that did not go through that helper was the composite of the
   stack itself, which is the only thing that writes the source frames when there are layers. It
   makes its own folder.
+- **Nothing that points into a run's working folder can be caught out by it.** Those frames are a
+  cache of the mp4 beside them and are thinned when another run is opened, and two things held a
+  path into one across that: **Refine**, which is handed a `frames/` folder when its panel opens
+  and sends it back whenever you press Render, and an **enhance**, whose output is written inside
+  the run it came from and is the only copy until it becomes a run of its own. A render whose
+  source is a path in there now puts those frames back rather than failing on them, and the
+  thinning leaves alone any folder holding an enhance -- which an enhance now claims when it is
+  queued rather than when it first writes. Everything else a panel can point at (a style ref, a
+  colour ref, a layer, a Shape, a reference picture, a drawn noise or pulse or mask, a motion
+  track) was already copied into `inputs/` when it was dropped, and never pointed into a run.
 - **A gif in a picture slot draws again.** A gif is a video in DWARP -- dropped on Source it is a
   clip -- but it is also a picture, and the style ref, the colour ref and the layers all take one.
   They showed a broken-picture icon over a file that was perfectly fine, because the endpoint that

@@ -741,6 +741,11 @@ def build_app() -> FastAPI:
         body = await request.json()
         job, meta = body.get("job") or {}, body.get("meta") or {}
         job["embeddings_dir"] = embedding_dirs()   # names typed in a prompt load from here
+        # Refine paints a run's own frames again, so its source is a folder inside .work -- which
+        # is a cache of the run's file and may have been thinned since the panel was opened. Put
+        # them back before the source is checked for, rather than failing on a path that is only
+        # missing in the sense that nobody has asked for it lately.
+        runs.unpack_at(job.get("video") or "")
         if job.get("lora") and not os.path.isfile(job["lora"]):
             raise HTTPException(422, detail=[{"message": f"LoRA not found: {job['lora']!r}"}])
         if job.get("family") in ("comfy", "h3"):
