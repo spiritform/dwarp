@@ -22,6 +22,9 @@ set "POSE_SHA=5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"
 REM The face mesh, for the face switch in Capture: 478 points, tracked live, not detected after.
 set "FACE_URL=https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 set "FACE_SHA=64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+REM Both hands, 21 points each, for the hands switch.
+set "HAND_URL=https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+set "HAND_SHA=fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
 REM PyTorch CUDA build. cu128 needs an NVIDIA driver from 2025 or newer.
 set "TORCH_INDEX=https://download.pytorch.org/whl/cu128"
 REM -------------------------------------------------------------------------------
@@ -86,7 +89,7 @@ if errorlevel 1 (
 )
 %FETCH% -Url "%RIFE_URL%" -Sha256 %RIFE_SHA% -Dest "models\rife\rife49.pth" || goto :fail
 REM Capture: the MediaPipe landmarker and its models, unpacked into vendor\mediapipe.
-echo   Capture (MediaPipe): the landmarker, the pose model and the face mesh
+echo   Capture (MediaPipe): the landmarker, and the pose, face and hand models
 if not exist "vendor\mediapipe\vision_bundle.mjs" (
     %FETCH% -Url "%MP_URL%" -Sha256 %MP_SHA% -Dest "tools\tasks-vision.tgz" || goto :fail
     if not exist "vendor\mediapipe\wasm" mkdir "vendor\mediapipe\wasm"
@@ -99,6 +102,7 @@ if not exist "vendor\mediapipe\vision_bundle.mjs" (
 )
 %FETCH% -Url "%POSE_URL%" -Sha256 %POSE_SHA% -Dest "vendor\mediapipe\pose_landmarker_full.task" || goto :fail
 %FETCH% -Url "%FACE_URL%" -Sha256 %FACE_SHA% -Dest "vendor\mediapipe\face_landmarker.task" || goto :fail
+%FETCH% -Url "%HAND_URL%" -Sha256 %HAND_SHA% -Dest "vendor\mediapipe\hand_landmarker.task" || goto :fail
 REM Depth for DepthDiff (and the depth ControlNet hints). Other models, like the SD 2.1 ControlNets,
 REM download on first use.
 "%PY%" "%~dp0scripts\fetch_depth.py" || goto :fail

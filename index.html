@@ -969,6 +969,9 @@
   /* The camera over the stage: the picture as big as the room allows, markers drawn on top. */
   .camstage { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
               padding: 20px; background: var(--bg); }
+  /* A class that sets display beats the hidden attribute, and this one covers the whole stage:
+     without this line the stage is a blank rectangle the moment the camera view exists. */
+  .camstage[hidden] { display: none; }
   /* Both are the camera's own shape, so letterboxing each the same way lands the markers exactly
      on the picture, at whatever size the stage happens to be -- no sizing maths to get wrong. */
   .camstage .hold { position: relative; width: 100%; height: 100%; }
@@ -1608,8 +1611,7 @@
       <b class="band" id="mocapBand">camera off</b><i class="dot"></i></div>
     <div class="mocap-row" id="mocapTools" hidden>
       <button id="mocapSolo" title="markers alone"></button>
-      <button data-mp="hands">hands</button><button data-mp="face">face</button>
-      <button id="mocapBig" title="show the camera on the stage">big</button>
+      <button data-mp="pose">pose</button><button data-mp="hands">hands</button><button data-mp="face">face</button>
     </div>
     <div class="clip-empty slim" id="mocapRec" hidden>record</div>
     <div id="mocapTakes"></div>
@@ -7061,16 +7063,25 @@ function drawMarks(c, mp, w, h, { black = false } = {}) {
   // Points it cannot actually see are still guessed, off the edge of the frame and all -- drawing
   // them is how an overlay grows legs the performer does not have in shot.
   const seen = p => p && (p.visibility ?? 1) >= 0.5;
-  const dots = (pts, edges, dot, size) => {
+  const dots = (pts, edges, dot, size, skip) => {
     if (!pts) return;
+    const out = i => skip && skip.has(i);
     c.strokeStyle = '#19d44a'; c.lineWidth = line; c.lineCap = 'round';
     for (const [a, b] of edges) {
+      if (out(a) || out(b)) continue;
       const p = pts[a], q = pts[b]; if (!seen(p) || !seen(q)) continue;
       c.beginPath(); c.moveTo(p.x * w, p.y * h); c.lineTo(q.x * w, q.y * h); c.stroke();
     }
     c.fillStyle = dot;
-    for (const p of pts) { if (!seen(p)) continue; c.beginPath(); c.arc(p.x * w, p.y * h, size, 0, 7); c.fill(); }
+    pts.forEach((p, i) => { if (out(i) || !seen(p)) return; c.beginPath(); c.arc(p.x * w, p.y * h, size, 0, 7); c.fill(); });
   };
+  // The body model carries a face (nose, eyes, ears, mouth) and a stub of each hand. With the face
+  // mesh or the hand model running, those are the same features said worse, drawn over the top of
+  // the better ones -- so whichever model owns a part of the body, the body's own version steps
+  // aside. BLAZE_FACE is points 0-10, BLAZE_PAW the finger stubs 17-22.
+  const hide = new Set();
+  if (mp.face) for (let i = 0; i <= 10; i++) hide.add(i);
+  if (mp.hands && mp.hands.length) for (let i = 17; i <= 22; i++) hide.add(i);
   // The face first and faintest, so the body's markers sit on top of it rather than in it: the
   // mesh as a web, then the features over it, which is MediaPipe's own way of showing a face.
   if (mp.face && faceWeb) {
@@ -7094,7 +7105,7 @@ function drawMarks(c, mp, w, h, { black = false } = {}) {
     for (const p of mp.face) { c.beginPath(); c.arc(p.x * w, p.y * h, r * 0.34, 0, 7); c.fill(); }
   }
   for (const hand of mp.hands || []) dots(hand, HAND_EDGES, '#ff2b2b', r * 0.8);
-  dots(mp.body, BLAZE_EDGES, '#ff2b2b', r);
+  dots(mp.body, BLAZE_EDGES, '#ff2b2b', r, hide);
   c.restore();
 }
 // One drawing, three homes: the live overlay, the marker video written at render size, and the
@@ -7215,7 +7226,7 @@ var poseBusy = false, poseRaf = 0, poseLast = null, poseTrack = [], poseT0 = 0;
 // each for as many as two hands, and the face mesh. coco is the same body said in COCO-18, which
 // is the only part of it the ControlNet has words for.
 var mpLast = { body: null, coco: null, hands: null, face: null };
-var mpV = null, mpFiles = null, mpHave = {};
+var mpV = null, mpFiles = null, mpHave = {}, mpAsked = {};
 // Which points join to which, straight off the model's own tables -- the mesh, the oval, the lips,
 // an eye, a brow and an iris a side. Filled in when the face model loads.
 var faceWeb = null;
@@ -7256,22 +7267,25 @@ async function markLoad(kind) {
     return null;
   }
   try {
-    if (kind === 'hands')
+    if (kind === 'hands') {
       handKit = await mpV.HandLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vendor/mediapipe/hand_landmarker.task', delegate: 'GPU' },
         runningMode: 'VIDEO', numHands: 2 });
-    else
-      faceKit = await mpV.FaceLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: '/vendor/mediapipe/face_landmarker.task', delegate: 'GPU' },
-        runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: false });
-      const F = mpV.FaceLandmarker;
-      faceWeb = { tess: F.FACE_LANDMARKS_TESSELATION, oval: F.FACE_LANDMARKS_FACE_OVAL,
-                  lips: F.FACE_LANDMARKS_LIPS,
-                  rEye: F.FACE_LANDMARKS_RIGHT_EYE, rBrow: F.FACE_LANDMARKS_RIGHT_EYEBROW,
-                  rIris: F.FACE_LANDMARKS_RIGHT_IRIS,
-                  lEye: F.FACE_LANDMARKS_LEFT_EYE, lBrow: F.FACE_LANDMARKS_LEFT_EYEBROW,
-                  lIris: F.FACE_LANDMARKS_LEFT_IRIS };
-    return kind === 'hands' ? handKit : faceKit;
+      setStatus('hands: tracking');
+      return handKit;
+    }
+    faceKit = await mpV.FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: '/vendor/mediapipe/face_landmarker.task', delegate: 'GPU' },
+      runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: false });
+    const F = mpV.FaceLandmarker;
+    faceWeb = { tess: F.FACE_LANDMARKS_TESSELATION, oval: F.FACE_LANDMARKS_FACE_OVAL,
+                lips: F.FACE_LANDMARKS_LIPS,
+                rEye: F.FACE_LANDMARKS_RIGHT_EYE, rBrow: F.FACE_LANDMARKS_RIGHT_EYEBROW,
+                rIris: F.FACE_LANDMARKS_RIGHT_IRIS,
+                lEye: F.FACE_LANDMARKS_LEFT_EYE, lBrow: F.FACE_LANDMARKS_LEFT_EYEBROW,
+                lIris: F.FACE_LANDMARKS_LEFT_IRIS };
+    setStatus('face: tracking');
+    return faceKit;
   } catch (e) {
     setStatus(`could not start the ${kind} model: ` + (e.message || e), 'bad');
     return null;
@@ -7280,15 +7294,17 @@ async function markLoad(kind) {
 function paintMarks() {
   const box = $('mocapTools'); if (!box) return;
   for (const b of box.querySelectorAll('[data-mp]')) {
-    const on = b.dataset.mp === 'hands' ? !!state.mpHands : !!state.mpFace;
+    const k = b.dataset.mp;
+    const on = k === 'pose' ? state.mpPose !== false : k === 'hands' ? !!state.mpHands : !!state.mpFace;
     // Before the camera has ever been on, nothing has asked the server which models are here, and
     // a switch greyed on a guess is worse than one that says so when you press it.
     const known = Object.keys(mpHave).length > 0;
-    const have = !known || !!mpHave[b.dataset.mp === 'hands' ? 'hand' : 'face'];
+    const have = k === 'pose' || !known || !!mpHave[k === 'hands' ? 'hand' : 'face'];
     b.classList.toggle('on', on);
     b.classList.toggle('gone', !have);
     b.title = !have ? 'run install.bat to fetch this model'
-      : b.dataset.mp === 'hands' ? 'track both hands: 21 points each, drawn for the net the way OpenPose draws a hand'
+      : k === 'pose' ? 'track the body: 33 points, and the skeleton the pose net reads'
+      : k === 'hands' ? 'track both hands: 21 points each, drawn for the net the way OpenPose draws a hand'
       : 'track the face mesh: points for the net, and something to perform against';
   }
 }
@@ -7303,10 +7319,17 @@ function poseLoop() {
   if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) {
     cv.width = v.videoWidth || 640; cv.height = v.videoHeight || 360;
   }
+  // A switch can be on from a past session while its model is not loaded -- the camera was off when
+  // it was pressed, or the model arrived later. Rather than drawing nothing for ever, the loop asks
+  // for it once and carries on; markLoad says so in the status line either way.
+  if (state.mpHands && !handKit && !mpAsked.hands) { mpAsked.hands = 1; markLoad('hands'); }
+  if (state.mpFace && !faceKit && !mpAsked.face) { mpAsked.face = 1; markLoad('face'); }
   poseBusy = true;
   const now = performance.now();
   try {
-    mpLast.body = poseKit.detectForVideo(v, now)?.landmarks?.[0] || null;
+    // pose off is a face or a pair of hands on their own: nothing to detect, and nothing for the
+    // skeleton to be drawn from, here or on the net's canvas.
+    mpLast.body = state.mpPose === false ? null : (poseKit.detectForVideo(v, now)?.landmarks?.[0] || null);
     poseLast = mpLast.coco = cocoFromBlaze(mpLast.body);
     mpLast.hands = state.mpHands && handKit ? (handKit.detectForVideo(v, now).landmarks || null) : null;
     mpLast.face = state.mpFace && faceKit ? (faceKit.detectForVideo(v, now).faceLandmarks?.[0] || null) : null;
@@ -7354,13 +7377,13 @@ async function mocapOpen() {
   v.srcObject = mocapStream; v.muted = true;
   $('mocapView').classList.remove('off');
   $('mocapRec').hidden = false;
-  mocapSay('ready');
+  mocapSay('');
   if (await poseLoad()) {
     $('mocapTools').hidden = false; paintSolo();
     // Switched on last time: load them before the first frame rather than on the first press.
     if (state.mpHands) await markLoad('hands');
     if (state.mpFace) await markLoad('face');
-    paintMarks(); paintCamStage();
+    paintMarks(); setControlTabs(); paintCamStage();
     if (!poseRaf) poseLoop();
   }
   return true;
@@ -7368,10 +7391,13 @@ async function mocapOpen() {
 function mocapClose() {
   if (mocapRolling()) mocapEnd();
   poseStop();
+  mpAsked = {};
   mocapStream?.getTracks().forEach(t => t.stop());
   mocapStream = null;
   $('mocapCam').srcObject = null;
   $('mocapTools').hidden = true;
+  setControlTabs();                      // the Capture tab goes with the camera
+  if (view === 'cam') { const b = [...$('view').children].find(x => x.dataset.v === view); b?.click(); }
   paintCamStage();
   $('mocapView').classList.remove('lone');
   $('mocapView').classList.add('off');
@@ -7420,7 +7446,7 @@ async function mocapKeep() {
   const secs = (performance.now() - mocapT0) / 1000;
   const blob = new Blob(mocapBits, { type: mocapTape?.mimeType || 'video/webm' });
   mocapBits = []; mocapTape = null;
-  if (!blob.size) { mocapSay('ready'); return setStatus('nothing recorded', 'bad'); }
+  if (!blob.size) { mocapSay(''); return setStatus('nothing recorded', 'bad'); }
   mocapSay('saving\u2026');
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const name = `take-${stamp}.webm`;
@@ -7483,13 +7509,12 @@ function renderMocap() {
       : t.posed ? `${t.posed} pose` : 'video'}</span></div>`).join('');
 }
 // The eye the layer cards use, for the same question: is the picture under this showing or not.
-// The camera on the stage: only while it is on, only on Source, only when asked for. The stage
-// itself is left alone -- this sits over it, so nothing that rebuilds the stage has to know.
-function camStageOn() { return !!mocapStream && view === 'src' && !!state.mocapBig; }
+// The camera on the stage: its own tab, there while the camera is. The stage itself is left alone
+// -- this sits over it, so nothing that rebuilds the stage has to know about it.
+function camStageOn() { return !!mocapStream && view === 'cam'; }
 function paintCamStage() {
   const box = $('camStage'), on = camStageOn();
   box.hidden = !on;
-  $('mocapBig')?.classList.toggle('on', !!state.mocapBig);
   const v = $('camBig');
   if (on && v.srcObject !== mocapStream) v.srcObject = mocapStream;
   if (!on && v.srcObject) v.srcObject = null;
@@ -7503,13 +7528,9 @@ function paintSolo() {
   $('camStage').classList.toggle('lone', on);
 }
 $('mocapSolo').onclick = () => { state.mocapSolo = !state.mocapSolo; save(); paintSolo(); };
-$('mocapBig').onclick = () => {
-  state.mocapBig = !state.mocapBig;
-  if (state.mocapBig && view !== 'src') { const b = [...$('view').children].find(x => x.dataset.v === 'src'); b?.click(); }
-  save(); paintCamStage();
-};
 $('mocapTools').onclick = async e => {
   const kind = e.target.dataset.mp; if (!kind) return;
+  if (kind === 'pose') { state.mpPose = state.mpPose === false; paintMarks(); save(); return; }
   const key = kind === 'hands' ? 'mpHands' : 'mpFace';
   if (!state[key] && !await markLoad(kind)) { paintMarks(); return; }
   state[key] = !state[key];
@@ -9858,13 +9879,17 @@ function setControlTabs(layers = runLayers) {
   const entries = dd ? (hasSrc && state.dd.src !== 'off' ? [['mask', 'Diff']] : [])
                      : (noRun ? [] : layers.filter(l => (l.id !== 'control_diff' || state.t2v) && l.id !== 'control_shape' && l.id !== 'control_qr').map(l => [l.id, l.label]));   // no live Diff without a clip
   if (state.shape && !adOn() && !isH3()) entries.push(['shape', 'Shape']);   // ADiff and H3 don't use the Shape: no tab for it
+  // While the camera is on it is an input like the clip, so it gets a tab beside Source rather
+  // than a button somewhere else asking for the stage.
+  if (mocapStream) entries.unshift(['cam', 'Capture']);
   controlTabs = Object.fromEntries(entries);
   $('view').querySelectorAll('[data-ctl]').forEach(b => b.remove());
   for (const [id, label] of [...entries].reverse())   // after Source: source, hints, output, split
     $('view').querySelector('[data-v="src"]').insertAdjacentHTML('afterend', `<button data-v="${id}" data-ctl>${label}</button>`);
   $('view').querySelector('[data-v="out"]').hidden = noRun;
   $('view').querySelector('[data-v="split"]').hidden = noRun;
-  if (((view.startsWith('control_') || view === 'mask' || view === 'shape') && !controlTabs[view]) || (noRun && (view === 'out' || view === 'split')))
+  if (((view.startsWith('control_') || view === 'mask' || view === 'shape') && !controlTabs[view])
+      || (view === 'cam' && !mocapStream) || (noRun && (view === 'out' || view === 'split')))
     view = noRun ? 'src' : 'out';
   [...$('view').children].forEach(b => b.classList.toggle('on', b.dataset.v === view));
   applyView();
@@ -9900,7 +9925,9 @@ $('view').onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
   const wasClip = clipMode(); view = v;
   [...$('view').children].forEach(b => b.classList.toggle('on', b === e.target));
-  stopPlay(); carryPlayhead(wasClip); applyView(); setupTransport(); paintCamStage();
+  stopPlay();
+  if (v === 'cam') return paintCamStage();   // the camera over the stage; nothing underneath moves
+  carryPlayhead(wasClip); applyView(); setupTransport(); paintCamStage();
   if (shapeMode()) return showShape();
   if (!viewRun && !clipMode() && !picMode() && !stackSrc()) return clearStage();   // off the Shape tab, no source: the placeholder
   // Source in Text -> Video is the stack, not the run's own first frame: the tab means the input

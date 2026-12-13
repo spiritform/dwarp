@@ -72,9 +72,10 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 - **The capture controls come off the picture, and the picture can take the stage.** Solo, hands
   and face were marks on the camera view, covering the performer in a 290 px panel — they are a
-  row under it now, with **big** beside them: the camera at stage size on the Source tab, markers
-  and crop guide drawn over it at that size. A face mesh is 2556 lines; in the panel it is a
-  smudge, and on the stage it is a face.
+  row under it now. The camera gets a **Capture** tab beside Source for as long as it is on —
+  it is an input like the clip, so it is a tab, not a button asking for the stage — and there
+  it is drawn at stage size, markers and crop guide and all. A face mesh is 2556 lines; in the
+  panel it is a smudge, and on the stage it is a face. The tab leaves when the camera does.
 
 - **A 16:9 capture into a square render is cropped, not squashed — and you can see the crop
   while you perform.** A guidance clip used to be fitted into the frame: the whole 16:9 picture
@@ -90,6 +91,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   even when you drop the footage half on it. The card's band says which you are getting: **MARKERS**
   when the landmarks are being drawn, **ESTIMATED** when there is nothing to read but pixels.
 
+- **Three switches, and whichever model owns a part of the body wins it.** pose, hands and face,
+  each tracked only when it is on. The body model carries a face of its own — nose, eyes, ears,
+  mouth — and a stub of each hand, which with the face mesh or the hand model running are the
+  same features said worse, scribbled over the top of the better ones. Those points now step aside
+  for the model that has them properly. pose off is a face, or a pair of hands, on their own.
+
 - **Hands and a face, if the performance has them.** Two switches on the picture, off until asked,
   because each is another model looking at every frame. Hands are 21 points each, drawn for the net
   the way OpenPose draws a hand: a hue a finger, which is how the net tells a thumb from a little
@@ -97,7 +104,7 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   picked out the way MediaPipe picks them out, so there is something to act against. The net is
   handed the contours of that mesh instead — jaw, brows, eyes, lips, about 136 points —
   because OpenPose's face is roughly seventy points on the features, and the whole mesh drawn out
-  reads as a ball of dots where a head should be. install.bat fetches the face model. The take's track
+  reads as a ball of dots where a head should be. install.bat fetches both models. The take's track
   keeps the body and the hands, small enough to retime or mirror or hand to a cloud workflow; the
   face is 478 points a frame and travels in the marker video instead.
 
