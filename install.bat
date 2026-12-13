@@ -70,7 +70,7 @@ echo [4/6] DWARP packages
 "%UV%" pip install --python "%PY%" -r requirements.txt || goto :fail
 
 echo.
-echo [5/6] ffmpeg, RIFE weights and the DepthDiff depth model
+echo [5/6] ffmpeg, RIFE weights, the depth model and the Capture models
 where ffmpeg >nul 2>nul
 if errorlevel 1 (
     if not exist "tools\ffmpeg\bin\ffmpeg.exe" (
@@ -85,7 +85,8 @@ if errorlevel 1 (
     echo   ffmpeg found on PATH
 )
 %FETCH% -Url "%RIFE_URL%" -Sha256 %RIFE_SHA% -Dest "models\rife\rife49.pth" || goto :fail
-REM Motion Capture: the landmarker and its model, unpacked into vendor\mediapipe.
+REM Capture: the MediaPipe landmarker and its models, unpacked into vendor\mediapipe.
+echo   Capture (MediaPipe): the landmarker, the pose model and the face mesh
 if not exist "vendor\mediapipe\vision_bundle.mjs" (
     %FETCH% -Url "%MP_URL%" -Sha256 %MP_SHA% -Dest "tools\tasks-vision.tgz" || goto :fail
     if not exist "vendor\mediapipe\wasm" mkdir "vendor\mediapipe\wasm"

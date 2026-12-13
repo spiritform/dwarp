@@ -955,15 +955,26 @@
                       padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px;
                       background: rgba(10,10,12,.66); color: var(--dim); cursor: pointer; }
   .mocap-view .solo:hover { background: rgba(10,10,12,.9); color: var(--text); }
-  /* What else to track, on the picture it is tracked in. Off until asked: each one is another
-     model watching every frame, and hands and a face are not in every performance. */
-  .mocap-view .marks { position: absolute; right: 8px; top: 8px; z-index: 2; display: flex; gap: 4px; }
-  .mocap-view .marks button { height: 26px; padding: 0 9px; border-radius: var(--radius-sm);
-            background: rgba(10,10,12,.72); color: var(--dim); font-size: 10px; font-weight: 700;
-            letter-spacing: .06em; text-transform: uppercase; }
-  .mocap-view .marks button:hover { color: var(--text); }
-  .mocap-view .marks button.on { background: var(--accent); color: #fff; }
-  .mocap-view .marks button.gone { opacity: .4; }
+  /* What to track and how to look at it, in a row under the picture rather than on top of it:
+     controls over a camera cover the performer, which is the one thing the panel is for. */
+  .mocap-row { display: flex; gap: 2px; margin-top: 6px; border-radius: var(--radius); overflow: hidden; }
+  /* The same button the camera / off switch is made of, because it is the same kind of switch. */
+  .mocap-row button { flex: 1 1 0; border: 0; padding: 7px 0; cursor: pointer; display: grid;
+            place-items: center; background: #2b2a31; color: var(--dim); font: inherit; }
+  .mocap-row button:hover { color: var(--text); }
+  .mocap-row button.on { background: #3b3a42; color: var(--text); }
+  .mocap-row button.gone { opacity: .45; }
+  .mocap-row #mocapSolo { flex: 0 0 40px; }
+  .mocap-row #mocapSolo svg { width: 15px; height: 15px; }
+  /* The camera over the stage: the picture as big as the room allows, markers drawn on top. */
+  .camstage { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+              padding: 20px; background: var(--bg); }
+  /* Both are the camera's own shape, so letterboxing each the same way lands the markers exactly
+     on the picture, at whatever size the stage happens to be -- no sizing maths to get wrong. */
+  .camstage .hold { position: relative; width: 100%; height: 100%; }
+  .camstage video, .camstage canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+                                      object-fit: contain; }
+  .camstage.lone video { visibility: hidden; }
   .mocap-view .solo svg { width: 15px; height: 15px; }
   .mocap-view.lone video { visibility: hidden; }
   .mocap-view .dot { position: absolute; right: 8px; top: 8px; width: 9px; height: 9px;
@@ -1594,9 +1605,12 @@
     <div class="mocap-view off" id="mocapView">
       <video id="mocapCam" autoplay muted playsinline></video>
       <canvas id="mocapOver"></canvas>
-      <button class="solo" id="mocapSolo" hidden></button>
-      <span class="marks" id="mocapMarks" hidden><button data-mp="hands">hands</button><button data-mp="face">face</button></span>
       <b class="band" id="mocapBand">camera off</b><i class="dot"></i></div>
+    <div class="mocap-row" id="mocapTools" hidden>
+      <button id="mocapSolo" title="markers alone"></button>
+      <button data-mp="hands">hands</button><button data-mp="face">face</button>
+      <button id="mocapBig" title="show the camera on the stage">big</button>
+    </div>
     <div class="clip-empty slim" id="mocapRec" hidden>record</div>
     <div id="mocapTakes"></div>
     </div></div>
@@ -1688,6 +1702,14 @@
     <span class="barbtns"><button class="logbtn logstat" id="logBtn"><span class="status" id="status"><span class="dot"></span><span id="statusText">idle</span></span></button><span class="logbtn gpuchip" id="gpuChip" hidden><span class="gpulab">GPU</span><span class="gpubar"><i id="gpuFill"></i></span><span id="gpuText"></span><span class="gpupop" id="gpuPop"></span></span><button class="logbtn" id="helpBtn">?</button><button class="logbtn" id="setBtn">⚙</button></span>
   </div>
   <div class="stage-wrap">
+    <!-- The camera at stage size, over whatever the stage is showing: a face mesh is 2556 lines,
+         and in a 290 px panel that is a smudge. Only while the camera is on and Source is up. -->
+    <div class="camstage" id="camStage" hidden>
+      <div class="hold" id="camHold">
+        <video id="camBig" autoplay muted playsinline></video>
+        <canvas id="camOver"></canvas>
+      </div>
+    </div>
     <div class="stage" id="stage">
       <div class="wordmark"><svg class="logo" viewBox="0 -730 3670 730" role="img" aria-label="DWARP"><path d="M375 0H15V-720H375Q450 -720 515 -692Q580 -664 630 -614Q679 -565 707 -500Q735 -435 735 -360Q735 -285 707 -220Q679 -155 630 -106Q580 -56 515 -28Q450 0 375 0ZM975 0H745V-720H1465V0H1235Q1199 0 1170 -18Q1140 -35 1122 -64Q1105 -94 1105 -130Q1105 -94 1088 -64Q1070 -35 1040 -18Q1011 0 975 0ZM2195 0H1475V-370Q1475 -445 1503 -510Q1531 -575 1580 -624Q1630 -674 1695 -702Q1760 -730 1835 -730Q1910 -730 1975 -702Q2040 -674 2090 -624Q2139 -575 2167 -510Q2195 -445 2195 -370ZM2925 0H2205V-720H2665Q2737 -720 2796 -685Q2855 -650 2890 -591Q2925 -532 2925 -460Q2925 -390 2892 -332Q2859 -275 2804 -240Q2859 -200 2892 -137Q2925 -74 2925 0ZM3535 0H2935V-720H3395Q3467 -720 3526 -685Q3585 -650 3620 -591Q3655 -532 3655 -460Q3655 -391 3622 -334Q3589 -276 3535 -241Z"/></svg></div>
     </div>
@@ -5483,6 +5505,10 @@ $('layerFile').onchange = e => {
 $('layers').addEventListener('dragover', e => e.preventDefault());
 $('layers').addEventListener('drop', e => {
   e.preventDefault(); e.stopPropagation(); dragDepth = 0; document.body.classList.remove('dragging');
+  // A take dragged out of Capture: a video like any other, so it joins the stack as one. The
+  // markers half comes in as itself -- a skeleton over the picture is a thing people composite.
+  let take = null; try { take = JSON.parse(e.dataTransfer?.getData(TAKE_MIME) || 'null'); } catch { take = null; }
+  if (take?.path) return addLayer({ path: take.path, name: take.name || 'take' });
   const run = runDragData(e);
   if (run?.clip) return addLayer({ path: run.clip, name: run.name || 'clip' });
   if (run) return (async () => {
@@ -5492,7 +5518,7 @@ $('layers').addEventListener('drop', e => {
     addLayer(await api(`/api/runs/${run.run}/as_input`, { method: 'POST' }));
   })().catch(err => setStatus('could not use that run: ' + err.message, 'bad'));
   const file = e.dataTransfer?.files?.[0];
-  if (!file) return setStatus('drop a video, a picture, or a run off the strip', 'bad');
+  if (!file) return setStatus('drop a video, a picture, a take, or a run off the strip', 'bad');
   const image = /^image\//.test(file.type);
   if (!image && !/^video\//.test(file.type)) return setStatus('a layer is a video or a picture', 'bad');
   api(`/api/upload?${qs({ filename: file.name })}`, { method: 'POST', body: file })
@@ -7252,10 +7278,13 @@ async function markLoad(kind) {
   }
 }
 function paintMarks() {
-  const box = $('mocapMarks'); if (!box) return;
-  for (const b of box.children) {
+  const box = $('mocapTools'); if (!box) return;
+  for (const b of box.querySelectorAll('[data-mp]')) {
     const on = b.dataset.mp === 'hands' ? !!state.mpHands : !!state.mpFace;
-    const have = !!mpHave[b.dataset.mp === 'hands' ? 'hand' : 'face'];
+    // Before the camera has ever been on, nothing has asked the server which models are here, and
+    // a switch greyed on a guess is worse than one that says so when you press it.
+    const known = Object.keys(mpHave).length > 0;
+    const have = !known || !!mpHave[b.dataset.mp === 'hands' ? 'hand' : 'face'];
     b.classList.toggle('on', on);
     b.classList.toggle('gone', !have);
     b.title = !have ? 'run install.bat to fetch this model'
@@ -7263,13 +7292,7 @@ function paintMarks() {
       : 'track the face mesh: points for the net, and something to perform against';
   }
 }
-$('mocapMarks').onclick = async e => {
-  const kind = e.target.dataset.mp; if (!kind) return;
-  const key = kind === 'hands' ? 'mpHands' : 'mpFace';
-  if (!state[key] && !await markLoad(kind)) { paintMarks(); return; }
-  state[key] = !state[key];
-  paintMarks(); save();
-};
+
 // A detection a frame, as fast as the camera and the card allow. The landmarks are kept while a
 // take is rolling, stamped with where in the take they are -- that list IS the performance, and
 // the marker video is only one way of looking at it.
@@ -7301,6 +7324,13 @@ function poseLoop() {
   drawMarks(ctx, mpLast, cv.width, cv.height, { black: !!state.mocapSolo });
   cropGuide(ctx, cv.width, cv.height);              // where the render's frame falls on the camera
   drawNetMarks(mpLast, cv.width, cv.height);        // the net's own canvas, whatever the view shows
+  if (!$('camStage').hidden) {                      // the same drawing again, at the size of a stage
+    const big = $('camOver');
+    if (big.width !== cv.width || big.height !== cv.height) { big.width = cv.width; big.height = cv.height; }
+    const bc = big.getContext('2d');
+    drawMarks(bc, mpLast, big.width, big.height, { black: !!state.mocapSolo });
+    cropGuide(bc, big.width, big.height);
+  }
 }
 function poseStop() { cancelAnimationFrame(poseRaf); poseRaf = 0; poseLast = null;
   mpLast = { body: null, coco: null, hands: null, face: null };
@@ -7326,11 +7356,11 @@ async function mocapOpen() {
   $('mocapRec').hidden = false;
   mocapSay('ready');
   if (await poseLoad()) {
-    $('mocapSolo').hidden = false; $('mocapMarks').hidden = false; paintSolo();
+    $('mocapTools').hidden = false; paintSolo();
     // Switched on last time: load them before the first frame rather than on the first press.
     if (state.mpHands) await markLoad('hands');
     if (state.mpFace) await markLoad('face');
-    paintMarks();
+    paintMarks(); paintCamStage();
     if (!poseRaf) poseLoop();
   }
   return true;
@@ -7341,8 +7371,8 @@ function mocapClose() {
   mocapStream?.getTracks().forEach(t => t.stop());
   mocapStream = null;
   $('mocapCam').srcObject = null;
-  $('mocapSolo').hidden = true;
-  $('mocapMarks').hidden = true;
+  $('mocapTools').hidden = true;
+  paintCamStage();
   $('mocapView').classList.remove('lone');
   $('mocapView').classList.add('off');
   $('mocapRec').hidden = true;
@@ -7453,13 +7483,38 @@ function renderMocap() {
       : t.posed ? `${t.posed} pose` : 'video'}</span></div>`).join('');
 }
 // The eye the layer cards use, for the same question: is the picture under this showing or not.
+// The camera on the stage: only while it is on, only on Source, only when asked for. The stage
+// itself is left alone -- this sits over it, so nothing that rebuilds the stage has to know.
+function camStageOn() { return !!mocapStream && view === 'src' && !!state.mocapBig; }
+function paintCamStage() {
+  const box = $('camStage'), on = camStageOn();
+  box.hidden = !on;
+  $('mocapBig')?.classList.toggle('on', !!state.mocapBig);
+  const v = $('camBig');
+  if (on && v.srcObject !== mocapStream) v.srcObject = mocapStream;
+  if (!on && v.srcObject) v.srcObject = null;
+  box.classList.toggle('lone', !!state.mocapSolo);
+}
 function paintSolo() {
   const on = !!state.mocapSolo;
   $('mocapSolo').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${on ? '<path d="m3 3 18 18"/>' : ''}</svg>`;
   $('mocapSolo').classList.toggle('on', on);
   $('mocapView').classList.toggle('lone', on);
+  $('camStage').classList.toggle('lone', on);
 }
 $('mocapSolo').onclick = () => { state.mocapSolo = !state.mocapSolo; save(); paintSolo(); };
+$('mocapBig').onclick = () => {
+  state.mocapBig = !state.mocapBig;
+  if (state.mocapBig && view !== 'src') { const b = [...$('view').children].find(x => x.dataset.v === 'src'); b?.click(); }
+  save(); paintCamStage();
+};
+$('mocapTools').onclick = async e => {
+  const kind = e.target.dataset.mp; if (!kind) return;
+  const key = kind === 'hands' ? 'mpHands' : 'mpFace';
+  if (!state[key] && !await markLoad(kind)) { paintMarks(); return; }
+  state[key] = !state[key];
+  paintMarks(); save();
+};
 $('mocapArm').onclick = async e => {
   const v = e.target.dataset.v; if (!v) return;
   segPick($('mocapArm'), v);
@@ -9845,7 +9900,7 @@ $('view').onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
   const wasClip = clipMode(); view = v;
   [...$('view').children].forEach(b => b.classList.toggle('on', b === e.target));
-  stopPlay(); carryPlayhead(wasClip); applyView(); setupTransport();
+  stopPlay(); carryPlayhead(wasClip); applyView(); setupTransport(); paintCamStage();
   if (shapeMode()) return showShape();
   if (!viewRun && !clipMode() && !picMode() && !stackSrc()) return clearStage();   // off the Shape tab, no source: the placeholder
   // Source in Text -> Video is the stack, not the run's own first frame: the tab means the input

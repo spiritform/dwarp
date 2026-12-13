@@ -65,6 +65,17 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   whether you happened to leave the solo view on. Markers the camera cannot actually see — legs
   guessed below the bottom of the frame — are left out of both.
 
+- **A take drags into the Layers stack.** It is a video, so it can be a layer: drag the card out of
+  Capture and drop it on the stack. The markers half comes in as itself, for when a skeleton over
+  the picture is the thing you want to see. The **+** on the card still sends it to Guidance —
+  the two are different questions, and now each has its own gesture.
+
+- **The capture controls come off the picture, and the picture can take the stage.** Solo, hands
+  and face were marks on the camera view, covering the performer in a 290 px panel — they are a
+  row under it now, with **big** beside them: the camera at stage size on the Source tab, markers
+  and crop guide drawn over it at that size. A face mesh is 2556 lines; in the panel it is a
+  smudge, and on the stage it is a face.
+
 - **A 16:9 capture into a square render is cropped, not squashed — and you can see the crop
   while you perform.** A guidance clip used to be fitted into the frame: the whole 16:9 picture
   letterboxed into the middle of a 1:1 render, which puts the performance in a band and tells the
