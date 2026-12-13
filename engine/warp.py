@@ -223,6 +223,10 @@ class RenderJob:
     h3_trims: list = field(default_factory=list)   # [start, end] per extra clip, [] for all of it
     # Denoise at the last frame, if it should climb (or fall) across the clip; -1 holds it still.
     style_end: float = -1.0
+    # The shape of that move, as an exponent on the position through the clip. 1 is the straight
+    # line. Below 1 the move happens early -- a first frame at full Denoise and a long subtle tail
+    # after it -- above 1 it waits and happens late.
+    style_shape: float = 1.0
     # Stop rather than fill the card: checked before the models load and at every frame, in GB of
     # VRAM in use across the whole machine. 0 turns it off. See engine/vram.py for why a reading
     # over the line is not enough on its own to stop a render.
@@ -1378,7 +1382,11 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
     def denoise_at(n: int, count: int) -> float:
         if job.style_end < 0 or count < 2:
             return job.style
-        return round(job.style + (job.style_end - job.style) * (n / (count - 1)), 4)
+        t = n / (count - 1)
+        k = job.style_shape if job.style_shape and job.style_shape > 0 else 1.0
+        if k != 1.0:
+            t = t ** k
+        return round(job.style + (job.style_end - job.style) * t, 4)
 
     style_now = job.style
     style_next = job.style_next if job.style_next >= 0 else round(job.style * 0.65, 3)
@@ -1411,15 +1419,15 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         upd = live()
         # The three dials the loop already reads per frame, or nearly: Denoise, Frame Lock and
         # Source mix. style_next is worked out once before the loop, so it is worked out again here.
-        if upd and any(k in upd for k in ("style", "style_next", "style_end", "flow_blend")):
-            for k in ("style", "style_next", "style_end", "flow_blend"):
+        if upd and any(k in upd for k in ("style", "style_next", "style_end", "style_shape", "flow_blend")):
+            for k in ("style", "style_next", "style_end", "style_shape", "flow_blend"):
                 if k in upd:
                     setattr(job, k, float(upd[k]))
             style_next = job.style_next if job.style_next >= 0 else round(job.style * 0.65, 3)
             t2v_next = job.style_next if job.style_next >= 0 else job.style
             lock_ratio = (job.style_next / job.style) if job.style_next >= 0 and job.style > 0 else None
             edits.append({"from_frame": i, **{k: getattr(job, k)
-                                              for k in ("style", "style_next", "style_end", "flow_blend")
+                                              for k in ("style", "style_next", "style_end", "style_shape", "flow_blend")
                                               if k in upd}})
             (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
             log(f"live from frame {i + 1}: denoise {job.style}, next {style_next}, "

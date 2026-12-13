@@ -91,6 +91,26 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   even when you drop the footage half on it. The card's band says which you are getting: **MARKERS**
   when the landmarks are being drawn, **ESTIMATED** when there is nothing to read but pixels.
 
+- **The denoise ramp has a shape now, not just two ends.** Denoise start to Denoise end was a
+  straight line across the clip, so a strong first frame could only be had by dragging the whole
+  ramp up with it. **Curve** bends that line: early puts most of the move in the first frames —
+  frame 0 at full Denoise, and a long subtle drift after it — late holds near the start and
+  moves at the end. Straight is where it sits until you drag it, and the slider is only there when
+  there is a ramp to shape. It takes live edits mid-render like the other dials.
+
+- **The hands were tracked all along; the overlay was throwing them away.** Markers for points the
+  camera cannot see are left out, judged on the landmark's visibility — but only the body model
+  fills that in. The hand model leaves it at zero, so every one of its 21 points read as unseen and
+  nothing was drawn, while the picture handed to the net had the hands in it the whole time. Hands
+  are drawn on what the model returns now, and the take's track no longer records a confidence the
+  hand model never gave.
+
+- **A face on its own is a performance too, and the markers are kept for it.** The marker half of
+  a take was only saved when the body track had frames in it, so recording with pose off and the
+  face mesh on produced footage and nothing else — and pointing the pose net at that take ran
+  a detector over the pixels, which is the estimation the capture was meant to replace. Anything
+  drawn now counts: body, hands, face, in any combination. The card says *video · markers*.
+
 - **Three switches, and whichever model owns a part of the body wins it.** pose, hands and face,
   each tracked only when it is on. The body model carries a face of its own — nose, eyes, ears,
   mouth — and a stub of each hand, which with the face mesh or the hand model running are the

@@ -1481,6 +1481,11 @@
       <input type="range" id="styleEnd" min="0" max="1" step="0.01">
       <div class="ends"><span id="rampNote"></span></div>
     </div>
+    <div class="slider" id="shapeRow" style="margin-top:-4px" hidden>
+      <div class="slider-head"><b>Curve</b><span id="styleShapeV"></span></div>
+      <input type="range" id="styleShape" min="0.15" max="3" step="0.05">
+      <div class="ends"><span>early</span><span>late</span></div>
+    </div>
     <div class="seg" id="frameMode" style="grid-template-columns:1fr 1fr;margin-bottom:14px">
       <button data-f="warp">Warp</button>
       <button data-f="fresh">Boil</button>
@@ -2241,7 +2246,7 @@ function pushDials() {
   dialTimer = setTimeout(() => live && api(`/api/jobs/${live.id}/prompts`, { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ style: state.style, style_next: nextStyle(),
-                           style_end: rampOn() ? state.styleEnd : -1,
+                           style_end: rampOn() ? state.styleEnd : -1, style_shape: rampShape(),
                            flow_blend: +(1 - state.srcMix).toFixed(3) }) }).catch(() => {}), 150);
 }
 // Live style ref: while a render runs, another picture is encoded between frames and steers the
@@ -6512,7 +6517,8 @@ function paintSums() {
     .map(k => `${shd[k].label} ${shapeDialText(shapeDialAt(k))}`).join(' · ');
   set('shape', state.shape ? `${shDial ? shDial + ' · ' : ''}${state.shapeLoop && state.shape.video ? 'loop · ' : ''}${state.shapeInvert ? '◐ · ' : ''}${state.shapeFit && state.shapeFit !== 'stretch' ? state.shapeFit + ' · ' : ''}repaint ${(+(state.shapeRepaint ?? 1)).toFixed(2)}${shapeBg() ? ' · background' : ''}${state.shapeBlur ? ` · blur ${state.shapeBlur}` : ''}${(state.shapeOpacity ?? 1) < 1 ? ` · ${Math.round(state.shapeOpacity * 100)}%` : ''}${state.shapeIllu > 0 && (modeCfg().illusion?.have || modeCfg().illusion?.fetch) ? ` · QR ${(+state.shapeIllu).toFixed(2)}` : ''}` : '');
   set('render', adOn() ? `${(+state.style).toFixed(2)} · ADiff ${adProfile().label}${motionLora() ? ' · ' + loraName(MOTION.loras.find(m => m.path === motionLora())?.name || '') : ''}` :
-    (+state.style).toFixed(2) + (rampOn() ? ` → ${(+state.styleEnd).toFixed(2)}` : '') + (state.edgePad ? ' · padded' : '') + (state.t2v ? ` · lock ${(+state.frameLock).toFixed(2)}` : state.fresh ? ' · Boil' : ` · lock ${(+state.frameLock).toFixed(2)} · Warp · mix ${(+state.srcMix).toFixed(2)}`));
+    (+state.style).toFixed(2) + (rampOn() ? ` → ${(+state.styleEnd).toFixed(2)}${
+      rampShape() !== 1 ? (rampShape() < 1 ? ' early' : ' late') : ''}` : '') + (state.edgePad ? ' · padded' : '') + (state.t2v ? ` · lock ${(+state.frameLock).toFixed(2)}` : state.fresh ? ' · Boil' : ` · lock ${(+state.frameLock).toFixed(2)} · Warp · mix ${(+state.srcMix).toFixed(2)}`));
   // every guide that's on, whichever tab is open (they combine: DepthDiff = where to repaint, ControlNet =
   // what shape): "ControlNet depth + edge · DepthDiff luma"; none on = blank
   const cnList = cnOn(), nets = Object.keys(modeCfg().controlnets || {}).length;
@@ -7019,7 +7025,7 @@ $('poseFile').onchange = e => { uploadGuide(e.target.files[0], poseFileRow); e.t
 var mocapStream = null, mocapTape = null, mocapBits = [], mocapT0 = 0, mocapTick = 0;
 // The markers recorder, rolling alongside the camera one: same press, same length, the canvas as
 // its picture. markDone settles with its blob once the stop has flushed.
-var markTape = null, markBits = [], markDone = null;
+var markTape = null, markBits = [], markDone = null, markFrames = 0;
 // ---- the skeleton -----------------------------------------------------------------------------
 // OpenPose's own COCO-18 drawing, because that is what the ControlNet was trained to read: the
 // eighteen points, the seventeen limbs between them, and the palette. Getting the colours wrong is
@@ -7061,19 +7067,21 @@ function drawMarks(c, mp, w, h, { black = false } = {}) {
   if (black) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); } else c.clearRect(0, 0, w, h);
   const r = Math.max(1.5, Math.min(w, h) / 320), line = Math.max(1, r * 0.9);
   // Points it cannot actually see are still guessed, off the edge of the frame and all -- drawing
-  // them is how an overlay grows legs the performer does not have in shot.
-  const seen = p => p && (p.visibility ?? 1) >= 0.5;
-  const dots = (pts, edges, dot, size, skip) => {
+  // them is how an overlay grows legs the performer does not have in shot. Only the body model
+  // fills visibility in, though: the hand model leaves it at zero, so judging a hand by it threw
+  // away every point of it and drew nothing at all.
+  const seen = (p, vis) => p && (!vis || (p.visibility ?? 1) >= 0.5);
+  const dots = (pts, edges, dot, size, skip, vis) => {
     if (!pts) return;
     const out = i => skip && skip.has(i);
     c.strokeStyle = '#19d44a'; c.lineWidth = line; c.lineCap = 'round';
     for (const [a, b] of edges) {
       if (out(a) || out(b)) continue;
-      const p = pts[a], q = pts[b]; if (!seen(p) || !seen(q)) continue;
+      const p = pts[a], q = pts[b]; if (!seen(p, vis) || !seen(q, vis)) continue;
       c.beginPath(); c.moveTo(p.x * w, p.y * h); c.lineTo(q.x * w, q.y * h); c.stroke();
     }
     c.fillStyle = dot;
-    pts.forEach((p, i) => { if (out(i) || !seen(p)) return; c.beginPath(); c.arc(p.x * w, p.y * h, size, 0, 7); c.fill(); });
+    pts.forEach((p, i) => { if (out(i) || !seen(p, vis)) return; c.beginPath(); c.arc(p.x * w, p.y * h, size, 0, 7); c.fill(); });
   };
   // The body model carries a face (nose, eyes, ears, mouth) and a stub of each hand. With the face
   // mesh or the hand model running, those are the same features said worse, drawn over the top of
@@ -7104,8 +7112,8 @@ function drawMarks(c, mp, w, h, { black = false } = {}) {
     c.fillStyle = 'rgba(255,255,255,.55)';
     for (const p of mp.face) { c.beginPath(); c.arc(p.x * w, p.y * h, r * 0.34, 0, 7); c.fill(); }
   }
-  for (const hand of mp.hands || []) dots(hand, HAND_EDGES, '#ff2b2b', r * 0.8);
-  dots(mp.body, BLAZE_EDGES, '#ff2b2b', r, hide);
+  for (const hand of mp.hands || []) dots(hand, HAND_EDGES, '#ff2b2b', r * 0.8, null, false);
+  dots(mp.body, BLAZE_EDGES, '#ff2b2b', r, hide, true);
   c.restore();
 }
 // One drawing, three homes: the live overlay, the marker video written at render size, and the
@@ -7335,11 +7343,18 @@ function poseLoop() {
     mpLast.face = state.mpFace && faceKit ? (faceKit.detectForVideo(v, now).faceLandmarks?.[0] || null) : null;
     // The track keeps the body and the hands -- small enough to retime, mirror or hand to a cloud
     // workflow. The face is 478 points a frame; it travels in the marker video instead.
-    if (mocapRolling() && poseLast) {
-      const fix = q => q ? [+q.x.toFixed(4), +q.y.toFixed(4), +(q.v ?? q.visibility ?? 1).toFixed(3)] : null;
-      const beat = { t: Math.round(now - poseT0), p: poseLast.map(fix) };
-      if (mpLast.hands && mpLast.hands.length) beat.h = mpLast.hands.map(hand => hand.map(fix));
-      poseTrack.push(beat);
+    if (mocapRolling()) {
+      // Anything drawn is a marker frame, body or not: a face on its own is a performance too, and
+      // it is what decides whether the marker video is worth keeping.
+      if (mpLast.body || (mpLast.hands && mpLast.hands.length) || mpLast.face) markFrames++;
+      if (poseLast) {
+        const fix = q => q ? [+q.x.toFixed(4), +q.y.toFixed(4), +(q.v ?? q.visibility ?? 1).toFixed(3)] : null;
+        const beat = { t: Math.round(now - poseT0), p: poseLast.map(fix) };
+        // The hand model leaves visibility at zero, so the track does not pretend to carry one.
+        if (mpLast.hands && mpLast.hands.length)
+          beat.h = mpLast.hands.map(hand => hand.map(q => [+q.x.toFixed(4), +q.y.toFixed(4)]));
+        poseTrack.push(beat);
+      }
     }
   } catch (e) { poseLast = mpLast.body = mpLast.coco = mpLast.hands = mpLast.face = null; }
   poseBusy = false;
@@ -7425,7 +7440,7 @@ function mocapBegin() {
   markTape.start(250);
   mocapTape.start(250);                       // a chunk a quarter second: nothing is lost on a crash
   mocapT0 = poseT0 = performance.now();
-  poseTrack = [];
+  poseTrack = []; markFrames = 0;
   $('mocapView').classList.add('rec');
   $('mocapRec').classList.add('on');
   $('mocapRec').textContent = 'stop';
@@ -7452,12 +7467,13 @@ async function mocapKeep() {
   const name = `take-${stamp}.webm`;
   try {
     const res = await api(`/api/upload?${qs({ filename: name })}`, { method: 'POST', body: blob });
-    // The markers beside the footage. Only when there was a pose to draw: a canvas of pure black
-    // is not a hint, it is a file.
+    // The markers beside the footage. Only when something was drawn on them -- a canvas of pure
+    // black is not a hint, it is a file -- but a face or a pair of hands counts as something: the
+    // pose net reads those too, and a take recorded with the body switched off is still markers.
     let mark = '';
     const mblob = markDone ? await markDone : null;
     markTape = null; markBits = []; markDone = null;
-    if (mblob && mblob.size && poseTrack.length) {
+    if (mblob && mblob.size && markFrames) {
       try {
         mark = (await api(`/api/upload?${qs({ filename: `take-pose-${stamp}.webm` })}`,
                           { method: 'POST', body: mblob })).path;
@@ -7478,12 +7494,13 @@ async function mocapKeep() {
     }
     poseTrack = [];
     mocapTakes().unshift({ path: res.path, name: res.name || name, mark,
-                           secs: Math.round(secs * 10) / 10, posed });
+                           secs: Math.round(secs * 10) / 10, posed, marked: markFrames });
+    markFrames = 0;
     mocapTakes().length = Math.min(mocapTakes().length, 12);
     save(); renderMocap(); paintSums();
     mocapSay('ready');
-    setStatus(`take saved \u00b7 ${secs.toFixed(1)}s${posed ? ` \u00b7 ${posed} frames of pose${
-      mark ? ', drawn' : ''}` : ''}`, 'done');
+    setStatus(`take saved \u00b7 ${secs.toFixed(1)}s${mark ? ' \u00b7 markers, drawn' : ''}${
+      posed ? ` \u00b7 ${posed} frames of pose` : ''}`, 'done');
   } catch (e) {
     mocapSay('ready');
     setStatus('could not save the take: ' + e.message, 'bad');
@@ -7505,7 +7522,7 @@ function renderMocap() {
       <button class="x add" data-add="${i}" title="${t.pose || t.mark ? 'steer the pose ControlNet with this take'
           : 'steer depth and pose with this take \u2014 the detectors read it, not the frame'}">+</button>
       <button class="x" data-drop="${i}">\u2715</button></div>
-    <b>${t.secs}s</b><span>${t.pose ? 'markers' : t.mark ? `video \u00b7 ${t.posed} pose`
+    <b>${t.secs}s</b><span>${t.pose ? 'markers' : t.mark ? 'video \u00b7 markers'
       : t.posed ? `${t.posed} pose` : 'video'}</span></div>`).join('');
 }
 // The eye the layer cards use, for the same question: is the picture under this showing or not.
@@ -7960,6 +7977,10 @@ $('style').oninput = e => { state.style = +e.target.value; $('styleV').textConte
 // from a value to itself is flat, and dragging the handle away from Denoise is what makes it a
 // ramp. That leaves 0 free to mean what it says -- the paint fades back to the source by the end.
 function rampOn() { return typeof state.styleEnd === 'number'; }
+// The shape of the ramp: an exponent on how far through the clip you are. 1 is the straight line
+// between the two ends. Under 1 the move happens early -- the first frame at full Denoise and the
+// rest a subtle drift -- over 1 it holds near the start and moves late.
+function rampShape() { const v = +state.styleShape; return v > 0 ? v : 1; }
 function renderRamp() {
   const on = rampOn(), v = on ? state.styleEnd : +(+state.style).toFixed(2);
   // With a ramp there are two ends, so each slider says which one it is. Without one there is only
@@ -7969,16 +7990,26 @@ function renderRamp() {
   $('styleEnd').value = v;
   $('styleEndV').textContent = v.toFixed(2);
   $('styleEndV').style.opacity = on ? '' : '.5';
+  const k = rampShape();
   $('rampNote').textContent = on
     ? `${(+state.style).toFixed(2)} at the first frame \u2192 ${v.toFixed(2)} at the last`
     : 'flat across the clip — drag to ramp';
   $('rampRow').hidden = isH3() || adOn();
+  $('shapeRow').hidden = $('rampRow').hidden || !on;
+  $('styleShape').value = k;
+  $('styleShapeV').textContent = k === 1 ? 'straight' : k < 1 ? `early ${k.toFixed(2)}` : `late ${k.toFixed(2)}`;
 }
 $('styleEnd').oninput = e => {
   const v = +(+e.target.value).toFixed(2);
   state.styleEnd = v === +(+state.style).toFixed(2) ? null : v;   // level with Denoise = no ramp
   renderRamp(); paintSums(); save(); pushDials();
 };
+$('styleShape').oninput = e => {
+  const v = +(+e.target.value).toFixed(2);
+  state.styleShape = v === 1 ? null : v;              // straight line is the absence of a curve
+  renderRamp(); paintSums(); save(); pushDials();
+};
+$('styleShape').ondblclick = () => { state.styleShape = null; renderRamp(); paintSums(); save(); pushDials(); };
 $('styleNext').oninput = e => { state.frameLock = +(+e.target.value).toFixed(2); $('styleNextV').textContent = state.frameLock.toFixed(2); save(); pushDials(); };
 $('styleNext').ondblclick = () => { state.frameLock = 0.35; renderControls(); save(); };
 $('edgePad').onclick = e => { const v = e.target.dataset.v; if (v == null) return; state.edgePad = +v; renderControls(); save(); };
@@ -8369,6 +8400,7 @@ async function buildConfig(kind) {
     // paints that instead, so trim, range and fps all behave exactly as they did.
     layers: layerJob(),
     style_end: rampOn() ? state.styleEnd : -1,   // -1 = Denoise holds still
+    style_shape: rampShape(),                    // 1 = a straight line between the two ends
     checkpoint: checkpointPath(),
     family: state.mode,
     prompt: withLook(state.prompt),
