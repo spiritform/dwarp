@@ -224,15 +224,33 @@ def finish(run_id: str) -> Path | None:
             with Image.open(made) as im:
                 im.load()
                 im.save(dest, format="PNG", pnginfo=stamp.png_info(block))
+        elif block is not None and _unstamped(made):
+            # An adopted video -- an upscale, a smooth, a reverse, a track visualiser -- was
+            # written by ffmpeg or came down from the cloud, so nothing stamped it on the way.
+            # It gets its block here, as a stream copy: after this the file is the only record
+            # the run has, and a run that cannot say what made it is the thing this was all for.
+            meta = work / ".ffmeta"
+            try:
+                tag = stamp.mp4_args(block, meta, whole=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(made), *tag,
+                                "-c", "copy", "-movflags", "+faststart", str(dest)], check=True)
+            finally:
+                meta.unlink(missing_ok=True)
+            made.unlink(missing_ok=True)
         else:
             os.replace(made, dest)         # the mp4 was stamped as it was assembled
-    except OSError:
+    except (OSError, subprocess.CalledProcessError):
         return None
     with _INDEX_LOCK:
         _INDEX[str(run_id)] = dest
     _SIZES.pop(str(run_id), None)
     shutil.rmtree(work, ignore_errors=True)
     return dest
+
+
+def _unstamped(path: Path) -> bool:
+    import stamp
+    return stamp.read(path) is None
 
 
 def unpack(run_id: str) -> bool:
@@ -432,11 +450,11 @@ def _restamp(run_id: str, meta: dict) -> bool:
         else:
             work = path.with_suffix(".ffmeta")
             try:
-                tag = stamp.mp4_args(got, work)
+                tag = stamp.mp4_args(got, work, whole=True)   # a finished file: keep its sound
                 if not tag:
                     return False
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), *tag,
-                                "-c", "copy", "-movflags", "+faststart", str(tmp)], check=True)
+                                "-c", "copy", "-movflags", "+faststart", str(tmp)], check=True)   # tag is whole=True
             finally:
                 path.with_suffix(".ffmeta").unlink(missing_ok=True)
         os.replace(tmp, path)
@@ -498,6 +516,59 @@ def adopt(video: Path, *, came: str, verb: str, detail: str = "", rate: float = 
         shutil.rmtree(path, ignore_errors=True)    # a half-made run in the list is worse than none
         raise
     return rid
+
+
+def reverse(run_id: str) -> str:
+    """The run played backwards, as a run of its own. Returns its id.
+
+    Built from the frames rather than with ffmpeg's `reverse` filter, which holds every decoded
+    frame in memory at once -- a few hundred frames of a big render is gigabytes, and the whole
+    point of a reverse is that it costs nothing to try. The frames are fed to ffmpeg backwards
+    down a pipe instead: one frame in hand at a time however long the run is, and exactly as many
+    frames out as went in. (The concat demuxer would do it too, but its "name the last file twice"
+    idiom -- which is how it gives the final entry a duration -- lands as one extra frame under a
+    constant rate, and a reverse that is a frame longer than the thing it reversed is wrong.)
+
+    The sound comes back reversed too when there is any: a clip played backwards with its audio
+    still running forwards is not the thing anyone asked for.
+    """
+    if not unpack(run_id):
+        raise RunNotFound(f"Run {run_id} has no frames to reverse")
+    frames = sorted(output_frames(run_id).items())
+    if len(frames) < 2:
+        raise ValueError("a single frame has nothing to reverse")
+    rate = fps(run_id)
+    work = work_dir(run_id)
+    work.mkdir(parents=True, exist_ok=True)
+    made = work / "reversed.mp4"
+    try:
+        proc = subprocess.Popen(
+            ["ffmpeg", "-v", "error", "-y", "-framerate", f"{rate:g}", "-f", "image2pipe",
+             "-i", "-", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p",
+             "-movflags", "+faststart", str(made)], stdin=subprocess.PIPE)
+        try:
+            for _, path in reversed(frames):
+                proc.stdin.write(path.read_bytes())
+        finally:
+            proc.stdin.close()
+        if proc.wait() != 0:
+            raise subprocess.CalledProcessError(proc.returncode, "ffmpeg")
+        src = video_path(run_id)
+        if src and has_sound(run_id):
+            withsnd = work / "reversed-snd.mp4"
+            try:
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(made), "-i", str(src),
+                                "-filter_complex", "[1:a]areverse[a]", "-map", "0:v:0", "-map", "[a]",
+                                "-c:v", "copy", "-c:a", "aac", "-shortest",
+                                "-movflags", "+faststart", str(withsnd)], check=True)
+                os.replace(withsnd, made)
+            except (OSError, subprocess.CalledProcessError):
+                withsnd.unlink(missing_ok=True)    # the picture is the point; sound is not worth failing over
+        ui = read_meta(run_id).get("ui") or {}
+        return adopt(made, came=came_from(run_id), verb="reverse", rate=rate,
+                     ui=ui, source=str(run_id))
+    finally:
+        made.unlink(missing_ok=True)               # adopt moves it; this is for the paths that failed
 
 
 def came_from(run_id: str) -> str:

@@ -4,6 +4,29 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **Reverse.** A button beside Enhance run that plays the run backwards and keeps it as a run of
+  its own, labelled `reverse · <what it came from>`, with the settings of the render it was made
+  from riding along. The one it came from is left alone, so it is a thing you try: does the smoke
+  look better gathering than spreading. Built by feeding the frames to ffmpeg backwards down a
+  pipe -- one frame in hand at a time, so a long render costs no more memory than a short one, and
+  exactly as many frames come out as went in. A soundtrack is reversed with the picture. A
+  single-frame run has nothing to reverse and says so.
+
+- **The flattened-stack previews stop piling up.** Every edit to a layer stack draws a plate, named
+  after the settings that made it so that moving a slider back finds the old one still sitting
+  there -- and nothing ever emptied the folder. It had reached **20,607 files and 49.7 GB**, larger
+  than every render ever made. It is a cache now: 3 GB of the most recently used, oldest out first,
+  and a plate counts as used when it is reused rather than when it was drawn. **The first plate
+  drawn after this update will take the folder down to its budget.** Nothing in there is the only
+  copy of anything -- each one is redrawn in a moment from the stack that names it.
+
+- **An upscale, a smooth or a reverse carries its settings.** Since a run became a file, everything
+  it knows lives inside the file -- but only a render stamped itself on the way out. Anything
+  *adopted* (an enhance's output, a reverse, a track visualiser) arrived from ffmpeg or the cloud
+  unstamped and became a run with no label, no settings and no job. It is stamped as it lands now.
+  The same re-tagging would also have dropped a clip's soundtrack, because the mapping it used
+  named the picture alone; it takes every stream.
+
 - **Two fixes to yesterday's run-is-a-file change.** A render with a layer stack died on frame 0
   with `No such file or directory: .work\<n>\src\000000.jpg`: the run's folders are made at the
   first write now, and the one write that did not go through that helper was the composite of the

@@ -1046,6 +1046,17 @@ def build_app() -> FastAPI:
             raise HTTPException(422, detail="This run has no frames")
         return jobs.submit("video", run_id, {"fps": runs.fps(run_id)}).snapshot()
 
+    @app.post("/api/runs/{run_id}/reverse")
+    def reverse_run(run_id: str):
+        """The run played backwards, as a run of its own. The one it came from is left alone."""
+        run_or_404(run_id)
+        try:
+            return {"run": runs.reverse(run_id)}
+        except ValueError as exc:
+            raise HTTPException(422, detail=str(exc)) from None
+        except (runs.RunNotFound, OSError, subprocess.CalledProcessError) as exc:
+            raise HTTPException(422, detail=f"could not reverse that run: {exc}") from None
+
     @app.post("/api/runs/{run_id}/as_input")
     def run_as_input(run_id: str, frame: int | None = None):
         """A run fed back in (dragged from the stage onto the source slot): its mp4 as a new clip, or with

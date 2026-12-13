@@ -102,12 +102,16 @@ def _ffmeta_escape(text: str) -> str:
     return text.replace("\n", "")             # compact JSON has none, but a value cannot hold one
 
 
-def mp4_args(data: dict | None, work: Path) -> list[str]:
-    """ffmpeg arguments that write the block into an mp4 being encoded, as a second input.
+def mp4_args(data: dict | None, work: Path, *, whole: bool = False) -> list[str]:
+    """ffmpeg arguments that write the block into an mp4, as a second input.
 
     `work` is a path this writes the ffmetadata file to; the caller deletes it afterwards. The
     arguments go between the real input and the output: a second input, and `-map_metadata 1` to
-    take the output's global metadata from it rather than from the frames.
+    take the output's global metadata from it rather than from the first input.
+
+    `whole` says the first input is a finished file being re-tagged rather than a folder of frames
+    being encoded, so every stream it has comes across. Without it the mapping names the video
+    alone, which is right for frames and silently drops the soundtrack of a finished clip.
     """
     text = as_text(data)
     if not text:
@@ -116,7 +120,8 @@ def mp4_args(data: dict | None, work: Path) -> list[str]:
         work.write_text(";FFMETADATA1\ncomment=" + _ffmeta_escape(text) + "\n", encoding="utf-8")
     except OSError:
         return []                              # a stamp is never worth failing a render over
-    return ["-f", "ffmetadata", "-i", str(work), "-map", "0:v:0", "-map_metadata", "1"]
+    return ["-f", "ffmetadata", "-i", str(work),
+            "-map", "0" if whole else "0:v:0", "-map_metadata", "1"]
 
 
 def read(path: str | Path) -> dict | None:

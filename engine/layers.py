@@ -417,6 +417,51 @@ def flatten_like_base(layers, dest: Path) -> Path:
     return flatten(layers, dest, width=w, height=h, frames=frames, fps=fps)
 
 
+# How much drawn work each of these folders may keep. They are caches: everything in one is named
+# after the settings that made it, so asking twice costs nothing and the file is never the only
+# copy of anything. Nothing emptied them, though, and a plate is a whole flattened clip -- a
+# session of nudging one slider leaves a plate per nudge, and that quietly became fifty gigabytes,
+# larger than every render ever made. A budget, oldest out first, with a use counting as a touch.
+PLATE_BUDGET = 3 * 2**30
+
+
+def touch(path: Path) -> Path:
+    """Mark a cached file as used, so keeping it is about when you last wanted it rather than when
+    it happened to be drawn. Going back to a stack you liked should not put it at the front of the
+    queue to be thrown away."""
+    try:
+        os.utime(path, None)
+    except OSError:
+        pass
+    return path
+
+
+def keep_under(folder: Path, budget: int) -> int:
+    """Hold a cache folder to `budget` bytes, oldest first. Returns what it freed.
+
+    Only loose files in the folder itself: a preview lives in a subfolder of its own and is one
+    file, and nothing here should go looking for things to delete that it does not own.
+    """
+    try:
+        with os.scandir(folder) as it:
+            mine = [(e.stat().st_mtime, e.stat().st_size, Path(e.path)) for e in it if e.is_file()]
+    except OSError:
+        return 0
+    total = sum(m[1] for m in mine)
+    if total <= budget:
+        return 0
+    freed = 0
+    for when, size, path in sorted(mine):          # oldest first
+        if total - freed <= budget:
+            break
+        try:
+            path.unlink()
+            freed += size
+        except OSError:
+            pass
+    return freed
+
+
 def _key(layers, width, height, frames, fps) -> str:
     stack = clean(layers)
     bits = [f"{width}x{height}|{frames}|{fps:.4f}"]
@@ -450,8 +495,11 @@ def plate(dest_dir: Path, layers, *, width: int = 0, height: int = 0, frames: in
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     out = dest_dir / f"plate-{_key(stack, width, height, frames, fps)}.mp4"
-    if not (out.is_file() and out.stat().st_size):
+    if out.is_file() and out.stat().st_size:
+        touch(out)
+    else:
         flatten(stack, out, width=width, height=height, frames=frames, fps=fps)
+        keep_under(dest_dir, PLATE_BUDGET)
     return {"path": str(out), "name": out.name, "width": width, "height": height,
             "frames": frames, "fps": round(fps, 3), "layers": len(pairs)}
 
@@ -476,8 +524,11 @@ def plate_still(dest_dir: Path, layers, *, width: int = 0, height: int = 0) -> d
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     out = dest_dir / f"plate-{_key(stack, width, height, 1, 1.0)}.png"
-    if not (out.is_file() and out.stat().st_size):
+    if out.is_file() and out.stat().st_size:
+        touch(out)
+    else:
         flatten(stack, out, width=width, height=height, frames=1, fps=1.0)
+        keep_under(dest_dir, PLATE_BUDGET)
     return {"path": str(out), "name": out.name, "width": width, "height": height,
             "frames": 1, "fps": 1.0, "layers": len(pairs), "image": True}
 
