@@ -286,10 +286,16 @@ empty field. A render needs an active Comfy subscription.
 - **[Sound](#sound)**: a render comes out with the clip's audio on it, and the frames on the stage play with that audio under them — in sync, and while the render is still going
 - **[Shape](#shape-a-latent-mask-of-your-own)**: your own mask picture or video as a latent mask — cut-outs, growing shapes, wipes and transitions, with levels, blur, opacity and in / out
 - Seed you can drag left / right to step through nearby ones
-- Runs are kept in `renders/<YYYYMMDD>/<n>/` — a folder per day, so a month of work is something you can open in
-  Explorer and find your way around. A run is named by its number alone, so moving one between folders changes nothing
-  that points at it; runs made before the day folders existed stay where they are and still open. `tools/tidy_runs.py`
-  moves them under their day if you want them tidied (`--dry` first to see what it would do)
+- **A run is a file.** Every render lands in the day it was made on as the thing it made —
+  `renders/20261212/raw-render_3610376655_2955.mp4`, or a `.png` for a run that painted a single frame — and that
+  is the whole run. A day is a list of renders you can sort by size, drag onto a timeline and delete in Explorer.
+  Everything else a run needs is **inside the file**: the panel you set, the engine's resolved job, the label, the
+  rate, the length. So **drop a DWARP picture or video on the page background and the settings that made it come
+  back**, the way a ComfyUI PNG carries its workflow — even one you saved somewhere else months ago. Working files
+  (the source cut to size, the hint maps, the stack's layers) live in `renders/.work/` while a render runs and go
+  when it ends; opening a finished run unpacks its frames back out of its own mp4 in a second. Runs made before
+  this was true are folders under `renders/<YYYYMMDD>/<n>/` and still open exactly as they did; `tools/tidy_runs.py`
+  moves older ones under their day if you want them tidied (`--dry` first to see what it would do)
 - **Frame** renders the frame under the playhead; **Preview** renders 5 frames (every 2nd); **Render** does the trimmed clip. All three render at the chosen Size, so a locked seed starts each on the same picture. Every run fills the stage at the same size
 - Source playback with sound, live split view (source / output), a scrubber with clip timecode, live log. While a render runs the playhead stops at the frame being generated — wherever that frame sits in the clip — and moves on as it does
 - **Runs strip**: every Frame / Preview / Render, newest first. Click one, then **← →** browse runs and **Delete** twice takes the one on show off the strip (the files stay on disk); **copy settings** puts a run's settings back in the panel — and on an upscale, a smooth or a refine, which are not made by the left panel, it opens the Enhance panel with the settings that run was made with, pointed at the run underneath it
@@ -298,6 +304,7 @@ empty field. A render needs an active Comfy subscription.
   is instant however many you picked: the folders are moved aside in one go and emptied in the background
 - A built-in guide: the **?** button explains every control
 - **[Comfy](#comfy-the-one-mode-that-renders-somewhere-else)** (optional, cloud): runs a ComfyUI graph on Comfy Cloud, picked from a Workflow list you can add to. It ships with MiniMax-H3 / Pika H3 Flex: a 5–15 s clip **with sound** from your footage and reference pictures. Needs an API key; everything else in DWARP stays on your own GPU
+- **Reverse**: play a finished run backwards, kept as a run of its own (the one it came from is left alone), with that render's settings carried across and its soundtrack reversed too
 - **Enhance**: upscale any finished run with your ESRGAN-family models (via [spandrel](https://github.com/chaiNNer-org/spandrel)) and smooth it with [RIFE](https://github.com/hzwer/Practical-RIFE) or [FILM](https://github.com/google-research/frame-interpolation) frame interpolation (FILM downloads on first use)
 - **Refine**: a diffusion upscale — render a finished run again (1× for a second pass, or 1.5× / 2× bigger) with a low Denoise and your prompt, held to its frames by a tile ControlNet and carried along by the warp. Big frames are painted in overlapping tiles, so detail comes out at the scale the model was trained at and VRAM stays flat
 
