@@ -32,7 +32,7 @@ import torch.nn.functional as F
 # not load CUDA. Re-exported here so everything that already imports them from the engine still can.
 from modelscan import (EMBED_EXTS, embedding_family, embedding_files,  # noqa: F401
                        lora_family)
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 # ------------------------------------------------------------------ job description
@@ -1267,6 +1267,18 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             steer[c.src] = guide_frames(job, c.src, out / "guide_src" / str(len(steer)))
             log(f"{c.kind} from {Path(c.src).name}: {len(steer[c.src])} frames"
                 + (" (drawn, the detector is not run)" if c.drawn else " (its detector runs on it)"))
+    # Live markers. Under Live the Capture panel pushes the picture it is already drawing into the
+    # running job, and the net whose kind it names reads THAT instead of this frame or a clip --
+    # which is the only way a performance can steer a render that has already started, since a
+    # guidance clip is cut to frames before the first one is painted.
+    #
+    # Kept between frames rather than consumed. Pushes arrive on the camera's clock and frames are
+    # painted on the card's, so a frame landing between two pushes holds the last picture instead of
+    # falling back to the source for one frame and returning -- which would read as a flinch.
+    # A push naming a file that is not there is how the camera says it has gone: that kind drops out
+    # and its card goes back to whatever it was reading before, with no restart.
+    live_hint: dict[str, tuple[bool, np.ndarray]] = {}
+    live_said: set = set()
     shapes, shape_hint = [], None
     if job.shape:
         shapes = shape_frames(job, out / "shape_src")
@@ -1432,6 +1444,25 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
             log(f"live from frame {i + 1}: denoise {job.style}, next {style_next}, "
                 f"source mix {1 - job.flow_blend:.2f}")
+        # The markers, if Live is pushing them. Filled, not fitted, exactly as a guidance clip is:
+        # a 16:9 performance steering a 1:1 render is centre-cropped the way the camera view's own
+        # box draws it, so what you saw yourself inside is what the net is handed.
+        if upd and isinstance(upd.get("live_hints"), dict):
+            for kind, h in (upd["live_hints"] or {}).items():
+                path = str((h or {}).get("path") or "")
+                if not os.path.isfile(path):
+                    live_hint.pop(kind, None)
+                    continue
+                try:
+                    pic = Image.open(path).convert("RGB")
+                except Exception:
+                    continue                    # half a file, or none: the last one stands
+                pic = ImageOps.fit(pic, (job.width, job.height), Image.LANCZOS)
+                live_hint[kind] = (bool((h or {}).get("drawn")), np.asarray(pic))
+            if set(live_hint) != live_said:     # said when it changes, not thirty times a second
+                live_said = set(live_hint)
+                log(f"live markers from frame {i + 1}: "
+                    + (", ".join(sorted(live_said)) if live_said else "none, back to the source"))
         # Another picture for the style ref, mid-render. Only the embeds are made again: this job's
         # IP-Adapter is already in the UNet and the picture is all that changed, so style_embeds
         # skips its load branch and this is the image encoder visiting the GPU for one 224 px
@@ -1670,6 +1701,10 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         def hint_for(c):
             if c.kind in ("shape", "qr"):
                 return shape_img(c.kind)
+            got = live_hint.get(c.kind)
+            if got is not None:                 # Live markers outrank the card's own source
+                drawn, npy = got
+                return Image.fromarray(npy) if drawn else ann(c.kind, npy)
             if c.src:
                 npy = steer_np(c)
                 return Image.fromarray(npy) if c.drawn else ann(c.kind, npy)

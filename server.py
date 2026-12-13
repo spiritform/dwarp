@@ -824,6 +824,39 @@ def build_app() -> FastAPI:
             runs.write_meta(job.run_id, ui=ui | body["ui"])
         return job.snapshot()
 
+    @app.post("/api/jobs/{job_id}/hint")
+    async def job_hint(job_id: str, request: Request, kind: str = "pose", drawn: int = 1):
+        """Live markers: one picture for one net of a running render, from its next frame on.
+
+        A picture rather than a path, because this arrives several times a second while a render is
+        going and the page has it as pixels already -- uploading it as a file first would be two
+        round trips and a folder filling with skeletons. It lands on one file per net, overwritten,
+        written beside itself and moved into place so the engine can never read half of one.
+        """
+        job = jobs.get(job_id)
+        if not job:
+            raise HTTPException(404, detail="Unknown job")
+        if job.state in TERMINAL:
+            raise HTTPException(409, detail="That render has finished")
+        kind = re.sub(r"[^a-z]", "", str(kind).lower())[:12]
+        if kind not in ("pose", "depth", "edge", "softedge", "canny", "normal"):
+            raise HTTPException(400, detail="Not a net this can steer")
+        data = await request.body()
+        if not data or len(data) > 8 * 1024 * 1024:
+            raise HTTPException(400, detail="Empty, or far too big for one hint")
+        dest = INPUTS / "live"
+        dest.mkdir(parents=True, exist_ok=True)
+        out = dest / f"{kind}.png"
+        tmp = dest / f"{kind}.part.png"
+        tmp.write_bytes(data)
+        os.replace(tmp, out)
+        # Merged with an edit not yet picked up, so pushing the pose does not drop a depth pushed
+        # a moment ago: set_prompts merges by top-level key, and this is the key.
+        held = (job.live_prompts or {}).get("live_hints") or {}
+        jobs.set_prompts(job_id, {"live_hints": {**held, kind: {"path": str(out),
+                                                                "drawn": bool(drawn)}}})
+        return {"ok": True, "kind": kind, "bytes": len(data)}
+
     @app.get("/api/jobs/{job_id}/events")
     async def job_events(job_id: str):
         job = jobs.get(job_id)

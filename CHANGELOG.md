@@ -4,6 +4,30 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-12
 
+- **The camera is held to 720p, and both halves of a take run on one clock.** 1080p was 2.25x the
+  pixels through every step that matters -- a detection a frame, the markers drawn twice over, the
+  picture pushed into a live render -- all of it scaled to the render's own size in the end anyway,
+  and none of it ever seen. It is a ceiling now rather than a preference, so a camera that would
+  rather give 1080p no longer does, and one that can only manage 640x480 still can. The frame rate
+  is deliberately NOT capped: smoothness is what a performance is made of. The markers are filmed
+  at whatever rate the camera turned out to be giving rather than a fixed 30, because a take is
+  read frame for frame and two halves on different clocks drift apart at the ratio between them.
+  The status line says the size and rate you actually got when the camera opens.
+
+- **You can perform into a render that has already started.** A guidance clip is cut to frames
+  before the first one is painted, so a performance could never steer a render by being a source --
+  by the time you are performing, the sources are settled. Under **Live**, with the camera open and
+  a pose pass on the guidance list, the markers are pushed into the running job instead: the canvas
+  the recorder films, which is already the OpenPose drawing the net was trained to read, sent as a
+  small PNG a few times a second. The engine keeps the last one and hands it to the pose net in
+  place of the frame or a clip, so the render follows you about a frame behind -- the time it takes
+  to paint one. The card says `camera · live` while it is happening.
+  It is Live only, and only while the camera is open: the moment either goes away the pushes stop
+  and the net goes back to whatever the card said it was reading, with no restart. It outranks a
+  clip dropped on the card for as long as it is arriving. The picture is filled into the render's
+  frame rather than fitted, the same as a guidance clip and the same as the box the camera view
+  draws, so what you saw yourself inside is what the net is handed.
+
 - **The card with nothing on it shows the frame it reads.** A guidance card you have dropped
   nothing on reads the render's own source, every frame -- and it drew a placeholder icon, so the
   one card whose input never changes was the one you could not see. It shows that source now: the

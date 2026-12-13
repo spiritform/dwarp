@@ -6451,7 +6451,9 @@ function renderGuideSrc() {
   const rows = cnRows();
   box.innerHTML = rows.map((r, i) => {
     const t = r.src && guideTake(r.src);
-    const name = r.src ? (t ? t.name : r.src.split(/[\\/]/).pop()) : 'current frame';
+    const cam = liveHintOnNow && r.pass === 'pose';   // Live is pushing the markers into this one
+    const name = cam ? 'camera \u00b7 live'
+               : r.src ? (t ? t.name : r.src.split(/[\\/]/).pop()) : 'current frame';
     // A drawn clip is a pose hint and nothing else: it is already the picture the net wants.
     const opts = chips.filter(c => c === r.pass || !rows.some(o => o.pass === c))
                       .filter(c => !r.drawn || c === 'pose');
@@ -6463,7 +6465,7 @@ function renderGuideSrc() {
       <span class="tile" data-pick="${i}">${th
         ? `<img src="${th}" alt="" draggable="false">`
         : `<span class="frame">${FRAMEICON}</span>`}<b class="band">${
-          r.src ? (r.drawn ? 'MARKERS' : r.pass === 'pose' ? 'ESTIMATED' : 'READ') : 'THE FRAME'}</b></span>
+          cam ? 'LIVE' : r.src ? (r.drawn ? 'MARKERS' : r.pass === 'pose' ? 'ESTIMATED' : 'READ') : 'THE FRAME'}</b></span>
       <span class="side">
         <span class="ctl"><select class="wide" data-pass="${i}"${opts.length < 2 ? ' disabled' : ''}>${
           opts.map(c => `<option value="${c}"${c === r.pass ? ' selected' : ''}>${c}</option>`).join('')}</select></span>
@@ -7306,6 +7308,11 @@ function cropGuide(c, w, h) {
 }
 function mocapTakes() { return (state.takes ||= []); }
 function mocapRolling() { return !!mocapTape && mocapTape.state === 'recording'; }
+// What the camera is actually giving, which is what both halves of a take are filmed at.
+function camFps() {
+  const r = mocapStream?.getVideoTracks()[0]?.getSettings?.().frameRate;
+  return Math.max(1, Math.min(120, Math.round(r || 30)));
+}
 function mocapSay(t) { const b = $('mocapBand'); if (b) b.textContent = t; }
 
 // ---- the landmarker ---------------------------------------------------------------------------
@@ -7480,7 +7487,60 @@ function poseStop() { cancelAnimationFrame(poseRaf); poseRaf = 0; poseLast = nul
 // turning Live on mid-render brings the markers back and turning it off takes them away.
 // poseGo is how the loop is ever started, so opening the camera mid-render holds too.
 var MOCAP_HELD = 'paused \u2014 rendering';
-function poseSettle() { poseHold(jobBusy && !state.live); }
+// ---- Live markers: performing into a render that has already started -------------------------
+// A guidance clip is cut to frames before the first one is painted, so a performance cannot steer
+// a render by being a source -- by the time you are performing, the sources are settled. Under
+// Live it is pushed instead: the canvas the recorder films, which is already the OpenPose drawing
+// the net wants, sent as one small PNG a few times a second. The engine keeps the last one and
+// reads it in place of the frame or a clip, so the render follows you about a frame behind.
+//
+// Live only, and only while the camera is open: outside those it is the card's own source, and the
+// moment either goes away the pushes stop and the engine falls back on its own.
+var liveHintTimer = 0, liveHintBusy = false, liveHintOnNow = false;
+function liveHintWant() {
+  // jobBusy as well as live: a render that has finished still leaves `live` behind for a moment,
+  // and pushing markers at a job that is over is a 409 a second for nothing.
+  return !!(jobBusy && state.live && live && live.id && mocapStream && !poseHeld
+            && cnRows().some(r => r.pass === 'pose'));
+}
+// The markers at the size they will be read at, not the size the camera happens to be. The engine
+// fills this into the render's own frame the moment it arrives, so anything above that is pixels
+// encoded three times a second to be thrown away -- and a PNG of a line drawing is cheap exactly
+// in proportion to how few of them there are. 512 at the floor: a skeleton wants to stay a
+// skeleton even when the render is small.
+var liveHintCv = null;
+function liveHintPic() {
+  const want = Math.max(512, state.size || 768);
+  const k = Math.min(1, want / Math.max(markCv.width, markCv.height));
+  const w = Math.max(2, Math.round(markCv.width * k)), h = Math.max(2, Math.round(markCv.height * k));
+  if (!liveHintCv) liveHintCv = document.createElement('canvas');
+  if (liveHintCv.width !== w || liveHintCv.height !== h) { liveHintCv.width = w; liveHintCv.height = h; }
+  const x = liveHintCv.getContext('2d');
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, w, h);
+  x.drawImage(markCv, 0, 0, w, h);
+  return liveHintCv;
+}
+function liveHintTick() {
+  if (liveHintBusy || !liveHintWant() || !markCv || !markCv.width) return;
+  liveHintBusy = true;
+  // No detection anywhere: this IS the picture the net wants, drawn by the loop that is already
+  // running, so the only cost is the encode and a few KB over a socket to this machine.
+  liveHintPic().toBlob(b => {
+    if (!b) { liveHintBusy = false; return; }
+    api(`/api/jobs/${live.id}/hint?${qs({ kind: 'pose', drawn: 1 })}`, { method: 'POST', body: b })
+      .catch(() => {})
+      .then(() => { liveHintBusy = false; });
+  }, 'image/png');
+}
+function liveHintSettle() {
+  const want = liveHintWant();
+  if (want && !liveHintTimer) liveHintTimer = setInterval(liveHintTick, 280);
+  if (!want && liveHintTimer) { clearInterval(liveHintTimer); liveHintTimer = 0; }
+  // The card says so while it is happening: the pose row is reading you, not what it says it is.
+  if (want !== liveHintOnNow) { liveHintOnNow = want; renderGuideSrc(); }
+}
+function poseSettle() { poseHold(jobBusy && !state.live); liveHintSettle(); }
 function poseGo() { if (!poseHeld && mocapStream && !poseRaf) poseLoop(); }
 function poseHold(on) {
   if (!!on === poseHeld) return;
@@ -7501,8 +7561,21 @@ async function mocapOpen() {
   // Asked for on the button, never on load: a page that reaches for the camera the moment it opens
   // is a page nobody trusts twice.
   try {
+    // 720p as a ceiling, and the frame rate left alone. `ideal` is a wish a camera that would
+    // rather give 1080p ignores, and 1080p here is 2.25x the pixels through every step that
+    // matters -- a MediaPipe detection a frame, the markers drawn twice over, the PNG pushed into
+    // a live render several times a second -- all of it scaled to the render's own size in the
+    // end anyway. `max` is binding, and still lets a camera that can only do 640x480 give that.
+    //
+    // No ceiling on the rate: smoothness is what a performance is made of, and a cap is the one
+    // thing here worth not having. 30 asked for rather than 60, because a take is read by the
+    // render frame for frame rather than by time -- a 60 fps take steering a 24 fps render plays
+    // at two and a half times speed -- and the detector is the bottleneck in any case: the loop is
+    // on requestAnimationFrame behind a busy flag, so it runs as fast as it can and no faster
+    // whatever the camera hands it.
     mocapStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      video: { width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 },
+               frameRate: { ideal: 30 } },
       audio: true });
   } catch (e) {
     setStatus('no camera: ' + (e.message || e.name), 'bad');
@@ -7511,6 +7584,11 @@ async function mocapOpen() {
   }
   const v = $('mocapCam');
   v.srcObject = mocapStream; v.muted = true;
+  // What the camera actually gave, which is not always what was asked for: a ceiling is a ceiling
+  // and some cameras have their own ideas under it.
+  const got = mocapStream.getVideoTracks()[0]?.getSettings?.() || {};
+  if (got.width) setStatus(`camera ${got.width}\u00d7${got.height}${
+    got.frameRate ? ' \u00b7 ' + Math.round(got.frameRate) + ' fps' : ''}`, 'done');
   $('mocapView').classList.remove('off');
   $('mocapRec').hidden = false;
   mocapSay('');
@@ -7522,6 +7600,7 @@ async function mocapOpen() {
     paintMarks(); setControlTabs(); paintCamStage();
     poseGo();
   }
+  poseSettle();
   return true;
 }
 function mocapClose() {
@@ -7539,6 +7618,7 @@ function mocapClose() {
   $('mocapView').classList.add('off');
   $('mocapRec').hidden = true;
   mocapSay('camera off');
+  poseSettle();
 }
 function mocapBegin() {
   if (!mocapStream || mocapRolling()) return;
@@ -7558,7 +7638,12 @@ function mocapBegin() {
   mocapTape.ondataavailable = e => { if (e.data && e.data.size) mocapBits.push(e.data); };
   mocapTape.onstop = mocapKeep;
   drawNetMarks(mpLast, $('mocapCam').videoWidth || 640, $('mocapCam').videoHeight || 360);
-  markTape = new MediaRecorder(markCv.captureStream(30), mtype ? { mimeType: mtype } : undefined);
+  // The markers are filmed at the camera's own rate rather than a fixed 30. A take is read frame
+  // for frame by the render, so two halves on different clocks would drift apart at exactly the
+  // ratio between them -- the camera half steering depth while the marker half steers pose, an
+  // arm's length out by the end of a long one.
+  markTape = new MediaRecorder(markCv.captureStream(camFps()),
+                               mtype ? { mimeType: mtype } : undefined);
   markTape.ondataavailable = e => { if (e.data && e.data.size) markBits.push(e.data); };
   markDone = new Promise(done => { markTape.onstop = () => done(new Blob(markBits, { type: markTape?.mimeType || 'video/webm' })); });
   markTape.start(250);
