@@ -6891,6 +6891,7 @@ function syncLive(snap) {
 }
 function paintLive() {
   $('liveBtn').classList.toggle('on', !!state.live);
+  poseSettle();                             // Live is working while it renders: the markers stay
   if (!liveOn()) liveRewrite = false;       // Live over: Enter adds again next time
   // A motion model paints sixteen frames at a time, so there is no "the frame being rendered" to
   // morph from: a prompt sent now joins the next window, up to sixteen frames away. It does work
@@ -7313,7 +7314,8 @@ function mocapSay(t) { const b = $('mocapBand'); if (b) b.textContent = t; }
 // slower for nothing. Bundled under /vendor/mediapipe by install.bat, so this works with no network.
 var poseKit = null, handKit = null, faceKit = null;
 var poseBusy = false, poseRaf = 0, poseLast = null, poseTrack = [], poseT0 = 0;
-var poseHeld = false;                       // true while a job owns the card (see poseHold)
+var poseHeld = false;                       // true while the detector is held (see poseHold)
+var jobBusy = false;                        // true while a job is running, Live or not
 // Everything the camera is giving us this frame, in MediaPipe's own terms: 33 body points, a hand
 // each for as many as two hands, and the face mesh. coco is the same body said in COCO-18, which
 // is the only part of it the ControlNet has words for.
@@ -7467,10 +7469,18 @@ function poseStop() { cancelAnimationFrame(poseRaf); poseRaf = 0; poseLast = nul
 // also mean deciding whether to open it again afterwards, and a page that reaches for a camera
 // without a press is the thing mocapOpen is written not to be.
 //
-// One flag, set from setButtons, which is the one place that already means "something is running":
-// so this covers Frame, Preview, Render, refine, enhance, and a page reloaded onto a job already
-// going. poseGo is how the loop is ever started, so opening the camera mid-render holds too.
+// Not under Live. Live IS working while it renders -- that is the whole of what the button
+// means -- so a render you are steering is one you are present for, and taking the camera away
+// for the length of it takes it away exactly when it is being used. The hold is for the renders
+// you start and then wait out.
+//
+// Two flags, one answer: setButtons is the one place that already means "something is running",
+// so this covers Frame, Preview, Render, refine, enhance and a page reloaded onto a job already
+// going; paintLive is the one place Live changes. Either moving asks the same question again, so
+// turning Live on mid-render brings the markers back and turning it off takes them away.
+// poseGo is how the loop is ever started, so opening the camera mid-render holds too.
 var MOCAP_HELD = 'paused \u2014 rendering';
+function poseSettle() { poseHold(jobBusy && !state.live); }
 function poseGo() { if (!poseHeld && mocapStream && !poseRaf) poseLoop(); }
 function poseHold(on) {
   if (!!on === poseHeld) return;
@@ -9816,7 +9826,7 @@ function setProgress(pct) {
   $('scrubRange').style.setProperty('--prog', (on ? pct : 0) + '%');
   if (on) $('scrub').hidden = false;
 }
-function setButtons(busy) { $('frameBtn').disabled = $('testBtn').disabled = $('goBtn').disabled = busy; if (!busy) setBusy(false); poseHold(busy); }
+function setButtons(busy) { $('frameBtn').disabled = $('testBtn').disabled = $('goBtn').disabled = busy; if (!busy) setBusy(false); jobBusy = !!busy; poseSettle(); }
 // The stage veil: on while a job works with nothing new to show (starting, loading, the first frame); frames lift it
 function setBusy(on) { $('brand').classList.toggle('busy', on); }   // the logo breathes; the stage stays browsable
 $('frameBtn').onclick = () => startJob('frame');

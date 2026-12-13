@@ -13,16 +13,19 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   placeholder, because there is nothing underneath until the render makes it. The card is called
   "current frame" rather than "the frame being painted".
 
-- **The markers pause while something renders.** MediaPipe runs a detection a frame on the same
-  card the render is using, so a camera left on through a render was two jobs over one GPU -- and
-  the one you were watching was the slow one. The detector is held for the length of a job and
-  comes back when it ends. Held, not closed: the camera stays open, so there is no permission to
-  ask for twice and the picture is still on the screen, it is simply not being read. One flag, set
-  from the same place that already disables the render buttons, so it covers Frame, Preview,
-  Render, refine, enhance, and a page reloaded onto a job already going. A take rolling when a
-  render starts is stopped rather than frozen -- the markers are recorded off the canvas the
-  detector draws, so holding it would leave the marker half stuck on one frame while the camera
-  half kept going, and two halves that disagree is the one thing a take is built not to be.
+- **The markers pause while something renders -- but not under Live.** MediaPipe runs a detection
+  a frame on the same card the render is using, so a camera left on through a render was two jobs
+  over one GPU, and the one you were watching was the slow one. The detector is held for the length
+  of a job and comes back when it ends. Held, not closed: the camera stays open, so there is no
+  permission to ask for twice and the picture is still on the screen, it is simply not being read.
+  **Live is the exception**, because Live is working while it renders -- a render you are steering
+  is one you are present for, and taking the camera away for the length of it takes it away exactly
+  when it is in use. Turning Live on part way through a render brings the markers back; turning it
+  off takes them away again. It covers Frame, Preview, Render, refine, enhance, and a page reloaded
+  onto a job already going. A take rolling when a render starts is stopped rather than frozen --
+  the markers are recorded off the canvas the detector draws, so holding it would leave the marker
+  half stuck on one frame while the camera half kept going, and two halves that disagree is the one
+  thing a take is built not to be.
 
 - **Noise has a speed.** A dial under each noise layer for how fast its own clock runs. At the top
   it is what it always was -- a new draw every frame for the kinds made of blocks, a cloud boiling
