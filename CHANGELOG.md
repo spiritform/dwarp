@@ -4,6 +4,47 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-12
 
+- **A run is a file.** A render used to be a folder: frames, the source re-extracted at render
+  size, a hint image per frame per net, the stack's clips cut up, debug snapshots, two json files,
+  a thumbnail cache, and the mp4 somewhere in the middle of it. Six thousand runs was six thousand
+  folders to open one at a time, and 49 GB. A finished run is now **the thing it made**, sitting in
+  the day it was made on:
+
+      renders/20261212/raw-render_3610376655_3351.mp4
+      renders/20261212/raw-frame_2484707939_3350.png
+
+  and that is the whole run. A day is a list of renders you can sort by size, drag onto a timeline
+  and delete in Explorer, which is what cleaning up should have been all along.
+
+  **The settings are inside the file.** Everything the two json files held -- the panel you set, the
+  engine's resolved job, the label, the rate, how many frames -- travels in the picture itself: a
+  compressed `dwarp` chunk in a PNG, the comment tag in an mp4. So the run can be one file and still
+  answer every question DWARP asks of it, and **dropping a DWARP picture or video on the page
+  background** puts the panel that made it back, the way a ComfyUI PNG carries its workflow. That
+  works on a file you saved months ago somewhere else entirely. Dropping it on **Source** still
+  means "be my clip"; the status line tells you the settings are in there.
+
+  **Working files are made again when they are wanted.** A render still needs somewhere to paint
+  frames one at a time and for you to watch them arrive, so it builds in `renders/.work/<n>/` --
+  one hidden folder, not six thousand -- and when it ends the output moves up into the day folder
+  and the working folder goes. Open a finished run again and it is **unpacked** back there from
+  its own mp4: one ffmpeg pass, a second or so, and the stage scrubs it, Split compares it, refine
+  and enhance read it exactly as before. The last few stay unpacked; the rest are thrown away,
+  because they are a copy of the file sitting beside them. The hint maps are the one thing that
+  does not come back -- re-deriving those means running the detectors again -- so Depth / Edge /
+  Pose now show what the nets are reading **while a render paints**, and go when it ends.
+
+  **One frame is a picture, not a film.** A Frame render no longer assembles a one-frame mp4 that
+  plays as a blink; that PNG is the run. The page already offered the picture rather than the
+  video for a still, and both the gif and the local enhance already refused one.
+
+  Nothing already on disk is touched or moved: runs made as folders are still read as folders,
+  including VibeWarp's. The strip, the Runs grid, labels, hiding, deleting, enhance, refine and
+  "use settings" all work the same on either. Hidden runs are a list in `renders/.hidden.json` and
+  the strip's pictures are in `renders/.thumbs`, so that a day folder holds renders and nothing
+  else. The debug snapshots the warp used to write every tenth frame are off unless `DWARP_DEBUG`
+  is set in the environment.
+
 - **The camera is held to 720p, and both halves of a take run on one clock.** 1080p was 2.25x the
   pixels through every step that matters -- a detection a frame, the markers drawn twice over, the
   picture pushed into a live render -- all of it scaled to the render's own size in the end anyway,

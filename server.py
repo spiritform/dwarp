@@ -31,6 +31,7 @@ import modelscan  # noqa: E402
 import post  # noqa: E402
 import runs  # noqa: E402
 import shapelib  # noqa: E402
+import stamp  # noqa: E402
 import downloads  # noqa: E402
 from jobs import TERMINAL, JobManager  # noqa: E402
 from models import list_checkpoints  # noqa: E402
@@ -145,6 +146,7 @@ def fit(width: int, height: int, max_size: int) -> tuple[int, int]:
 def build_app() -> FastAPI:
     runs.RENDERS.mkdir(exist_ok=True)
     runs.empty_trash()          # anything a purge left behind last time goes now, not while you wait
+    runs.tidy_work()            # and frames unpacked last time, which are a cache of the files beside them
     INPUTS.mkdir(exist_ok=True)
     app = FastAPI(title="DWARP")
 
@@ -524,6 +526,10 @@ def build_app() -> FastAPI:
             raise HTTPException(422, detail="Empty upload")
         if suffix in AUDIO_EXTS:                 # a beat: there is nothing to look at, only to read
             return {"path": str(target), "name": filename, "bytes": size, "audio": True}
+        # A DWARP render carries the panel that made it (stamp.py). Said here rather than found
+        # later: whatever the file was dropped on, the page can mention that the settings are in it.
+        made_by = stamp.read(target)
+        extra = {"settings": made_by} if made_by else {}
         if suffix in IMAGE_EXTS:                 # a picture: its size sets Image -> Video's aspect
             from PIL import Image
             try:
@@ -532,8 +538,34 @@ def build_app() -> FastAPI:
             except Exception:
                 target.unlink(missing_ok=True)
                 raise HTTPException(422, detail=f"Could not read that image: {filename}")
-            return {"path": str(target), "name": filename, "bytes": size, "image": True, "width": w, "height": h}
-        return {"path": str(target), "name": filename, "bytes": size}
+            return {"path": str(target), "name": filename, "bytes": size, "image": True, "width": w, "height": h, **extra}
+        return {"path": str(target), "name": filename, "bytes": size, **extra}
+
+    @app.post("/api/settings/read")
+    async def settings_read(request: Request, filename: str = "dropped"):
+        """The settings inside a file dropped on the page, without keeping the file.
+
+        A render dropped on the Source slot becomes a clip and lands in inputs/ like any upload.
+        One dropped on the page is not being loaded at all -- it is being asked what made it -- so
+        it is written to a scratch file, read, and deleted. ffprobe needs a path, and a 200 MB mp4
+        is not worth holding in memory to avoid one.
+        """
+        suffix = Path(filename).suffix.lower()
+        if suffix not in VIDEO_EXTS | IMAGE_EXTS:
+            return {"settings": None}
+        scratch = INPUTS / f".read-{uuid.uuid4().hex[:8]}{suffix}"
+        try:
+            with open(scratch, "wb") as fh:
+                async for chunk in request.stream():
+                    fh.write(chunk)
+            return {"settings": stamp.read(scratch)}
+        finally:
+            scratch.unlink(missing_ok=True)
+
+    @app.get("/api/settings/file")
+    def settings_file(path: str):
+        """The settings inside a file already on disk -- one picked rather than dropped."""
+        return {"settings": stamp.read(path) if os.path.isfile(path) else None}
 
     # -------------------------------------------------------------- the Shape library (shapelib.py)
     @app.get("/api/shapes")
@@ -924,6 +956,11 @@ def build_app() -> FastAPI:
     @app.get("/api/runs/{run_id}")
     def describe_run(run_id: str):
         run_or_404(run_id)
+        # Opening a run is the moment its frames are wanted, so this is where a finished run is
+        # unpacked from its own mp4. It costs a second the first time and nothing after that, and
+        # it is why everything downstream -- scrubbing, Split, refine, enhance, re-assembly -- can
+        # go on reading frames off disk without knowing a run is a single file now.
+        runs.unpack(run_id)
         return runs.describe(run_id)
 
     @app.delete("/api/runs/{run_id}")
@@ -987,6 +1024,7 @@ def build_app() -> FastAPI:
         run_or_404(run_id)
         if runs.is_legacy(run_id):
             raise HTTPException(422, detail="Old VibeWarp runs can't be re-assembled here")
+        runs.unpack(run_id)
         if not runs.output_frames(run_id):
             raise HTTPException(422, detail="This run has no frames")
         return jobs.submit("video", run_id, {"fps": runs.fps(run_id)}).snapshot()
@@ -1000,6 +1038,7 @@ def build_app() -> FastAPI:
         seed = runs.summary(run_id).get("seed")
         stem = f"run{run_id}" + (f"_seed{seed}" if seed is not None else "")
         if frame is not None:
+            runs.unpack(run_id)
             src = runs.output_frames(run_id).get(frame)
             if not src:
                 raise HTTPException(404, detail=f"Run {run_id} has no frame {frame}")
@@ -1036,10 +1075,10 @@ def build_app() -> FastAPI:
         real thing to want: the graph gave it the motion, diffusion gives it the look.
         """
         path = run_or_404(run_id)
+        runs.unpack(run_id)                  # refine repaints the frames, so put them back
         frames = sorted((path / "frames").glob("*.png"))
-        try:
-            job = json.loads((path / "job.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        job = runs.read_job(run_id)
+        if not job:
             if not frames:
                 raise HTTPException(404, detail="This run has no frames")
             from PIL import Image
@@ -1065,7 +1104,11 @@ def build_app() -> FastAPI:
 
     @app.post("/api/runs/{run_id}/open")
     def open_run(run_id: str):
-        os.startfile(run_or_404(run_id))  # Windows-only; this is a local tool
+        own = runs.run_path(run_id)
+        if own.is_file():                    # a run that is a file: shown in its day folder
+            subprocess.run(["explorer", "/select,", str(own)], check=False)
+        else:
+            os.startfile(own)                # Windows-only; this is a local tool
         return {"ok": True}
 
     # -------------------------------------------------------------- post-process
@@ -1086,6 +1129,8 @@ def build_app() -> FastAPI:
     async def post_run(run_id: str, request: Request):
         body = await request.json()
         path = run_or_404(run_id)
+        if not body.get("cloud"):
+            runs.unpack(run_id)              # an enhance on this card works from the frames
         # A cloud upscale holds nothing here, so it is allowed to run while a render has the card.
         if body.get("cloud"):
             wid = str(body["cloud"])

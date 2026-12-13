@@ -25,7 +25,7 @@ from PIL import Image
 
 from engine import layers as layerlib
 from engine import vram
-from engine.warp import (_CACHE, Annotators, RenderJob, camera_move, colour_ref, diff_mask, encode_prompts, extract_frames,
+from engine.warp import (_CACHE, Annotators, RenderJob, camera_move, colour_ref, diff_mask, encode_prompts, extract_frames, into,
                          load_lora, load_rgb, match_color, style_embeds, to_image, to_tensor, travel)
 
 # AnimateDiff's trained context, and the frames neighbouring windows share. Each window paints its own take on the
@@ -308,14 +308,16 @@ def render_context(job, pipe, src_np, hints, amounts, keys, total, steps, cfg, i
         log("cancelled")
         return []
     written, first = [], colour_ref(job, device, log)   # a picture to aim at, or frame 1 as before
+    import stamp                               # the settings, carried inside every frame
+    stamp_png = stamp.png_info(stamp.block(out))
     for i, f in enumerate(frames[:total]):     # padding frames (a short clip) aren't written
         res_t = to_tensor((np.clip(f, 0, 1) * 255).astype(np.uint8), device)
         if first is None:
             first = res_t
         else:
             res_t = match_color(res_t, first, job.color_match)
-        path = out / "frames" / f"{i:06d}.png"
-        to_image(res_t).save(path)
+        path = into(out / "frames" / f"{i:06d}.png")
+        to_image(res_t).save(path, pnginfo=stamp_png)
         written.append(path)
     log(f"{total} frames in {time.time() - tw:.0f}s ({(time.time() - tw) / max(1, total):.1f} s/frame)")
     progress("rendering", len(written), total, f"frame {len(written)}/{total}")
@@ -334,13 +336,10 @@ def windows(total: int) -> list[tuple[int, int]]:
 def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live, on_keys) -> list[Path]:
     device = torch.device("cuda")
     out = Path(job.out_dir)
-    (out / "frames").mkdir(parents=True, exist_ok=True)
-    (out / "src").mkdir(exist_ok=True)
-    for c in job.controlnets:
-        (out / "control" / c.kind).mkdir(parents=True, exist_ok=True)
-    if job.diff_source != "off":
-        (out / "control" / "diff").mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)   # the rest is made by into(), at the first write
     (out / "job.json").write_text(json.dumps(asdict(job), indent=2), encoding="utf-8")
+    import stamp                               # the settings, carried inside every frame
+    stamp_png = stamp.png_info(stamp.block(out))
 
     t0 = time.time()
     progress("extracting", 0, 0, "extracting frames")
@@ -355,12 +354,12 @@ def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live
         if moving:                             # the Camera card's move, baked into the source: frame k is the picture
             still = to_tensor(np.asarray(pic), torch.device("cuda"))   # moved k frames' worth, straight from it (no
             for k, pth in enumerate(src_paths):                         # re-sampling blur building up)
-                to_image(camera_move(still, replace(job, nth=k * max(1, job.nth))) if k else still).save(pth, quality=95)
+                to_image(camera_move(still, replace(job, nth=k * max(1, job.nth))) if k else still).save(into(pth), quality=95)
             log(f"image -> video: {Path(job.init_image).name} for {n} frames, the camera moving it (zoom {job.cam_zoom}, "
                 f"rotate {job.cam_rotate}°, pan {job.cam_x}/{job.cam_y} per frame); the motion module paints the motion"
                 + (" — 3D turn / tilt isn't used with Motion" if job.cam_3d and (job.cam_yaw or job.cam_pitch) else ""))
         else:
-            pic.save(src_paths[0], quality=95)
+            pic.save(into(src_paths[0]), quality=95)
             for pth in src_paths[1:]:
                 shutil.copyfile(src_paths[0], pth)
             log(f"image -> video: animating {Path(job.init_image).name} for {n} frames (camera still: the motion module and prompt move it)")
@@ -397,13 +396,13 @@ def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live
     for i, img in enumerate(src_np):
         for c in job.controlnets:
             h = ann(c.kind, img)
-            h.convert("RGB").save(out / "control" / c.kind / f"{i:06d}.jpg", quality=90)
+            h.convert("RGB").save(into(out / "control" / c.kind / f"{i:06d}.jpg"), quality=90)
             hints[c.kind].append(h.convert("RGB"))
         if job.diff_source != "off":
             base = to_tensor(np.asarray((hints.get("depth") or [None] * total)[i] or ann("depth", img)), device) \
                 if job.diff_source == "depth" else to_tensor(img, device)
             dm = diff_mask(base, job)
-            to_image(dm.expand(-1, 3, -1, -1)).save(out / "control" / "diff" / f"{i:06d}.jpg", quality=90)
+            to_image(dm.expand(-1, 3, -1, -1)).save(into(out / "control" / "diff" / f"{i:06d}.jpg"), quality=90)
             amounts.append(dm)
     log(f"hints for {total} frames in {time.time() - t0:.0f}s")
 
@@ -531,8 +530,8 @@ def render_ad(job: RenderJob, progress, cancelled: Callable[[], bool], log, live
                 first = res_t
             else:
                 res_t = match_color(res_t, first, job.color_match)
-            path = out / "frames" / f"{i:06d}.png"
-            to_image(res_t).save(path)
+            path = into(out / "frames" / f"{i:06d}.png")
+            to_image(res_t).save(path, pnginfo=stamp_png)
             written.append(path)
         log(f"window {w + 1}/{len(wins)} (frames {s + 1}-{e}): {time.time() - tw:.1f}s")
         progress("rendering", len(written), total, f"frame {len(written)}/{total}")

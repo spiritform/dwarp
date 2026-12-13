@@ -7093,7 +7093,12 @@ function uploadFile(file) {
   xhr.upload.onprogress = e => { if (e.lengthComputable && $('upBar')) $('upBar').style.width = (e.loaded / e.total * 100) + '%'; };
   xhr.onload = async () => {
     if (xhr.status >= 300) { setStatus('upload failed: ' + xhr.responseText, 'bad'); renderClip(); return; }
-    useInput(JSON.parse(xhr.responseText));
+    const res = JSON.parse(xhr.responseText);
+    useInput(res);
+    // It was dropped on Source, so it is the clip -- but if DWARP made it, it is also carrying the
+    // panel that made it, and the gesture for that is a drop on the page. Said once, here, because
+    // otherwise there is nothing anywhere to tell you the settings are in there at all.
+    if (res.settings) setStatus(`${res.name} was made by DWARP — drop it on the page background to use its settings`);
   };
   xhr.onerror = () => { setStatus('upload failed', 'bad'); renderClip(); };
   xhr.send(file);
@@ -7822,8 +7827,22 @@ addEventListener('drop', e => {
   const run = runDragData(e);
   if (run) return void (run.clip || setStatus('drop it on a slot — Source, a reference, a layer, '
                                               + 'a video context or ADiff', 'bad'));
-  if (droppedMedia(e)) setStatus('drop it on a slot — Source, a reference or a layer', 'bad');
+  const f = droppedMedia(e);
+  if (f) settingsFromFile(f);
 });
+// A render dropped on the page, on nothing in particular. It is not being loaded as anything --
+// the slots are how you say "be my clip" or "be my reference" -- so the only thing left to want
+// from it is what made it, and every frame and every mp4 DWARP writes carries that inside it
+// (stamp.py), the way a ComfyUI PNG carries its workflow. Drop the picture, get the panel back.
+// The file is read and thrown away: nothing lands in inputs/ for a question.
+async function settingsFromFile(file) {
+  setStatus(`reading ${file.name}…`);
+  let found;
+  try { found = (await api(`/api/settings/read?${qs({ filename: file.name })}`, { method: 'POST', body: file })).settings; }
+  catch (err) { return setStatus('could not read that file: ' + err.message, 'bad'); }
+  if (!found) return setStatus(`${file.name} carries no DWARP settings — drop it on a slot to use it as a clip or a reference`, 'bad');
+  useUi(found.ui, { name: file.name });
+}
 
 // ---------------------------------------------------------------- controls
 function currentPreset() { return PRESETS.find(p => p.id === state.preset) || PRESETS[0]; }
@@ -9145,7 +9164,11 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
     <h4>Seeing the maps</h4>
     <p>The tabs above the image show what the guidance sees. They follow the panel: with <b>ControlNet</b> selected
        you get <b>Depth</b> and <b>Edge</b> (a run's maps, frame by frame); with <b>DepthDiff</b> selected you get
-       <b>Diff</b> (the repaint map, live as you drag the sliders — no render needed).</p>`],
+       <b>Diff</b> (the repaint map, live as you drag the sliders — no render needed).</p>
+    <p>The maps are there <b>while the render paints</b> — watch what the nets are reading as it goes. They are
+       working files, several times the size of the render itself on a long one, so they go when it ends.
+       <b>Source</b> and <b>Split</b> keep working on any run: the source frame is cut out of the clip again
+       when you ask for it.</p>`],
 
   shape: ['Shape', () => `
     <h3>Shape — a latent mask of your own</h3>
@@ -9219,6 +9242,17 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
     <p>Every Frame, Preview and Render is a run in the strip at the bottom, newest on the left. Click one to view it;
        <b>Copy settings</b> puts its look, prompt, keyframes, sliders, model, seed, clip and Shape back in the panel — tweak from there.
        <b>Copy prompt</b> takes the words only: its prompt, keyframes and negative, with everything else left as you have it.</p>
+    <h4>A run is a file</h4>
+    <p>A finished run is one file in the day it was made on — <code>renders/20261212/raw-render_1884273891_2955.mp4</code>,
+       or a <b>.png</b> for a run that painted a single frame. Not a folder: a day is a list of renders you can
+       sort, drag onto a timeline and delete in Explorer. Everything a run used to keep beside the picture is a
+       working file, and working files are made again when they are wanted — opening a run unpacks its frames
+       back out of its own mp4, which takes a second the first time and nothing after that.</p>
+    <h4>A file that knows what made it</h4>
+    <p>The settings travel <b>inside</b> the picture, which is how a run can be one file. <b>Drop a DWARP picture
+       or video on the page background</b> — not on a slot — and the panel that made it comes back, the same as
+       Copy settings, even for a file you saved somewhere else months ago. Dropping it on <b>Source</b> still
+       means "be my clip". A file from anywhere else says it has no settings in it and changes nothing.</p>
     <table>
       <tr><td><b>← →</b></td><td>After clicking a run: the previous / next run (the strip keeps it in view). Click the
           stage or the timeline and they step frames again.</td></tr>
@@ -10680,15 +10714,24 @@ $('copyPrompt').onclick = async () => {
 };
 $('loadRun').onclick = async () => {
   if (!viewRun) return;
-  const ui = await api(`/api/runs/${viewRun}/ui`).catch(() => ({}));
+  useUi(await api(`/api/runs/${viewRun}/ui`).catch(() => ({})), { run: viewRun });
+};
+// Put the panel back the way it was. The settings come either from a run on the strip or from a
+// DWARP output dropped on the page, which carries the same block inside it (stamp.py) -- so
+// `where` is { run } or { name }, and the only difference between them is that a run can still be
+// gone back to and a file cannot.
+async function useUi(ui, where) {
+  const fromRun = where.run || '';   // not the stage's viewRun: the run THESE settings came from
+  const what = fromRun ? `run ${fromRun}` : where.name || 'that file';
   // A run made in the Enhance panel -- an upscale, a smooth, a refine -- was not made by the left
   // panel, and its settings do not live there. The panel settings it carries are the ones of the run
   // underneath it, which are still worth having, but the controls that actually made this picture are
   // the enhance ones, so they go back too and the panel opens on the run it was pointed at.
   const made = ENH_KINDS.includes(ui.kind) ? ui.kind : '';
   if (!ui.preset) {
-    if (!made) { setStatus('this run has no saved DWARP settings', 'bad'); return; }
-    return useEnhanceRun(viewRun, ui, made, '');
+    if (!made) { setStatus(`${fromRun ? 'this run' : what} has no saved DWARP settings`, 'bad'); return; }
+    if (!fromRun) { setStatus(`${what} came out of an enhance — the panel that made it belongs to the render underneath`, 'bad'); return; }
+    return useEnhanceRun(fromRun, ui, made, '');
   }
   for (const k of ['preset', 'prompt', 'style', 'hold', 'range', 'mode', 'steps', 'cfg', 'cn', 'dd', 'keys', 'blend', 'negative', 'srcMix', 'styleEnd', 'fresh', 'frameLock', 'onN', 'embed', 'embedW', 'lora', 'loraW', 'styleRef', 'styleRefW', 'styleOnly', 'styleBlend', 'deck', 'sampler', 'schedule', 't2v', 'i2v', 'image', 't2vLen', 't2vAspect', 'cam', 'edgePad',
                    'shape', 'shapeFit', 'shapeRange', 'shapeLv', 'shapeInvert', 'shapeLoop', 'shapeBlur', 'shapeOpacity', 'shapeIllu', 'shapeBg', 'shapeRepaint', 'ad']) if (k in ui) state[k] = ui[k];
@@ -10738,9 +10781,9 @@ $('loadRun').onclick = async () => {
   }
   save(); renderClip(); renderControls(); renderShape(); shapeChanged();
   renderLayers(); needPlate(true); paintSums();
-  if (made) return useEnhanceRun(viewRun, ui, made, gone);
-  setStatus(`using the settings of run ${viewRun}${gone}`, gone ? 'bad' : 'done');
-};
+  if (made && fromRun) return useEnhanceRun(fromRun, ui, made, gone);
+  setStatus(`using the settings of ${what}${gone}`, gone ? 'bad' : 'done');
+}
 var ENH_KINDS = ['upscale', 'smooth', 'refine'];
 // Put the Enhance panel back the way it was for this run, over the run it was run on. Enhancing the
 // upscale itself would be a second upscale of an upscale -- what you asked for is the thing that made

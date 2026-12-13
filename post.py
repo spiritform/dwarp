@@ -158,8 +158,11 @@ def start_cloud(run_dir: Path, wid: str, params: dict | None = None, *, batch: s
     import runs as rr
 
     src = rr.video_path(run_dir.name)
-    if not src or not src.is_file():             # a run the page can play always has one
-        raise RuntimeError("This run has no mp4 to upscale")
+    if not src or not src.is_file():
+        # A one-frame render has no mp4 at all now -- the PNG is its output -- and a cloud
+        # upscaler takes a video. POST /api/runs/<id>/video builds one from the frames if that
+        # is genuinely what is wanted.
+        raise RuntimeError("This run has no mp4 to upscale (a single frame does not get one)")
     w = cloud.workflow(wid, kind="upscale")
     values = cloud.control_values(w, params)
     with _lock:

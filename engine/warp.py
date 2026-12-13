@@ -307,6 +307,18 @@ def fit_image(im: Image.Image, w: int, h: int, fit: str = "stretch") -> Image.Im
     return out
 
 
+def into(path: Path) -> Path:
+    """A file's path with its folder made, returned so it can be saved straight into.
+
+    A run folder holds only what the run actually wrote. Made up front, the folders were a list of
+    everything a render *could* produce -- a job with no DepthDiff still got an empty control/diff,
+    a single frame got the whole tree -- and a hundred throwaway runs is a hundred of those to read
+    past. Made at the first write, an empty folder means the thing was never produced.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def shape_frames(job: RenderJob, dest: Path) -> list[Path]:
     """The Shape mask's frames: a picture (one frame), a folder of images, or a video (every nth frame from
     its start, at render size)."""
@@ -366,6 +378,13 @@ def to_tensor(img: np.ndarray, device) -> torch.Tensor:
 def to_image(t: torch.Tensor) -> Image.Image:
     arr = t.clamp(0, 1)[0].permute(1, 2, 0).mul(255).round().byte().cpu().numpy()
     return Image.fromarray(arr)
+
+
+# Developer snapshots: every tenth frame's start and consistency mask, written full size into
+# debug/. They are a tool for working on the warp itself, not something the page ever shows -- on a
+# hundred-frame render that is ten pairs of PNGs, several times the size of the mp4 they sit next
+# to. Off unless DWARP_DEBUG is set in the environment.
+DEBUG = os.environ.get("DWARP_DEBUG", "").strip().lower() not in ("", "0", "no", "false")
 
 
 # ------------------------------------------------------------------ optical flow
@@ -1238,17 +1257,16 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         return render_ad(job, progress, cancelled, log, live, on_keys)
     device = torch.device("cuda")
     out = Path(job.out_dir)
-    (out / "frames").mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     stack = live_stack = None                  # the layer stack, composited frame by frame if there is one
-    (out / "src").mkdir(exist_ok=True)
-    (out / "debug").mkdir(exist_ok=True)
-    for c in job.controlnets:                   # the hints each frame was steered by, for the viewer
-        (out / "control" / c.kind).mkdir(parents=True, exist_ok=True)
-    if job.diff_source != "off":
-        (out / "control" / "diff").mkdir(parents=True, exist_ok=True)
-    if (job.t2v_frames or job.camera) and job.cam_3d:   # the depth each 3D camera move used
-        (out / "control" / "depth").mkdir(parents=True, exist_ok=True)
+    # No folders are made here: every save goes through into(), so the run folder ends up holding
+    # what the run produced and nothing else.
     (out / "job.json").write_text(json.dumps(asdict(job), indent=2), encoding="utf-8")
+    # The settings, to be carried inside every frame this render writes. Built once: a PngInfo is
+    # the same object for all of them, and reading meta.json per frame would be a file read a frame
+    # for a block that cannot change.
+    import stamp                              # repo root; nothing of the engine's, so no cycle
+    stamp_png = stamp.png_info(stamp.block(out))
 
     t0 = time.time()
     # Each net says where it reads from. Older runs said it once for the whole job -- pose_clip, a
@@ -1282,7 +1300,6 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
     shapes, shape_hint = [], None
     if job.shape:
         shapes = shape_frames(job, out / "shape_src")
-        (out / "control" / "shape").mkdir(parents=True, exist_ok=True)
         # Pull: the mask is a depth hint. With the clip's depth net already on, it joins that hint (the
         # nearer of the two); otherwise it's a net of its own
         if job.shape_pull > 0:
@@ -1298,7 +1315,6 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
                 shape_hint = None if shape_hint in ("own", "merge") else shape_hint
                 log("SDXL: illusion replaces the Union ControlNets (depth / edge / pull) for this render")
             job.controlnets = [*job.controlnets, ControlSpec("qr", job.shape_qr_cn, job.shape_illusion, end=0.85)]   # released for the last steps: details blend it in
-            (out / "control" / "qr").mkdir(parents=True, exist_ok=True)
         log(f"shape {Path(job.shape).name}: {len(shapes)} frame{'s' * (len(shapes) > 1)}, pull {job.shape_pull}"
             f"{' (joins the depth hint)' if shape_hint == 'merge' else ''}, repaint {job.shape_repaint}, follow {job.shape_follow}, nudge {job.shape_nudge}")
     t2v = job.t2v_frames > 0
@@ -1570,8 +1586,6 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             cam_target.update(cam)
             if "cam_3d" in cam:
                 job.cam_3d = bool(cam["cam_3d"])
-                if job.cam_3d:
-                    (out / "control" / "depth").mkdir(parents=True, exist_ok=True)
             edits.append({"from_frame": i, "camera": cam})
             (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
             log(f"live camera from frame {i + 1}: " + ", ".join(f"{k[4:]} {v}" for k, v in cam.items()))
@@ -1626,7 +1640,7 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             elif job.cam_3d:                    # the previous frame's own depth carries it into space
                 prev_np = (prev_out[0].permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)
                 dmap = ann("depth", prev_np).convert("L")
-                dmap.save(out / "control" / "depth" / f"{i:06d}.jpg", quality=90)
+                dmap.save(into(out / "control" / "depth" / f"{i:06d}.jpg"), quality=90)
                 disp = torch.from_numpy(np.asarray(dmap, dtype=np.float32) / 255).to(device)[None, None]
                 src = camera_move_3d(prev_out, gaussian_blur(disp, 2), job)   # soft steps, fewer tears
             else:
@@ -1639,7 +1653,7 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
                 # pulse hits where it is drawn, every frame, and the paint is the thing that travels.
                 src_np = stack.lay(i, src_np, live_stack)
                 src = to_tensor(src_np, device)
-            Image.fromarray(src_np).save(out / "src" / f"{i:06d}.jpg", quality=90)   # the viewer's Source layer
+            Image.fromarray(src_np).save(into(out / "src" / f"{i:06d}.jpg"), quality=90)   # the viewer's Source layer
         else:
             src_np = load_rgb(sp)
             src = to_tensor(src_np, device)
@@ -1657,14 +1671,14 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             if job.cam_3d:
                 prev_np = (prev_out[0].permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)
                 dmap = ann("depth", prev_np).convert("L")
-                dmap.save(out / "control" / "depth" / f"{i:06d}.jpg", quality=90)
+                dmap.save(into(out / "control" / "depth" / f"{i:06d}.jpg"), quality=90)
                 disp = torch.from_numpy(np.asarray(dmap, dtype=np.float32) / 255).to(device)[None, None]
                 moved = camera_move_3d(prev_out, gaussian_blur(disp, 2), job)   # soft steps, fewer tears
             else:
                 moved = camera_move(prev_out, job)
             init = torch.lerp(src, moved, job.flow_blend)
-            if i % 10 == 1:                     # what the camera actually handed the model, now and then
-                to_image(init).save(out / "debug" / f"init_{i:06d}.png")
+            if DEBUG and i % 10 == 1:           # what the camera actually handed the model, now and then
+                to_image(init).save(into(out / "debug" / f"init_{i:06d}.png"))
         else:
             fb = flow(src, prev_src)            # current -> previous
             ff = flow(prev_src, src)            # previous -> current
@@ -1677,9 +1691,9 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             if job.diff and style_next < job.style and (mask < 0.5).float().mean() > 0.001:
                 trust = True
                 amount = torch.lerp(torch.ones_like(mask), torch.full_like(mask, style_next / job.style), mask)
-            if i % 10 == 1:                     # a few debug snapshots, not every frame
-                to_image(mask.expand(-1, 3, -1, -1)).save(out / "debug" / f"mask_{i:06d}.png")
-                to_image(init).save(out / "debug" / f"init_{i:06d}.png")
+            if DEBUG and i % 10 == 1:           # a few debug snapshots, not every frame
+                to_image(mask.expand(-1, 3, -1, -1)).save(into(out / "debug" / f"mask_{i:06d}.png"))
+                to_image(init).save(into(out / "debug" / f"init_{i:06d}.png"))
 
         if smask is not None:
             if job.shape_nudge > 0:             # a bright subject on dark: the start already has the layout
@@ -1714,9 +1728,9 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             hints = [Image.fromarray(np.maximum(np.asarray(h), (shint[0, 0].cpu().numpy() * 255 * job.shape_pull * job.shape_opacity).astype(np.uint8)[..., None]))
                      if c.kind == "depth" else h for c, h in zip(job.controlnets, hints)]
         if smask is not None:
-            to_image(smask.expand(-1, 3, -1, -1)).save(out / "control" / "shape" / f"{i:06d}.jpg", quality=90)
+            to_image(smask.expand(-1, 3, -1, -1)).save(into(out / "control" / "shape" / f"{i:06d}.jpg"), quality=90)
         for c, h in zip(job.controlnets, hints):
-            h.convert("RGB").save(out / "control" / c.kind / f"{i:06d}.jpg", quality=90)
+            h.convert("RGB").save(into(out / "control" / c.kind / f"{i:06d}.jpg"), quality=90)
         if job.diff_source != "off":
             if job.diff_source == "depth":      # reuse the depth ControlNet's map when there is one
                 # ... unless that map is the guidance clip's. DepthDiff is a per-pixel share of the
@@ -1728,7 +1742,7 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             else:
                 base = src
             dm = diff_mask(base, job)
-            to_image(dm.expand(-1, 3, -1, -1)).save(out / "control" / "diff" / f"{i:06d}.jpg", quality=90)
+            to_image(dm.expand(-1, 3, -1, -1)).save(into(out / "control" / "diff" / f"{i:06d}.jpg"), quality=90)
             amount = dm if amount is None else amount * dm
         grow = None                             # Repaint / Follow: per-pixel strength, the run's own set below
         if smask is not None and (job.shape_repaint > 0 or job.shape_follow > 0) and not blank:   # a blank start has nothing to hold
@@ -1877,9 +1891,9 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             first_out, first_smask = res, cm_mask
         elif first_out is not None:
             res = match_color(res, first_out, job.color_match, cm_mask, first_smask)
-        path = out / "frames" / f"{i:06d}.png"
+        path = into(out / "frames" / f"{i:06d}.png")
         # written aside, then renamed: the viewer lists frames/*.png and must never get a half-written one
-        to_image(res).save(path.with_suffix(".tmp"), format="PNG")
+        to_image(res).save(path.with_suffix(".tmp"), format="PNG", pnginfo=stamp_png)
         os.replace(path.with_suffix(".tmp"), path)
         written.append(path)
         prev_src, prev_out = src, res
@@ -1971,8 +1985,20 @@ def assemble(out_dir: str, fps: float, log=lambda s: None) -> Path:
     except (OSError, ValueError):
         hold = 1
     rate = ["-r", f"{fps * hold:g}"] if hold > 1 else []
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{fps:g}", "-i", str(out / "frames" / "%06d.png"),
-                    *rate, "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target)],
-                   check=True)
+    # The settings, into the comment tag: this file is what leaves the machine, and it should be
+    # able to say what made it long after the run folder has gone. Through a file, not an argument
+    # -- see stamp.mp4_args. The input order matters: the metadata is input 1, so it goes after the
+    # frames and before the output.
+    import stamp
+    work = out / ".ffmeta"
+    made = len(list((out / "frames").glob("*.png")))
+    tag = stamp.mp4_args(stamp.block(out, frames=made), work)
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{fps:g}", "-i", str(out / "frames" / "%06d.png"),
+                        *tag, *rate, "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p",
+                        "-movflags", "+faststart", str(target)],
+                       check=True)
+    finally:
+        work.unlink(missing_ok=True)
     _restore_sound(out, target, log)
     return target

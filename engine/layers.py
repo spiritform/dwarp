@@ -539,8 +539,7 @@ class FrameStack:
         self.pairs = pair_index(self.stack)
         if not self.pairs:
             raise ValueError("a plate needs at least one layer that is not a matte")
-        self.dir = Path(out) / "src"
-        self.dir.mkdir(parents=True, exist_ok=True)
+        self.dir = Path(out) / "src"   # named here, made by whoever writes the first frame into it
         self.frames: dict[int, list] = {}
         # Text -> Video has no clip at the bottom of the stack and nothing on disk to put there:
         # the frame it is laid over is the one being painted, handed in a frame at a time. So every

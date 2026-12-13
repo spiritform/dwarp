@@ -195,7 +195,7 @@ class JobManager:
         written = render(rj, progress=progress, cancelled=lambda: job.cancel_requested,
                          log=lambda line: self._log(job, line), live=lambda: self._take_prompts(job),
                          on_keys=lambda keys, blend: self._keys(job, keys, blend))
-        if written:
+        if len(written) > 1:
             # Stopped part-way is still rendered: the frames cost what they cost, so they get an mp4
             # like any other run and can be played, downloaded, enhanced or fed back in.
             job.stage, job.message = "assembling", "assembling mp4"
@@ -203,8 +203,29 @@ class JobManager:
             assemble(str(run_path), job.payload.get("fps", 24), log=lambda line: self._log(job, line))
             self._log(job, f"assembled video.mp4 ({len(written)} frames"
                            f"{', stopped early' if job.cancel_requested else ''})")
+        elif written:
+            # One frame is a picture, not a film. A Frame render used to get an mp4 anyway -- a
+            # single-frame video that plays as a blink, that nothing on the page ever reaches for
+            # (it offers the PNG instead, and the gif and the local enhance both refuse a still),
+            # and that is most of the runs in a session spent trying things. The PNG is the output.
+            # Anything that genuinely wants an mp4 can still ask for one: POST /api/runs/<id>/video
+            # assembles it from the frames that are sitting right there.
+            self._log(job, "one frame: the PNG is the output, no mp4")
         took = time.time() - t0
         m, sec = divmod(round(took), 60)
         h, m = divmod(m, 60)
         per = f", {took / len(written):.1f}s/frame" if written else ""
         self._log(job, f"total {f'{h}h ' if h else ''}{m}m {sec:02d}s{per}")
+        # The render is over, so it stops being a folder and becomes what it made: the mp4 (or,
+        # for a render that painted one frame, that PNG) moves up into the day folder carrying all
+        # of its settings inside it, and the working files it was built on -- the clip re-extracted
+        # at render size, the hint maps, the stack's cut-up layers, the debug snapshots -- go.
+        # A render that FAILED keeps all of it: its half-written maps are the only thing there is
+        # to look at when working out why.
+        if written:
+            try:
+                landed = runs.finish(job.run_id)
+                if landed:
+                    self._log(job, f"saved as {landed.name}")
+            except Exception as exc:   # noqa: BLE001 -- the render is done; tidying is not worth failing it
+                self._log(job, f"(could not tidy up: {type(exc).__name__}: {exc})")
