@@ -34,28 +34,39 @@ import numpy as np
 # is per-pixel by definition and has nothing to set. Data, so another kind is an entry here, a
 # branch in `draw` and a line in `lavfi`: the picker and the layer's dials both draw whatever this
 # list says.
+# How fast a kind's own clock runs, as a share of the fastest it goes. At the top a kind moves the
+# way it always has -- a new draw every frame for the ones made of blocks, a cloud boiling at its
+# own pace. At the bottom the clock stops and the whole clip is one frame of it, which is a layer
+# the warp can carry forward instead of one it has to keep up with. Between, the clock is slowed:
+# the hard kinds hold each draw for several frames, the soft ones simply boil more slowly.
+# A solid has no clock and so no dial -- it is the same frame however long you look at it.
+SPEED_DIAL = {"label": "speed", "default": 1.0,
+              "note": "How fast it changes \u2014 a new draw every frame at the top, one frame "
+                      "held for the whole clip at the bottom"}
 PATTERNS = [
     {"id": "static", "label": "Static", "base": "grey", "scale": None,
-     "note": "Per-pixel grain, redrawn every frame — the finest there is, and the one the warp "
-             "turns into texture fastest."},
+     "speed": SPEED_DIAL,
+     "note": "Per-pixel grain, redrawn every frame."},
     {"id": "cells", "label": "Cells", "base": "grey",
-     "scale": {"label": "size", "default": 0.35,
-               "note": "How big a block is — a coarse static at the bottom of the dial, slabs "
-                       "the warp drags about whole at the top"},
-     "note": "The same thing with a far bigger brush: blocks of grey, hard-edged, a new draw on "
-             "every frame."},
+     "scale": {"label": "size", "default": 0.35, "note": "How big one block is"},
+     "speed": SPEED_DIAL,
+     "note": "Blocks of grey, hard-edged, redrawn every frame."},
+    {"id": "boxes", "label": "Boxes", "base": "grey",
+     "scale": {"label": "size", "default": 0.8, "note": "How big the biggest slab is"},
+     "speed": SPEED_DIAL,
+     "note": "Blocks at three sizes at once, the small ones inside the big."},
     {"id": "clouds", "label": "Clouds", "base": "grey",
-     "scale": {"label": "size", "default": 0.5,
-               "note": "How big the masses are — a boiling froth at the bottom of the dial, a "
-                       "handful of shapes moving through the frame at the top"},
-     "note": "Fractal noise boiling slowly — soft masses rather than grain, for when you want "
-             "the picture pushed around rather than roughened."},
+     "scale": {"label": "size", "default": 0.5, "note": "How big the masses are"},
+     "speed": SPEED_DIAL,
+     "note": "Fractal noise boiling slowly: soft masses rather than grain."},
+    {"id": "blobs", "label": "Blobs", "base": "grey",
+     "scale": {"label": "size", "default": 0.45, "note": "How big the islands are"},
+     "speed": SPEED_DIAL,
+     "note": "The cloud cut at its middle: flat islands with a hard edge."},
     {"id": "lines", "label": "Lines", "base": "grey",
-     "scale": {"label": "width", "default": 0.08,
-               "note": "How deep a band is — hairlines at the bottom of the dial, tape "
-                       "dropout at the top"},
-     "note": "Whole rows at a time, the way a tape drops out. Horizontal structure the warp drags "
-             "sideways."},
+     "scale": {"label": "width", "default": 0.08, "note": "How deep a band is"},
+     "speed": SPEED_DIAL,
+     "note": "Whole rows at a time, the way a tape drops out."},
     # Not noise, and in here anyway: a solid is drawn the same way every one of these is -- no file,
     # no pre-pass, generated at the size of whatever it is going over by whichever compositor is
     # doing the compositing. That machinery is this module, so a second copy of it next door to say
@@ -65,8 +76,7 @@ PATTERNS = [
      "colour": True,
      "level": {"label": "level", "default": 0.0,
                "note": "Black at the bottom of the dial, white at the top, every grey between"},
-     "note": "One flat level, the whole frame. The thing to put underneath a stack that has "
-             "nothing of its own to stand on \u2014 noise over black, a pulse over white."},
+     "note": "One flat level, the whole frame \u2014 the floor of a stack."},
 ]
 BY_ID = {p["id"]: p for p in PATTERNS}
 
@@ -93,6 +103,13 @@ def scale_default(kind: str) -> float:
     return float(s["default"]) if s else 0.0
 
 
+def speed_default(kind: str) -> float:
+    """How fast a kind rests. Every one of them at its own full rate: adding the dial should not
+    have changed a single layer already made."""
+    sp = spec(kind).get("speed")
+    return float(sp["default"]) if sp else 1.0
+
+
 def level_default(kind: str) -> float:
     """How light a flat layer rests at. Black: it is the floor of a stack far more often than the
     ceiling, and white over nothing is the one that looks like a bug."""
@@ -111,6 +128,9 @@ def settings(row) -> dict:
             # Only a solid reads this, and only a solid is asked for it: the dial a kind does not
             # have is not drawn, so it has no value of its own to carry either.
             "level": level_default(kind) if level is None else min(1.0, max(0.0, float(level))),
+            # A clock, not a quantity: 1 is the kind's own rate and 0 stops it.
+            "speed": (speed_default(kind) if row.get("speed") is None
+                      else min(1.0, max(0.0, float(row.get("speed"))))),
             # A solid is a colour, and black and white are two of them. Left off it is the grey the
             # level dial says, which is what every solid ever made was; set, it is that colour, and
             # the level has nothing left to decide. Opacity is still how much of it there is.
@@ -150,6 +170,11 @@ def lattice(kind: str, scale: float, width: int, height: int) -> tuple:
 
 CLOUD_STEP = 0.08       # how far a cloud's own clock moves per frame: a boil, not a flicker
 CLOUD_GAIN = 1.7        # fbm keeps to the middle of its range; this opens it back out
+BLOB_OCTAVES = 2        # fewer than a cloud: a threshold turns every wobble in the field into a
+                        # wobble in the outline, and four octaves of that is a coastline, not a blob
+BOX_OCTAVES = 3         # how many sizes of block a frame of Boxes is made of
+BOX_GAIN = 1.53         # three independent lattices summed keep to the middle: 1 / sqrt(sum of the
+                        # squared weights), so the stack swings as wide as one lattice on its own
 
 
 def _lat(seed: int, o: int, i: int, gh: int, gw: int) -> np.ndarray:
@@ -160,13 +185,14 @@ def _lat(seed: int, o: int, i: int, gh: int, gw: int) -> np.ndarray:
     return rng.random((gh, gw), dtype=np.float32)
 
 
-def _clouds(width: int, height: int, cells: float, z: float, seed: int) -> np.ndarray:
+def _clouds(width: int, height: int, cells: float, z: float, seed: int,
+            octaves: int = 4) -> np.ndarray:
     """Octaves of value noise, each at half the amplitude and twice the frequency, lerped between
     two draws of each lattice so the field boils instead of flickering."""
     from engine.pulse import _up               # one value-noise upsample in this codebase, not two
     out = np.zeros((height, width), dtype=np.float32)
     amp, tot, g = 1.0, 0.0, max(1.0, float(cells))
-    for o in range(4):
+    for o in range(max(1, int(octaves))):
         gw = max(2, int(round(g)))
         gh = max(2, int(round(g * height / max(1, width))))
         zo = z * (1.0 + 0.35 * o)              # each octave on its own clock: they part as they boil
@@ -183,7 +209,7 @@ def _clouds(width: int, height: int, cells: float, z: float, seed: int) -> np.nd
 
 def draw(kind: str, width: int, height: int, *, i: int = 0, grain: float = 1.0,
          scale: float = -1.0, seed: int = 0, level: float = 0.0,
-         colour: str = "") -> np.ndarray:
+         colour: str = "", speed: float = 1.0) -> np.ndarray:
     """Frame `i` as 0..1 greys, mid grey at rest, drawn from nothing but these arguments.
 
     A solid with a colour on it comes back as h x w x 3 instead; everything downstream of here
@@ -193,6 +219,13 @@ def draw(kind: str, width: int, height: int, *, i: int = 0, grain: float = 1.0,
     if scale < 0:
         scale = scale_default(kind)
     i = max(0, int(i))
+    speed = min(1.0, max(0.0, float(speed)))
+    # The clock, slowed. A kind made of blocks is redrawn whole, so slowing it means holding each
+    # draw for several frames -- `step` is which draw this frame is on, and at speed 0 it is always
+    # the first. A kind made of a field has a continuous clock instead, so slowing it is simply a
+    # shorter step through the field, and 0 stops it where it started.
+    step = int(i * speed)
+    z = i * CLOUD_STEP * speed
     if kind == "solid":
         # One level, every pixel, every frame. Grain says nothing here: there is nothing to swing,
         # and what a solid is for is to be the thing underneath. Its opacity is how much of it
@@ -202,16 +235,44 @@ def draw(kind: str, width: int, height: int, *, i: int = 0, grain: float = 1.0,
             out[..., :] = np.asarray(rgb(colour), dtype=np.float32)
             return out
         return np.full((height, width), min(1.0, max(0.0, float(level))), dtype=np.float32)
-    if kind == "clouds":
+    if kind in ("clouds", "blobs"):
         # The lattice is counted off the finest detail rather than set outright: `cells` is how many
         # of the first octave fit across the frame, and four octaves ride on top of it -- so the
         # smallest thing in the picture is about the feature size, and the masses are a handful of
-        # them across.
+        # them across. Size therefore means the same thing to a blob as it does to a cloud.
         cells = min(48.0, max(1.0, min(width, height) / (feature_px(scale, width, height) * 4.0)))
-        out = 0.5 + (_clouds(width, height, cells, i * CLOUD_STEP, seed) - 0.5) * CLOUD_GAIN
+        if kind == "blobs":
+            # The same field, cut in two: above the line is white, below it black, so a soft mass
+            # becomes an island with an edge. Nothing to open back out -- a cut field is already
+            # the whole way to both ends, and grain is what brings it back toward grey.
+            #
+            # The line is the field's OWN average, not a half way mark. A handful of lattice points
+            # is all a blob this size is made of, so the average of any one draw of them sits where
+            # chance put it: cut at a fixed 0.5 and a seed that came up bright is a white frame with
+            # two holes in it. Cut at the mean and half the frame is always islands, whatever the
+            # seed and whatever frame of the boil you are on. All three compositors do this -- the
+            # flatten gets the mean by scaling the field to one pixel and back.
+            field = _clouds(width, height, cells, z, seed, BLOB_OCTAVES)
+            out = (field > float(field.mean())).astype(np.float32)
+        else:
+            out = 0.5 + (_clouds(width, height, cells, z, seed) - 0.5) * CLOUD_GAIN
+    elif kind == "boxes":
+        # Cells at three sizes at once: each octave its own lattice at twice the count and half the
+        # weight, none of them interpolated, so every edge in the frame is a hard one and the big
+        # slabs have smaller ones sitting inside them. Size is the biggest of the three.
+        gw, gh = lattice(kind, scale, width, height)
+        out, amp, tot = np.zeros((height, width), dtype=np.float32), 1.0, 0.0
+        for o in range(BOX_OCTAVES):
+            lw, lh = min(width, max(2, gw << o)), min(height, max(2, gh << o))
+            lat = np.random.default_rng((int(seed) & 0x7FFFFFFF, step, o)).random((lh, lw),
+                                                                                 dtype=np.float32)
+            out += amp * lat[np.arange(height) * lh // height][:, np.arange(width) * lw // width]
+            tot += amp
+            amp *= 0.5
+        out = 0.5 + (out / max(1e-6, tot) - 0.5) * BOX_GAIN
     else:
         gw, gh = (width, height) if kind == "static" else lattice(kind, scale, width, height)
-        rng = np.random.default_rng((int(seed) & 0x7FFFFFFF, i))
+        rng = np.random.default_rng((int(seed) & 0x7FFFFFFF, step))
         lat = rng.random((gh, gw), dtype=np.float32)
         # Nearest-neighbour on purpose: a block with a soft edge is just blurred static, and the
         # point of these is that the warp has something with a shape to carry forward.
@@ -237,12 +298,19 @@ def _expand(gain: float) -> str:
 
 
 def lavfi(kind: str, width: int, height: int, fps: float, *, grain: float = 1.0,
-          scale: float = -1.0, seed: int = 0, level: float = 0.0, colour: str = "") -> str:
+          scale: float = -1.0, seed: int = 0, level: float = 0.0, colour: str = "",
+          speed: float = 1.0) -> str:
     """This layer as a generated ffmpeg input, ready to hand to `-f lavfi -i`."""
     kind = spec(kind)["id"]
     if scale < 0:
         scale = scale_default(kind)
     fps = max(1.0, float(fps))
+    speed = min(1.0, max(0.0, float(speed)))
+    # A filtergraph slows a clock by generating at a slower rate and letting `fps` hold each frame
+    # the rest of the way: `draw` is the rate a new one is made at, and the floor under it is what
+    # speed 0 means here -- one frame every hundred seconds is one frame for any clip there is.
+    draw_fps = max(0.01, fps * speed)
+    hold = f"fps={fps:.6f}," if speed < 1 else ""
     if kind == "solid":
         want = globals()["colour"](colour)
         if want:
@@ -255,26 +323,68 @@ def lavfi(kind: str, width: int, height: int, fps: float, *, grain: float = 1.0,
     gain = (127.0 / NOISE_SWING) * min(1.0, max(0.0, float(grain)))
     src = f"noise=alls=100:allf=t+u:all_seed={seed}"
     if kind == "static":
-        return f"color=c=gray:s={width}x{height}:r={fps:.6f},format=gray,{src},{_expand(gain)}"
+        return (f"color=c=gray:s={width}x{height}:r={draw_fps:.6f},format=gray,{src},"
+                f"{hold}{_expand(gain)}")
     gw, gh = lattice(kind, scale, width, height)
-    if kind == "clouds":
+    if kind == "boxes":
+        # Three lattices rather than one, each twice as fine and half as strong. A filtergraph can
+        # hold all three: one labelled chain per octave and a blend between them, carrying the
+        # weight of everything blended so far, with the last output left unlabelled -- which is the
+        # one the lavfi input hands over as its stream.
+        graph, prev, carried, amp = [], None, 0.0, 1.0
+        for o in range(BOX_OCTAVES):
+            lw, lh = min(width, max(2, gw << o)), min(height, max(2, gh << o))
+            graph.append(f"color=c=gray:s={lw}x{lh}:r={draw_fps:.6f},format=gray,"
+                         f"noise=alls=100:allf=t+u:all_seed={(seed + o * 7919) & 0x7FFFFFFF},"
+                         f"scale={width}:{height}:flags=neighbor[b{o}]")
+            if prev is None:
+                prev, carried = f"b{o}", amp
+            else:
+                a, b = carried / (carried + amp), amp / (carried + amp)
+                carried += amp
+                last = o == BOX_OCTAVES - 1
+                graph.append(f"[{prev}][b{o}]blend=all_expr='A*{a:.4f}+B*{b:.4f}',format=gray"
+                             + (f",{hold}{_expand(gain * BOX_GAIN)}" if last else f"[m{o}]"))
+                prev = f"m{o}"
+            amp *= 0.5
+        return ";".join(graph)
+    if kind in ("clouds", "blobs"):
         # A boil, not a flicker: the lattice is drawn at its own slow rate and the frames between
         # are the average of the ones either side, which is a crossfade from one field to the next.
         # Averaging two independent fields costs about a third of the swing, hence the extra gain.
-        rate = max(0.05, fps * CLOUD_STEP)
-        span = max(2, int(round(fps / rate)))
+        # The field's own clock, slowed the same way -- and the crossfade grows to match it, since
+        # tmix is what carries one draw of the lattice into the next. It runs at lattice size, a
+        # few hundred bytes a frame, so a long window costs nothing worth counting; the cap is only
+        # there so a stopped clock asks for a window rather than a buffer.
+        rate = max(0.01, fps * CLOUD_STEP * speed)
+        span = max(2, min(600, int(round(fps / rate))))
+        if kind == "blobs":
+            # Drawn at the size of the masses rather than of the grain, grown, and cut only then:
+            # a field cut while it is small is a staircase by the time it has been scaled up.
+            # The frame scaled to a single pixel by area averaging IS its mean, and blown back up
+            # it is that mean under every pixel -- so `gt` against it cuts the field at its own
+            # average, which is what the other two compositors do with one call to mean().
+            # A threshold does not care how wide the swing was, so there is no gain to put back;
+            # the lut after it is only grain bringing the two tones back toward grey.
+            k = 127.0 * min(1.0, max(0.0, float(grain)))
+            return (f"color=c=gray:s={max(2, gw // 4)}x{max(2, gh // 4)}:r={rate:.6f},format=gray,"
+                    f"{src},fps={fps:.6f},tmix=frames={span},"
+                    f"scale={width}:{height}:flags=bicubic,split[f][d];"
+                    f"[d]scale=1:1:flags=area,scale={width}:{height}:flags=neighbor[m];"
+                    f"[f][m]blend=all_expr='gt(A\\,B)*255',format=gray,"
+                    f"lutyuv=y='128+(gt(val\\,128)*2-1)*{k:.3f}'")
         return (f"color=c=gray:s={gw}x{gh}:r={rate:.6f},format=gray,{src},"
                 f"fps={fps:.6f},tmix=frames={span},{_expand(gain * 1.45)},"
                 f"scale={width}:{height}:flags=bicubic")
     # cells and lines: a tiny lattice blown up with no interpolation at all
-    return (f"color=c=gray:s={max(2, gw)}x{gh}:r={fps:.6f},format=gray,{src},{_expand(gain)},"
-            f"scale={width}:{height}:flags=neighbor")
+    return (f"color=c=gray:s={max(2, gw)}x{gh}:r={draw_fps:.6f},format=gray,{src},"
+            f"{hold}{_expand(gain)},scale={width}:{height}:flags=neighbor")
 
 
 # ------------------------------------------------------------------ a clip of it, for the picker
 def clip(dest_dir: Path, *, kind: str = "static", width: int = 768, height: int = 768,
          frames: int = 124, fps: float = 24.0, grain: float = 1.0, scale: float = -1.0,
-         seed: int = 0) -> dict:
+         seed: int = 0, speed: float = 1.0) -> dict:
     """One kind written out as an mp4. Nothing in a render asks for this any more -- a noise layer
     is generated where it is composited -- but the picker's cards are little loops, and a loop is a
     file. Named after what is in it, so the same ask is made once."""
@@ -286,7 +396,9 @@ def clip(dest_dir: Path, *, kind: str = "static", width: int = 768, height: int 
         scale = scale_default(p["id"])
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    key = f"{p['id']}|{width}x{height}|{frames}|{fps:.4f}|{grain:.3f}|{scale:.3f}|{int(seed)}|{DRAW_VERSION}"
+    speed = min(1.0, max(0.0, float(speed)))
+    key = (f"{p['id']}|{width}x{height}|{frames}|{fps:.4f}|{grain:.3f}|{scale:.3f}|"
+           f"{speed:.3f}|{int(seed)}|{DRAW_VERSION}")
     out = dest_dir / f"noise-{p['id']}-{hashlib.sha1(key.encode()).hexdigest()[:6]}.mp4"
     if not (out.is_file() and out.stat().st_size):
         # ffmpeg writes to a part file and the finished clip is moved into place, because the name
@@ -300,7 +412,8 @@ def clip(dest_dir: Path, *, kind: str = "static", width: int = 768, height: int 
         pipe = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             for i in range(frames):
-                g = draw(p["id"], width, height, i=i, grain=grain, scale=scale, seed=seed)
+                g = draw(p["id"], width, height, i=i, grain=grain, scale=scale, seed=seed,
+                         speed=speed)
                 pipe.stdin.write((g * 255.0).astype(np.uint8).tobytes())
         finally:
             pipe.stdin.close()
@@ -312,7 +425,7 @@ def clip(dest_dir: Path, *, kind: str = "static", width: int = 768, height: int 
         os.replace(tmp, out)
     return {"path": str(out), "name": out.name, "kind": p["id"], "label": p["label"],
             "width": width, "height": height, "frames": frames, "fps": round(fps, 3),
-            "grain": round(grain, 3), "scale": round(scale, 3)}
+            "grain": round(grain, 3), "scale": round(scale, 3), "speed": round(speed, 3)}
 
 
 PREVIEW_W, PREVIEW_H, PREVIEW_FRAMES = 256, 144, 32

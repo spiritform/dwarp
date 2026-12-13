@@ -4,6 +4,42 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-12
 
+- **Noise has a speed.** A dial under each noise layer for how fast its own clock runs. At the top
+  it is what it always was -- a new draw every frame for the kinds made of blocks, a cloud boiling
+  at its own pace -- so nothing already made moves. At the bottom the clock stops and the whole clip
+  is one frame of noise, held, which is a layer the warp can carry forward instead of one it has to
+  keep up with. Between, the hard kinds hold each draw for several frames and the soft ones simply
+  boil more slowly. A stopped layer is also the cheap one: it is drawn once and kept, like a solid.
+  All three compositors slow the same clock -- the page and the local render step the field, and the
+  flatten generates at the lower rate and lets `fps` hold each frame the rest of the way.
+
+- **Two more kinds of noise, and the pickers stop talking.** **Blobs** is the cloud with a hard
+  edge -- the same boiling field, cut in two, so what was a soft mass is a flat island with an
+  outline. It is cut at the field's own average rather than at mid grey: a blob that size is made
+  of a handful of lattice points, and the average of any one draw of them sits where chance put it,
+  so a fixed line gives you a white frame with two holes in it as often as it gives you blobs.
+  **Boxes** is Cells at three sizes at once, each lattice twice as fine and half as strong as the
+  one under it and none of them interpolated -- big slabs with smaller ones sitting inside them,
+  every edge hard. Both are drawn by all three compositors (the page, the local render, the
+  flatten's filtergraph), so what the dials do under your hand is what the render paints.
+  And the kind cards -- Pulse, Noise, Mattes -- lost the sentence under each name: the card is a
+  loop of the thing itself, and twelve paragraphs is a page to read rather than one to look at.
+  The sentence is the card's tooltip now, and the three blurbs above the grids are a line each.
+
+- **A depth card shows the depth.** The picture on a guidance card was the footage, which is not
+  what that pass reads -- so the card said depth and showed a room. It draws the map now, the same
+  one the stage's Depth tab draws, in the card that asked for it. The map costs a pass on the GPU,
+  so it is not asked for while a render is using the card: until the run ends the tile is the
+  footage, and the cards redraw when it finishes. Markers are already the picture the net wants and
+  are unchanged; pose and edge have no preview yet.
+
+- **The Curve on the denoise ramp is gone again.** It only ever bent a line that only exists when
+  the ramp is on, and the ramp was being asked for something it is bad at -- a strong first frame.
+  That belongs to the style ref, which holds the look by conditioning instead of by pixels, so the
+  frames after the first can stay loose enough for ControlNet to bite. A control whose only job is
+  to patch another control is one too many. The ramp is a straight line between its two ends again;
+  the engine still understands a bend, so runs rendered with one still load.
+
 - **A take is both halves now, and the + knows where each one goes.** One press of record keeps
   the camera *and* the markers the overlay is already drawing — same press, same length, nothing
   drawn after the fact, so the two can never disagree. The eye is what you watch while you perform;

@@ -428,8 +428,6 @@
   #maskLib .sl-grid { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 20px 16px; }
   #maskLib .sl-card .thumb { aspect-ratio: 16 / 9; }
   #maskLib .sl-card b { font-size: 12px; margin-top: 7px; }
-  #maskLib .sl-card .note { display: block; font-size: 10px; color: var(--faint); line-height: 1.35;
-                            white-space: normal; margin-top: 2px; }
   #h3Vids .clip-empty { padding: 12px; font-size: 11px; background: #25242b; display: flex; flex-direction: column;
                         align-items: center; gap: 6px; border-radius: var(--radius); color: var(--dim); cursor: pointer; text-align: center; }
   /* once a slot is filled the next one is a line, not a landing strip */
@@ -1481,11 +1479,6 @@
       <input type="range" id="styleEnd" min="0" max="1" step="0.01">
       <div class="ends"><span id="rampNote"></span></div>
     </div>
-    <div class="slider" id="shapeRow" style="margin-top:-4px" hidden>
-      <div class="slider-head"><b>Curve</b><span id="styleShapeV"></span></div>
-      <input type="range" id="styleShape" min="0.15" max="3" step="0.05">
-      <div class="ends"><span>early</span><span>late</span></div>
-    </div>
     <div class="seg" id="frameMode" style="grid-template-columns:1fr 1fr;margin-bottom:14px">
       <button data-f="warp">Warp</button>
       <button data-f="fresh">Boil</button>
@@ -2246,7 +2239,7 @@ function pushDials() {
   dialTimer = setTimeout(() => live && api(`/api/jobs/${live.id}/prompts`, { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ style: state.style, style_next: nextStyle(),
-                           style_end: rampOn() ? state.styleEnd : -1, style_shape: rampShape(),
+                           style_end: rampOn() ? state.styleEnd : -1,
                            flow_blend: +(1 - state.srcMix).toFixed(3) }) }).catch(() => {}), 150);
 }
 // Live style ref: while a render runs, another picture is encoded between frames and steers the
@@ -3472,6 +3465,13 @@ function toggleMaskLib(open = $('maskLib').hidden, at = -1, kind = 'matte') {
   $('enh').hidden = true;
   paintMaskLib();
 }
+// A kind's sentence is its tooltip rather than a line under its name: the cards are loops of the
+// thing itself, and twelve of them with a paragraph each is a page to read instead of a page to look
+// at. The sentences still come from the engine, which is where the kinds are described.
+function cardNote(p) {
+  return String(p.note || '').replace(/[&<>"]/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
 function paintMaskLib() {
   if (ML.kind === 'pulse') return paintPulseLib();
   if (ML.kind === 'noise') return paintNoiseLib();
@@ -3485,15 +3485,14 @@ function paintMaskLib() {
     return;
   }
   const [pw, ph] = maskPreviewSize(), cur = h3Vids()[ML.at]?.mask || '';
-  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}">
+  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}" title="${cardNote(p)}">
       <div class="thumb"><video src="/api/masks/preview?${qs({ pattern: p.id, width: pw, height: ph })}" autoplay muted loop playsinline></video>
         <span class="tag">${p.colours} tones</span></div>
-      <b>${p.label}</b><span class="note">${p.note}</span></div>`;
+      <b>${p.label}</b></div>`;
   $('maskLib').innerHTML = `<div class="rs-head stack">
       <h3>Mattes</h3>
-      <div class="rs-info">Black and white, drawn at this render's size and length. A matte sits in the
-        stack above the layer it works on: white is where that layer shows, black is where what is
-        under it shows, and <b>Black / Mid / White</b> on the layer shape the greys in between.</div>
+      <div class="rs-info">A matte sits above the layer it works on: white is where that layer
+        shows, black is where what is under it shows.</div>
       <button class="logbtn close" id="mlClose">\u2715</button>
     </div><div class="sl-grid">${MASK_PATTERNS.map(card).join('')}</div>`;
   playTiles($('maskLib'));
@@ -3519,15 +3518,14 @@ function paintPulseLib() {
   }
   const at = ML.at >= 0 ? layers()[ML.at] : null, cur = at && at.pulse;
   const [pw, ph] = maskPreviewSize();
-  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}">
+  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}" title="${cardNote(p)}">
       <div class="thumb"><video src="/api/pulse/preview?${qs({ kind: p.id, width: pw, height: ph, v: PULSE_DRAW })}" autoplay muted loop playsinline></video>
         <span class="tag">${p.base === 'grey' ? 'mid grey at rest' : 'black at rest'}</span></div>
-      <b>${p.label}</b><span class="note">${p.note}</span></div>`;
+      <b>${p.label}</b></div>`;
   $('maskLib').innerHTML = `<div class="rs-head stack">
       <h3>Pulse</h3>
-      <div class="rs-info">A layer drawn at this render's size and length that moves on a beat —
-        from a BPM you type, from the clip's own sound, or from a track you load. It is an ordinary
-        layer after that, and under Warp the paint from one hit carries on into the frames after it.</div>
+      <div class="rs-info">A layer that moves on a beat — from a BPM you type, the clip's own
+        sound, or a track you load.</div>
       <button class="logbtn close" id="mlClose">\u2715</button>
     </div><div class="sl-grid">${PULSE_PATTERNS.map(card).join('')}</div>`;
   playTiles($('maskLib'));
@@ -3545,19 +3543,15 @@ function paintNoiseLib() {
   }
   const at = ML.at >= 0 ? layers()[ML.at] : null, cur = at && at.noise && at.nkind;
   const [pw, ph] = maskPreviewSize();
-  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}">
+  const card = p => `<div class="sl-card${p.id === cur ? ' on' : ''}" data-pattern="${p.id}" title="${cardNote(p)}">
       <div class="thumb"><video src="/api/noise/preview?${qs({ kind: p.id, width: pw, height: ph })}" autoplay muted loop playsinline></video>
         <span class="tag">mid grey at rest</span></div>
-      <b>${p.label}</b><span class="note">${p.note}</span></div>`;
+      <b>${p.label}</b></div>`;
   $('maskLib').innerHTML = `<div class="rs-head stack">
       <h3>Noise</h3>
-      <div class="rs-info">Monochrome grain, generated as each frame is composited rather than
-        written to a file — so there is nothing to wait for, and the dials move under your
-        hand. It is a different lever from Denoise: that asks the model to invent more, this
-        changes the pixels it is looking at — and under Warp the grain is carried into the
-        next frame, where it becomes structure. Every kind rests at mid grey, so <b>overlay</b> and
-        <b>soft light</b> leave the picture alone until the layer's <b>grain</b> opens it either
-        side of that; the kinds made of something bigger than a pixel take a <b>size</b> too.</div>
+      <div class="rs-info">Monochrome grain, drawn as each frame is composited. Every kind rests
+        at mid grey, so <b>overlay</b> and <b>soft light</b> do nothing until <b>grain</b> opens it
+        either side of that.</div>
       <button class="logbtn close" id="mlClose">\u2715</button>
     </div><div class="sl-grid">${NOISE_PATTERNS.filter(p => !p.level).map(card).join('')}</div>`;
   playTiles($('maskLib'));
@@ -3950,7 +3944,7 @@ function paintNum(el, v) {
 // A length while the picture has none: there is no still to keep it on until it has one.
 var picSecs = 0;
 function secsNow() { return stillClip() ? stillSecs() : picSecs; }
-const NUM_DEFAULT = { opacity: 1, blur: 0, black: 0, mid: 0.5, white: 1, amount: 1, grain: 1, level: 0, bpm: 120, drift: 0, secs: STILL_SECS };
+const NUM_DEFAULT = { opacity: 1, blur: 0, black: 0, mid: 0.5, white: 1, amount: 1, grain: 1, level: 0, speed: 1, bpm: 120, drift: 0, secs: STILL_SECS };
 // Most of these are 0..1 shown as a percentage. Two are not: a count in beats per minute, and a
 // length in seconds whose floor is "none at all", which is what a picture being animated looks
 // like. One table, so a box only has to say which of them it is.
@@ -4025,7 +4019,7 @@ $('layers').addEventListener('pointerdown', e => {
     }
     // Noise is generated under your hand: there is no file to redraw, so the tile and the stage
     // both move with the number instead of a third of a second behind it.
-    if (k === 'grain' || k === 'scale' || k === 'level' || k === 'seed') { genTiles(); needPaint(); needPlate(); pushLayers(); return; }
+    if (k === 'grain' || k === 'scale' || k === 'level' || k === 'seed' || k === 'speed') { genTiles(); needPaint(); needPlate(); pushLayers(); return; }
     if (k === 'blur' || k === 'opacity') paintTileFx();            // the tile softens as you drag
     needPaint(); needPlate(); pushLayers();
   };
@@ -4584,6 +4578,7 @@ function pulseFrame(L, n, w, h) {
 // are the page's copy of it.
 var NOISE_FEATURE_MIN = 0.004, NOISE_FEATURE_MAX = 0.22;   // feature size, as a share of the short side
 var NOISE_CLOUD_STEP = 0.08, NOISE_CLOUD_GAIN = 1.7;       // how fast a cloud boils, and its contrast
+var NOISE_BLOB_OCT = 2, NOISE_BOX_OCT = 3, NOISE_BOX_GAIN = 1.53;   // and what the other two are made of
 // The kinds come from the engine, so the page never holds a second copy of them. Asked before
 // they have landed, this says what the row already says it is and nothing more -- so a layer keeps
 // its kind through a cold boot, and the dials for it arrive with the answer.
@@ -4598,6 +4593,13 @@ function noiseLevel(L) {
   return L.level != null ? L.level : (p && p.level ? p.level.default : 0);
 }
 function noiseFlat(L) { return !!(noiseSpec(L.nkind) || {}).level; }
+// How fast a kind's own clock runs, as a share of the fastest it goes: 1 is a new draw every frame
+// (a cloud boiling at its own pace), 0 stops it and the whole clip is one frame of it. A solid has
+// no clock and no dial, and anything made before the dial existed rests at the top of it.
+function noiseSpeed(L) {
+  const p = noiseSpec(L.nkind), sp = p && p.speed;
+  return Math.min(1, Math.max(0, L.speed != null ? L.speed : (sp ? sp.default : 1)));
+}
 // A solid is a colour, and black and white are two of them. With none set it is the grey the Level
 // dial says, which is what every solid in DWARP was until now -- so nothing already made moves.
 function noiseColours(L) { return !!(noiseSpec(L.nkind) || {}).colour; }
@@ -4630,10 +4632,10 @@ function noiseRng(a, b, c) {
 }
 // One lattice of greys: gw x gh of them, mid grey at rest, the grain dial opening them either side
 // of it. Static's lattice is the frame itself, so it is drawn straight into the frame.
-function noiseLattice(seed, i, gw, gh, grain, into) {
+function noiseLattice(seed, i, gw, gh, grain, into, oct) {
   const cv = into || document.createElement('canvas');
   if (!into) { cv.width = gw; cv.height = gh; }
-  const x = cv.getContext('2d'), d = x.createImageData(gw, gh), p = d.data, r = noiseRng(seed, i, 0);
+  const x = cv.getContext('2d'), d = x.createImageData(gw, gh), p = d.data, r = noiseRng(seed, i, oct | 0);
   const g = Math.min(1, Math.max(0, grain == null ? 1 : grain));
   for (let k = 0; k < gw * gh; k++) {
     const v = Math.round(255 * Math.min(1, Math.max(0, 0.5 + (r() - 0.5) * g)));
@@ -4658,13 +4660,15 @@ function noiseOctave(seed, o, i0, f, gw, gh) {
   x.putImageData(d, 0, 0);
   return cv;
 }
+function noiseGrain(L) { return Math.min(1, Math.max(0, L.grain == null ? 1 : L.grain)); }
 // Octaves of value noise, each at half the amplitude and twice the frequency. Summed by the canvas
 // rather than pixel by pixel -- `lighter` at a share of the alpha is exactly the weighted sum the
-// engine computes, and the upscale is the browser's own.
-function noiseClouds(into, L, n, w, h) {
+// engine computes, and the upscale is the browser's own. Clouds is the field itself; Blobs is the
+// same field with fewer octaves and a cut through it.
+function noiseField(L, n, w, h, octaves) {
   const px = noiseFeaturePx(noiseScale(L), w, h);
   const cells = Math.min(48, Math.max(1, Math.min(w, h) / (px * 4)));
-  const seed = L.seed | 0, z = n * NOISE_CLOUD_STEP;
+  const seed = L.seed | 0, z = n * NOISE_CLOUD_STEP * noiseSpeed(L);
   const f = document.createElement('canvas');
   f.width = w; f.height = h;
   const fx = f.getContext('2d');
@@ -4673,7 +4677,7 @@ function noiseClouds(into, L, n, w, h) {
   fx.imageSmoothingEnabled = true;
   let amp = 1, tot = 0, g = cells;
   const oct = [];
-  for (let o = 0; o < 4; o++) { oct.push([o, amp, g]); tot += amp; amp *= 0.5; g *= 2; }
+  for (let o = 0; o < octaves; o++) { oct.push([o, amp, g]); tot += amp; amp *= 0.5; g *= 2; }
   fx.globalCompositeOperation = 'lighter';
   for (const [o, a, gg] of oct) {
     const gw = Math.max(2, Math.round(gg)), gh = Math.max(2, Math.round(gg * h / Math.max(1, w)));
@@ -4683,13 +4687,62 @@ function noiseClouds(into, L, n, w, h) {
     fx.globalAlpha = a / tot;
     fx.drawImage(noiseOctave(seed, o, i0, t, gw, gh), 0, 0, w, h);
   }
-  // The field keeps to the middle of its range, and grain says how far either side of mid grey it
-  // is allowed to go. One contrast pass does both: it pivots on mid grey, as the engine's does.
+  return f;
+}
+// A field laid into the frame through one contrast pass: it pivots on mid grey, as the engine's
+// does, so the one call does the kind's own contrast and the grain dial together.
+function noisePaint(into, f, contrast) {
   const x = into.getContext('2d');
   x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-  x.filter = 'contrast(' + Math.max(0, (L.grain == null ? 1 : L.grain) * NOISE_CLOUD_GAIN * 100).toFixed(1) + '%)';
+  x.filter = 'contrast(' + Math.max(0, contrast * 100).toFixed(1) + '%)';
   x.drawImage(f, 0, 0);
   x.filter = 'none';
+}
+// The field keeps to the middle of its range, and grain says how far either side of mid grey it is
+// allowed to go.
+function noiseClouds(into, L, n, w, h) {
+  noisePaint(into, noiseField(L, n, w, h, 4), noiseGrain(L) * NOISE_CLOUD_GAIN);
+}
+// The same field cut in two at its OWN average -- a handful of lattice points is all a blob this
+// size is made of, so the average of any one draw of them sits where chance put it, and a cut at a
+// fixed mid grey is a white frame with two holes in it as often as it is blobs. Cut at the mean and
+// half the frame is islands whatever the seed. Done pixel by pixel rather than with a contrast
+// filter because the mean has to be read back out of the field first, and the frame is kept.
+function noiseBlobs(into, L, n, w, h) {
+  const f = noiseField(L, n, w, h, NOISE_BLOB_OCT);
+  const d = f.getContext('2d').getImageData(0, 0, w, h), p = d.data;
+  let tot = 0;
+  for (let k = 0; k < p.length; k += 4) tot += p[k];
+  const cut = tot / (p.length / 4), g = noiseGrain(L);
+  const lo = Math.round(127.5 - 127.5 * g), hi = Math.round(127.5 + 127.5 * g);
+  for (let k = 0; k < p.length; k += 4) {
+    const v = p[k] > cut ? hi : lo;
+    p[k] = p[k + 1] = p[k + 2] = v;
+  }
+  into.getContext('2d').putImageData(d, 0, 0);
+}
+// Cells at three sizes at once: each octave its own lattice at twice the count and half the weight,
+// none of them interpolated, so every edge is hard and the big slabs have smaller ones inside them.
+function noiseBoxes(into, L, n, w, h) {
+  const px = noiseFeaturePx(noiseScale(L), w, h), seed = L.seed | 0;
+  const step = Math.floor(n * noiseSpeed(L));    // a slowed clock holds each draw for several frames
+  const gw = Math.max(2, Math.round(w / px)), gh = Math.max(2, Math.round(h / px));
+  const f = document.createElement('canvas');
+  f.width = w; f.height = h;
+  const fx = f.getContext('2d');
+  fx.fillStyle = '#000';
+  fx.fillRect(0, 0, w, h);
+  fx.imageSmoothingEnabled = false;          // a block with a soft edge is just blurred static
+  let amp = 1, tot = 0;
+  const oct = [];
+  for (let o = 0; o < NOISE_BOX_OCT; o++) { oct.push([o, amp]); tot += amp; amp *= 0.5; }
+  fx.globalCompositeOperation = 'lighter';
+  for (const [o, a] of oct) {
+    fx.globalAlpha = a / tot;
+    fx.drawImage(noiseLattice(seed, step, Math.min(w, gw << o), Math.min(h, gh << o),
+                              1, null, o), 0, 0, w, h);
+  }
+  noisePaint(into, f, noiseGrain(L) * NOISE_BOX_GAIN);
 }
 // One frame of a noise layer at the size it is going over. Kept by everything it depends on, so a
 // still stage redraws nothing and a playing one keeps the last few frames it drew.
@@ -4701,9 +4754,12 @@ function noiseFrame(L, n, w, h) {
   const grain = L.grain == null ? 1 : L.grain, scale = noiseScale(L), seed = L.seed | 0;
   const flat = noiseFlat(L), level = noiseLevel(L);
   // A flat layer is the same frame every frame, so it is not keyed by which one: one draw serves
-  // the whole clip instead of filling the cache with copies of itself.
-  const at = flat ? 0 : Math.max(0, n | 0);
-  const key = [kind, grain, scale, seed, at, w, h, flat ? level : 0,
+  // the whole clip instead of filling the cache with copies of itself. A stopped clock is the same
+  // thing arrived at from the other end -- speed 0 is one frame of noise, held -- so it draws once
+  // too, which is what makes a frozen layer the cheap one to pick as well as the still one.
+  const at = flat || noiseSpeed(L) === 0 ? 0 : Math.max(0, n | 0);
+  const step = Math.floor(at * noiseSpeed(L));   // a slowed clock holds each draw for several frames
+  const key = [kind, grain, scale, seed, at, w, h, noiseSpeed(L), flat ? level : 0,
                flat ? noiseColour(L) : ''].join('|');
   const got = noiseCache.get(key);
   if (got) return got;
@@ -4717,8 +4773,12 @@ function noiseFrame(L, n, w, h) {
     x.fillRect(0, 0, w, h);
   } else if (kind === 'clouds') {
     noiseClouds(cv, L, at, w, h);
+  } else if (kind === 'blobs') {
+    noiseBlobs(cv, L, at, w, h);
+  } else if (kind === 'boxes') {
+    noiseBoxes(cv, L, at, w, h);
   } else if (kind === 'static') {
-    noiseLattice(seed, at, w, h, grain, cv);     // per-pixel: the lattice is the frame
+    noiseLattice(seed, step, w, h, grain, cv);   // per-pixel: the lattice is the frame
   } else {
     const px = noiseFeaturePx(scale, w, h);
     const gw = kind === 'lines' ? 1 : Math.max(2, Math.round(w / px));
@@ -4727,7 +4787,7 @@ function noiseFrame(L, n, w, h) {
     // Nearest-neighbour on purpose: a block with a soft edge is just blurred static, and the point
     // of these is that the warp has something with a shape to carry forward.
     x.imageSmoothingEnabled = false;
-    x.drawImage(noiseLattice(seed, at, gw, gh, grain), 0, 0, w, h);
+    x.drawImage(noiseLattice(seed, step, gw, gh, grain), 0, 0, w, h);
   }
   if (noiseCache.size > 24) noiseCache.delete(noiseCache.keys().next().value);
   noiseCache.set(key, cv);
@@ -4760,7 +4820,7 @@ function genTiles() {
 // the kinds made of something bigger than a pixel -- how big that something is. The kind says
 // which of those it has, so the panel only asks what this kind can answer.
 function noiseRow(i, L) {
-  const p = noiseSpec(L.nkind), sc = p && p.scale;
+  const p = noiseSpec(L.nkind), sc = p && p.scale, sp = p && p.speed;
   // A solid has no grain to swing and nothing it is made of: how light it is, and that is all.
   // A solid has no dials at all. It is one colour, the thumbnail IS that colour, and clicking the
   // thumbnail is how you change it -- a number between black and white was a smaller way of saying
@@ -4777,7 +4837,8 @@ function noiseRow(i, L) {
     dial(i, 'grain', 'grain', L.grain == null ? 1 : L.grain,
       'How far the grain swings either side of mid grey — at 0 the layer is not there, at 100 it is black-to-white static',
       '', sc ? '' : 's2')}${
-    sc ? dial(i, 'scale', sc.label, noiseScale(L), sc.note, '') : ''}</div></span>`;
+    sc ? dial(i, 'scale', sc.label, noiseScale(L), sc.note, '') : ''}${
+    sp ? dial(i, 'speed', sp.label, noiseSpeed(L), sp.note, '', 's4') : ''}</div></span>`;
 }
 function layerTile(L, i) {
   // Both generated kinds are a canvas the ticker paints: nothing to fetch, nothing to decode,
@@ -5422,6 +5483,8 @@ function makeNoise(kind, at = -1) {
                 // The size carries over between kinds that both have one; otherwise the new kind
                 // rests where it looks like itself.
                 scale: held && was.nkind === p.id ? noiseScale(was) : noiseScale({ nkind: p.id }),
+                // The clock carries over whatever the kind: every kind means the same thing by it.
+                speed: held ? noiseSpeed(was) : noiseSpeed({ nkind: p.id }),
                 seed: (held && was.seed) || 1 + Math.floor(Math.random() * 2147483646) };
   if (was) {
     delete was.made;
@@ -6359,6 +6422,17 @@ function poseThumb(p) {
   return /\.(png|jpe?g|webp|bmp)$/i.test(p) ? `/api/image/file?${qs({ path: p })}`
                                             : `/api/video/thumbnail?${qs({ path: p, frame: 0 })}`;
 }
+// A guidance tile shows what the net READS, not what the clip looks like -- the same picture the
+// stage's Depth tab draws, in the card that asked for it. Only for a pass the server can draw
+// (depth): a drawn take is already the picture the net wants, and the others have no preview yet.
+// The map costs a depth pass on the GPU, so it is not asked for while a render has the card: until
+// that is done the tile is the footage, and the card redraws when the run ends.
+function guideThumb(r) {
+  return r.pass === 'depth' && r.src && !r.drawn && !live
+    ? `/api/diff/base?${qs({ path: r.src, frame: 0, width: 320, height: 180, fit: 'fill',
+                             kind: 'depth', ...depthQ('depth') })}`
+    : poseThumb(r.src);
+}
 const FRAMEICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 2-2 3 4"/></svg>';
 function renderGuideSrc() {
   const box = $('guideSrc'); if (!box) return;
@@ -6377,7 +6451,7 @@ function renderGuideSrc() {
         ${r.src ? `<button class="loop${r.loop ? ' on' : ''}" data-loop="${i}" title="run the clip again from its start when the render outlasts it">${LOOPICON}</button>` : ''}
         <button class="x" data-drop="${i}" title="take this pass off">\u2715</button></span>
       <span class="tile" data-pick="${i}">${r.src
-        ? `<img src="${poseThumb(r.src)}" alt="" draggable="false">`
+        ? `<img src="${guideThumb(r)}" alt="" draggable="false">`
         : `<span class="frame">${FRAMEICON}</span>`}<b class="band">${
           r.src ? (r.drawn ? 'MARKERS' : r.pass === 'pose' ? 'ESTIMATED' : 'READ') : 'THE FRAME'}</b></span>
       <span class="side">
@@ -6517,8 +6591,7 @@ function paintSums() {
     .map(k => `${shd[k].label} ${shapeDialText(shapeDialAt(k))}`).join(' · ');
   set('shape', state.shape ? `${shDial ? shDial + ' · ' : ''}${state.shapeLoop && state.shape.video ? 'loop · ' : ''}${state.shapeInvert ? '◐ · ' : ''}${state.shapeFit && state.shapeFit !== 'stretch' ? state.shapeFit + ' · ' : ''}repaint ${(+(state.shapeRepaint ?? 1)).toFixed(2)}${shapeBg() ? ' · background' : ''}${state.shapeBlur ? ` · blur ${state.shapeBlur}` : ''}${(state.shapeOpacity ?? 1) < 1 ? ` · ${Math.round(state.shapeOpacity * 100)}%` : ''}${state.shapeIllu > 0 && (modeCfg().illusion?.have || modeCfg().illusion?.fetch) ? ` · QR ${(+state.shapeIllu).toFixed(2)}` : ''}` : '');
   set('render', adOn() ? `${(+state.style).toFixed(2)} · ADiff ${adProfile().label}${motionLora() ? ' · ' + loraName(MOTION.loras.find(m => m.path === motionLora())?.name || '') : ''}` :
-    (+state.style).toFixed(2) + (rampOn() ? ` → ${(+state.styleEnd).toFixed(2)}${
-      rampShape() !== 1 ? (rampShape() < 1 ? ' early' : ' late') : ''}` : '') + (state.edgePad ? ' · padded' : '') + (state.t2v ? ` · lock ${(+state.frameLock).toFixed(2)}` : state.fresh ? ' · Boil' : ` · lock ${(+state.frameLock).toFixed(2)} · Warp · mix ${(+state.srcMix).toFixed(2)}`));
+    (+state.style).toFixed(2) + (rampOn() ? ` → ${(+state.styleEnd).toFixed(2)}` : '') + (state.edgePad ? ' · padded' : '') + (state.t2v ? ` · lock ${(+state.frameLock).toFixed(2)}` : state.fresh ? ' · Boil' : ` · lock ${(+state.frameLock).toFixed(2)} · Warp · mix ${(+state.srcMix).toFixed(2)}`));
   // every guide that's on, whichever tab is open (they combine: DepthDiff = where to repaint, ControlNet =
   // what shape): "ControlNet depth + edge · DepthDiff luma"; none on = blank
   const cnList = cnOn(), nets = Object.keys(modeCfg().controlnets || {}).length;
@@ -7977,10 +8050,6 @@ $('style').oninput = e => { state.style = +e.target.value; $('styleV').textConte
 // from a value to itself is flat, and dragging the handle away from Denoise is what makes it a
 // ramp. That leaves 0 free to mean what it says -- the paint fades back to the source by the end.
 function rampOn() { return typeof state.styleEnd === 'number'; }
-// The shape of the ramp: an exponent on how far through the clip you are. 1 is the straight line
-// between the two ends. Under 1 the move happens early -- the first frame at full Denoise and the
-// rest a subtle drift -- over 1 it holds near the start and moves late.
-function rampShape() { const v = +state.styleShape; return v > 0 ? v : 1; }
 function renderRamp() {
   const on = rampOn(), v = on ? state.styleEnd : +(+state.style).toFixed(2);
   // With a ramp there are two ends, so each slider says which one it is. Without one there is only
@@ -7990,26 +8059,16 @@ function renderRamp() {
   $('styleEnd').value = v;
   $('styleEndV').textContent = v.toFixed(2);
   $('styleEndV').style.opacity = on ? '' : '.5';
-  const k = rampShape();
   $('rampNote').textContent = on
     ? `${(+state.style).toFixed(2)} at the first frame \u2192 ${v.toFixed(2)} at the last`
     : 'flat across the clip — drag to ramp';
   $('rampRow').hidden = isH3() || adOn();
-  $('shapeRow').hidden = $('rampRow').hidden || !on;
-  $('styleShape').value = k;
-  $('styleShapeV').textContent = k === 1 ? 'straight' : k < 1 ? `early ${k.toFixed(2)}` : `late ${k.toFixed(2)}`;
 }
 $('styleEnd').oninput = e => {
   const v = +(+e.target.value).toFixed(2);
   state.styleEnd = v === +(+state.style).toFixed(2) ? null : v;   // level with Denoise = no ramp
   renderRamp(); paintSums(); save(); pushDials();
 };
-$('styleShape').oninput = e => {
-  const v = +(+e.target.value).toFixed(2);
-  state.styleShape = v === 1 ? null : v;              // straight line is the absence of a curve
-  renderRamp(); paintSums(); save(); pushDials();
-};
-$('styleShape').ondblclick = () => { state.styleShape = null; renderRamp(); paintSums(); save(); pushDials(); };
 $('styleNext').oninput = e => { state.frameLock = +(+e.target.value).toFixed(2); $('styleNextV').textContent = state.frameLock.toFixed(2); save(); pushDials(); };
 $('styleNext').ondblclick = () => { state.frameLock = 0.35; renderControls(); save(); };
 $('edgePad').onclick = e => { const v = e.target.dataset.v; if (v == null) return; state.edgePad = +v; renderControls(); save(); };
@@ -8400,7 +8459,6 @@ async function buildConfig(kind) {
     // paints that instead, so trim, range and fps all behave exactly as they did.
     layers: layerJob(),
     style_end: rampOn() ? state.styleEnd : -1,   // -1 = Denoise holds still
-    style_shape: rampShape(),                    // 1 = a straight line between the two ends
     checkpoint: checkpointPath(),
     family: state.mode,
     prompt: withLook(state.prompt),
@@ -9675,7 +9733,7 @@ async function startJob(kind) {
       }
     }
     // the render Live was steering ended: Live switches off too (the next click starts a fresh one)
-    if (['completed', 'failed', 'cancelled'].includes(snap.state) && live?.id === snap.id) { live = null; state.live = false; save(); paintLive(); }
+    if (['completed', 'failed', 'cancelled'].includes(snap.state) && live?.id === snap.id) { live = null; state.live = false; save(); paintLive(); renderGuideSrc(); }
     if (snap.state === 'completed') {
       es.close();
       if (times.length >= 3 && kind !== 'refine') {  // learn this machine's speed for the estimates (not tiled)
