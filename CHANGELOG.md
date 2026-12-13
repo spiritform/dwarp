@@ -2,6 +2,18 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-13
+
+- **Two fixes to yesterday's run-is-a-file change.** A render with a layer stack died on frame 0
+  with `No such file or directory: .work\<n>\src\000000.jpg`: the run's folders are made at the
+  first write now, and the one write that did not go through that helper was the composite of the
+  stack itself, which is the only thing that writes the source frames when there are layers. It
+  makes its own folder.
+- **A gif in a picture slot draws again.** A gif is a video in DWARP -- dropped on Source it is a
+  clip -- but it is also a picture, and the style ref, the colour ref and the layers all take one.
+  They showed a broken-picture icon over a file that was perfectly fine, because the endpoint that
+  serves a picture only knew about stills. It serves a gif now, animation and all.
+
 ## 2026-12-12
 
 - **A run is a file.** A render used to be a folder: frames, the source re-extracted at render

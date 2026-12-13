@@ -62,6 +62,12 @@ def warm() -> None:
 INPUTS = HERE / "inputs"
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".gif"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}          # Image -> Video's picture
+# A gif is a video here -- dropped on Source it is a clip, and it is listed above as one -- but it
+# is also a picture, and the panel is full of slots that take a picture: a style ref, a colour ref,
+# a layer. Those are shown with an <img>, and a browser draws a gif in one perfectly well (it even
+# plays, which for a style ref made from a run is no bad thing), and PIL reads its first frame
+# where the engine wants pixels. So the slots may hold one; only the serving needed to know.
+PICTURE_EXTS = IMAGE_EXTS | {".gif"}
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}   # a beat for a pulse layer
 jobs = JobManager()
 
@@ -621,8 +627,14 @@ def build_app() -> FastAPI:
 
     @app.get("/api/image/file")
     def image_file(path: str = ""):
-        """Image -> Video's picture, for the panel and the stage."""
-        if not path or not os.path.isfile(path) or Path(path).suffix.lower() not in IMAGE_EXTS:
+        """A picture, for the panel and the stage: a style ref, a colour ref, Image -> Video's own.
+
+        Takes a gif as well as a still. A gif reaches these slots the ordinary way -- it is an
+        image/* file, so every picture slot accepts the drop, and /api/upload files it under its
+        own name -- and then the card asked for it here and got a 404, which is a broken-picture
+        icon sitting in the panel over a file that is perfectly fine.
+        """
+        if not path or not os.path.isfile(path) or Path(path).suffix.lower() not in PICTURE_EXTS:
             raise HTTPException(404, detail="No image at that path")
         return FileResponse(path)
 

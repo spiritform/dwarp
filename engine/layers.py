@@ -656,6 +656,9 @@ class FrameStack:
         if self.done.get(i) == want and self.paths[i].is_file():
             return self.paths[i]
         acc = self._compose(i, live, src)
+        # The folder is made here rather than when the Stack is built: this is the only thing that
+        # writes into it, and a Stack that never composites a frame should not leave one behind.
+        self.dir.mkdir(parents=True, exist_ok=True)
         Image.fromarray((np.clip(acc, 0, 1) * 255).astype("uint8")).save(self.paths[i], quality=95)
         self.done[i] = want
         return self.paths[i]
