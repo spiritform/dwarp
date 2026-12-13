@@ -4,6 +4,26 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-12
 
+- **The card with nothing on it shows the frame it reads.** A guidance card you have dropped
+  nothing on reads the render's own source, every frame -- and it drew a placeholder icon, so the
+  one card whose input never changes was the one you could not see. It shows that source now: the
+  clip you loaded, or the one your layers make, and the depth map rather than the footage when the
+  card is set to depth, the same as a card with a clip on it. It asks for the source the same way
+  the job does, so the two cannot disagree. Text -> Video painting from the prompt alone keeps the
+  placeholder, because there is nothing underneath until the render makes it. The card is called
+  "current frame" rather than "the frame being painted".
+
+- **The markers pause while something renders.** MediaPipe runs a detection a frame on the same
+  card the render is using, so a camera left on through a render was two jobs over one GPU -- and
+  the one you were watching was the slow one. The detector is held for the length of a job and
+  comes back when it ends. Held, not closed: the camera stays open, so there is no permission to
+  ask for twice and the picture is still on the screen, it is simply not being read. One flag, set
+  from the same place that already disables the render buttons, so it covers Frame, Preview,
+  Render, refine, enhance, and a page reloaded onto a job already going. A take rolling when a
+  render starts is stopped rather than frozen -- the markers are recorded off the canvas the
+  detector draws, so holding it would leave the marker half stuck on one frame while the camera
+  half kept going, and two halves that disagree is the one thing a take is built not to be.
+
 - **Noise has a speed.** A dial under each noise layer for how fast its own clock runs. At the top
   it is what it always was -- a new draw every frame for the kinds made of blocks, a cloud boiling
   at its own pace -- so nothing already made moves. At the bottom the clock stops and the whole clip

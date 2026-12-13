@@ -5112,6 +5112,7 @@ function plateGo() {
     .then(r => {
       if (asked !== PLATE_WANT) return;            // something moved while it was compositing
       PLATE = r; PLATE_KEY = asked;                // what this plate IS, so nothing reads a stale one
+      renderGuideSrc();                            // the cards read the source: it just changed
       setStatus(`plate \u00b7 ${r.layers} layers \u00b7 ${r.width}\u00d7${r.height}`, 'done');
       repaintSource(); plateLanded();
     })
@@ -6427,11 +6428,19 @@ function poseThumb(p) {
 // (depth): a drawn take is already the picture the net wants, and the others have no preview yet.
 // The map costs a depth pass on the GPU, so it is not asked for while a render has the card: until
 // that is done the tile is the footage, and the card redraws when the run ends.
+//
+// With nothing dropped on it the card reads the render's own source every frame, so that is what
+// it shows: the clip you loaded, or the one your layers make. Same question asked the same way
+// (srcClip) as the job asks it, so the card cannot disagree with what the render will be handed.
+// Only Text -> Video painting from the prompt alone has no frame to show -- there is nothing
+// underneath until the render makes it, and the placeholder is what that looks like.
 function guideThumb(r) {
-  return r.pass === 'depth' && r.src && !r.drawn && !live
-    ? `/api/diff/base?${qs({ path: r.src, frame: 0, width: 320, height: 180, fit: 'fill',
+  const path = r.src || srcClip()?.path || '';
+  if (!path) return '';
+  return r.pass === 'depth' && !r.drawn && !live
+    ? `/api/diff/base?${qs({ path, frame: 0, width: 320, height: 180, fit: 'fill',
                              kind: 'depth', ...depthQ('depth') })}`
-    : poseThumb(r.src);
+    : poseThumb(path);
 }
 const FRAMEICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 2-2 3 4"/></svg>';
 function renderGuideSrc() {
@@ -6442,16 +6451,17 @@ function renderGuideSrc() {
   const rows = cnRows();
   box.innerHTML = rows.map((r, i) => {
     const t = r.src && guideTake(r.src);
-    const name = r.src ? (t ? t.name : r.src.split(/[\\/]/).pop()) : 'the frame being painted';
+    const name = r.src ? (t ? t.name : r.src.split(/[\\/]/).pop()) : 'current frame';
     // A drawn clip is a pose hint and nothing else: it is already the picture the net wants.
     const opts = chips.filter(c => c === r.pass || !rows.some(o => o.pass === c))
                       .filter(c => !r.drawn || c === 'pose');
+    const th = guideThumb(r);
     return `<div class="lay" data-row="${i}">
       <span class="hd"><span class="nm">${name}</span>
         ${r.src ? `<button class="loop${r.loop ? ' on' : ''}" data-loop="${i}" title="run the clip again from its start when the render outlasts it">${LOOPICON}</button>` : ''}
         <button class="x" data-drop="${i}" title="take this pass off">\u2715</button></span>
-      <span class="tile" data-pick="${i}">${r.src
-        ? `<img src="${guideThumb(r)}" alt="" draggable="false">`
+      <span class="tile" data-pick="${i}">${th
+        ? `<img src="${th}" alt="" draggable="false">`
         : `<span class="frame">${FRAMEICON}</span>`}<b class="band">${
           r.src ? (r.drawn ? 'MARKERS' : r.pass === 'pose' ? 'ESTIMATED' : 'READ') : 'THE FRAME'}</b></span>
       <span class="side">
@@ -7035,7 +7045,7 @@ async function setClipPath(path, name) {
   // loaded, so the flag has to fall before the card is drawn -- otherwise the clip is the
   // source and the stack shows it, while the Input card at the top is still the empty one.
   syncMode();
-  save(); renderClip(); freshenLayers();
+  save(); renderClip(); renderGuideSrc(); freshenLayers();
 }
 
 // "use frame →": the frame under the transport, on to Image mode to be animated. A one-frame
@@ -7303,6 +7313,7 @@ function mocapSay(t) { const b = $('mocapBand'); if (b) b.textContent = t; }
 // slower for nothing. Bundled under /vendor/mediapipe by install.bat, so this works with no network.
 var poseKit = null, handKit = null, faceKit = null;
 var poseBusy = false, poseRaf = 0, poseLast = null, poseTrack = [], poseT0 = 0;
+var poseHeld = false;                       // true while a job owns the card (see poseHold)
 // Everything the camera is giving us this frame, in MediaPipe's own terms: 33 body points, a hand
 // each for as many as two hands, and the face mesh. coco is the same body said in COCO-18, which
 // is the only part of it the ControlNet has words for.
@@ -7447,6 +7458,33 @@ function poseStop() { cancelAnimationFrame(poseRaf); poseRaf = 0; poseLast = nul
   mpLast = { body: null, coco: null, hands: null, face: null };
   const cv = $('mocapOver'); cv?.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   if (markCv) markCv.getContext('2d').clearRect(0, 0, markCv.width, markCv.height); }
+// The detector runs a detection a frame on the same card the render is using, so a camera left on
+// through a render is two jobs over one GPU -- and the one you are watching is the slow one. It is
+// held for the length of a job and comes back when the job ends.
+//
+// Held, not closed. The camera stays open: there is no permission to ask for twice, no device to
+// reacquire, the picture is still on the screen -- it is simply not being read. Closing it would
+// also mean deciding whether to open it again afterwards, and a page that reaches for a camera
+// without a press is the thing mocapOpen is written not to be.
+//
+// One flag, set from setButtons, which is the one place that already means "something is running":
+// so this covers Frame, Preview, Render, refine, enhance, and a page reloaded onto a job already
+// going. poseGo is how the loop is ever started, so opening the camera mid-render holds too.
+var MOCAP_HELD = 'paused \u2014 rendering';
+function poseGo() { if (!poseHeld && mocapStream && !poseRaf) poseLoop(); }
+function poseHold(on) {
+  if (!!on === poseHeld) return;
+  poseHeld = !!on;
+  if (!poseHeld) { if (mocapStream) mocapSay(''); poseGo(); return; }
+  if (!mocapStream) return;
+  // A take rolling into a render is worth interrupting rather than freezing. The markers are
+  // recorded off the canvas this loop draws, so holding the loop would leave the marker half of the
+  // take stuck on one frame while the camera half kept rolling -- two halves that disagree, which
+  // is the one thing a take is built not to be. Stopping it keeps what was performed.
+  if (mocapRolling()) { mocapEnd(); setStatus('take stopped: the render needs the card', 'done'); }
+  cancelAnimationFrame(poseRaf); poseRaf = 0;
+  mocapSay(MOCAP_HELD);
+}
 
 async function mocapOpen() {
   if (mocapStream) return true;
@@ -7472,7 +7510,7 @@ async function mocapOpen() {
     if (state.mpHands) await markLoad('hands');
     if (state.mpFace) await markLoad('face');
     paintMarks(); setControlTabs(); paintCamStage();
-    if (!poseRaf) poseLoop();
+    poseGo();
   }
   return true;
 }
@@ -7494,6 +7532,9 @@ function mocapClose() {
 }
 function mocapBegin() {
   if (!mocapStream || mocapRolling()) return;
+  // Nothing is being detected while a render has the card, so a take started now would be a camera
+  // half with a blank marker half beside it -- worse than no take.
+  if (poseHeld) return setStatus('the markers are paused while this renders', 'bad');
   // A take is BOTH halves, recorded in the one press: the camera (sound and all), and the markers
   // off the canvas that is already drawing them -- stick figure on black, which is the thing a
   // ControlNet reads. Nothing is drawn afterwards, so the two can never disagree, and the pose can
@@ -7571,11 +7612,11 @@ async function mocapKeep() {
     markFrames = 0;
     mocapTakes().length = Math.min(mocapTakes().length, 12);
     save(); renderMocap(); paintSums();
-    mocapSay('ready');
+    mocapSay(poseHeld ? MOCAP_HELD : 'ready');
     setStatus(`take saved \u00b7 ${secs.toFixed(1)}s${mark ? ' \u00b7 markers, drawn' : ''}${
       posed ? ` \u00b7 ${posed} frames of pose` : ''}`, 'done');
   } catch (e) {
-    mocapSay('ready');
+    mocapSay(poseHeld ? MOCAP_HELD : 'ready');
     setStatus('could not save the take: ' + e.message, 'bad');
   }
 }
@@ -8305,7 +8346,7 @@ function renderDD() {
   const dd = state.dd, on = dd.src !== 'off';
   $('ddAdd').hidden = on;
   box.innerHTML = !on ? '' : `<div class="lay">
-      <span class="hd"><span class="nm">the frame being painted</span>
+      <span class="hd"><span class="nm">current frame</span>
         <button class="chip ico${dd.invert ? ' on' : ''}" id="ddInvert">${INVICON}</button>
         <button class="x" id="ddOff" title="no DepthDiff: the whole frame repaints at Denoise">\u2715</button></span>
       <span class="pane">
@@ -9775,7 +9816,7 @@ function setProgress(pct) {
   $('scrubRange').style.setProperty('--prog', (on ? pct : 0) + '%');
   if (on) $('scrub').hidden = false;
 }
-function setButtons(busy) { $('frameBtn').disabled = $('testBtn').disabled = $('goBtn').disabled = busy; if (!busy) setBusy(false); }
+function setButtons(busy) { $('frameBtn').disabled = $('testBtn').disabled = $('goBtn').disabled = busy; if (!busy) setBusy(false); poseHold(busy); }
 // The stage veil: on while a job works with nothing new to show (starting, loading, the first frame); frames lift it
 function setBusy(on) { $('brand').classList.toggle('busy', on); }   // the logo breathes; the stage stays browsable
 $('frameBtn').onclick = () => startJob('frame');
