@@ -2676,9 +2676,12 @@ function renderH3() {
   const picked = state.h3secs ?? (w.seconds[0] || 5), n = h3Frames(h3Seconds());
   const chips = [...(h3ClipSeconds() ? ['auto'] : []), ...w.seconds];
   $('h3Secs').style.gridTemplateColumns = `repeat(${chips.length}, 1fr)`;
+  // A workflow built on windows counts in frames, and its chips say so -- 56 and 73 are his, and
+  // "2.3s" was a rounded way of writing 56. The line underneath still gives the seconds.
   $('h3Secs').innerHTML = chips.map(v => {
     const got = h3Frames(v === 'auto' ? h3ClipSeconds() || 5 : v);
-    return `<button data-s="${v}" class="${v === picked ? 'on' : ''}">${v === 'auto' ? 'auto' : v + 's'}</button>`;
+    const says = v === 'auto' ? 'auto' : (w.in_frames ? `${got}f` : `${v}s`);
+    return `<button data-s="${v}" class="${v === picked ? 'on' : ''}">${says}</button>`;
   }).join('');
   // A flow is one render per journey, so the line says what the whole thing comes to as well as
   // what one segment is: the second number is the one you are waiting for and paying for.

@@ -217,6 +217,8 @@ def caps(w: dict) -> dict:
             "video": bool(w.get("video")), "audio_in": bool((w.get("video") or {}).get("audio")),
             "video_max": int((w.get("video") or {}).get("max", 1)),
             "sound": bool(w.get("sound")), "seconds": length.get("seconds") or [],
+            # a graph whose own vocabulary is frames: the chips say frames, not rounded seconds
+            "in_frames": str(length.get("labels") or "") == "frames",
             "fps": float(length.get("fps", 24)), "snap": int(length.get("snap", 1)),
             "min_frames": int(length.get("min_frames", 1)),
             "max_seconds": float(length.get("max_seconds", 0))}

@@ -4,6 +4,10 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **The Length chips on the AnimateDiff flows count in frames.** `56f · 73f · 124f · 243f · 362f`,
+  the way his node and his window table do, instead of seconds that were rounding a lie — `5s` was
+  always 5.2s, because H3 only makes 17n+5 frames. The line underneath still gives the seconds and
+  what the whole flow comes to.
 - **His whole workflow, run whole: a second AnimateDiff Flow that goes to a build of your own.**
   Kentskooking's Multi Image Flow needs his node pack, which stock Comfy Cloud does not have — so
   it runs on a **custom build** you cut on the Comfy developer platform, and DWARP now speaks to a

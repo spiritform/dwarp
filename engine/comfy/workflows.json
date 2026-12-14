@@ -15,7 +15,7 @@
     "  seed    [node, input] the seed goes on (optional), with \"seed_max\" when the node declares a\n          ceiling lower than 2^63 -- an API node usually does, and a seed over it is refused\n          by the graph checker AFTER the references have been uploaded. The seed is folded\n          into range with a modulo, so two seeds over the line are still two seeds.",
     "  node    the model node that carries size, length and the reference slots",
     "  size    megapixels + multiple the width/height are fitted to, and the input names. A model\n          that is never given pixels takes \"aspect\": the input a ratio NAME goes on, plus the\n          \"ratios\" it offers -- the box the panel worked out is reduced to the nearest of them.",
-    "  length  frame count: the model's fps, its frame-count step (snap) and floor, and the lengths to",
+    "  length  frame count: the model's fps, its frame-count step (snap) and floor, and the lengths to\n          \"labels\": \"frames\" writes the chips as the frame counts they really are rather\n          than as rounded seconds, which is how a graph built on windows talks about them\n          (his table pairs 56 and 73 with a context of 22). The line underneath still\n          says the seconds, and the length DWARP asks for is unchanged either way.",
     "          offer on the panel. A model that takes seconds instead can set \"unit\": \"seconds\",\n          and one whose length is a menu rather than a number lists it as \"options\": the\n          nearest entry on it is what gets asked for, since anything else is refused outright.",
     "  refs    the auto-growing picture slots: a {i} template, the prefix to clear first, and how many,\n          plus \"base\" when the graph numbers its sockets from one rather than zero (HappyWan's\n          image1) -- a picture put in image0 is a picture in a socket that does not exist.",
     "  video   the clip slots: {\"slot\": \"ref_videos.ref_video_{i}\", \"clear\": prefix to wipe first,\n          \"audio\": the matching audio slot, \"audio_clear\": its prefix, \"max\": how many}.\n          A slot name with no {i} is the old single-clip shape and still works. H3 reads up\n          to three videos at once and the prompt names them <Video 1..3>, which is what a\n          colour mask steering several contexts needs. \"whole\": true hands the model the CLIP\n          rather than its frames (HappyWan takes a video; H3 reads one as pictures), and\n          \"base\" numbers the sockets from one, the same as refs.",
@@ -267,7 +267,8 @@
           7,
           10,
           15
-        ]
+        ],
+        "labels": "frames"
       },
       "refs": {
         "slots": [
@@ -347,7 +348,8 @@
           3.75,
           5,
           7
-        ]
+        ],
+        "labels": "frames"
       },
       "refs": {
         "slot": "image_count.images.image_{i}",
