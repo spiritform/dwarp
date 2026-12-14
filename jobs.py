@@ -222,10 +222,13 @@ class JobManager:
         # at render size, the hint maps, the stack's cut-up layers, the debug snapshots -- go.
         # A render that FAILED keeps all of it: its half-written maps are the only thing there is
         # to look at when working out why.
-        if written:
-            try:
-                landed = runs.finish(job.run_id)
-                if landed:
-                    self._log(job, f"saved as {landed.name}")
-            except Exception as exc:   # noqa: BLE001 -- the render is done; tidying is not worth failing it
-                self._log(job, f"(could not tidy up: {type(exc).__name__}: {exc})")
+        # Not gated on `written`: a Comfy Cloud render hands back no frames on purpose -- the mp4
+        # came down whole, with its sound, and a frame list here would have the assembler rebuild
+        # it and throw that away. finish() looks at what the folder actually holds, and returns
+        # None when that is nothing, so a run with no output is left alone either way.
+        try:
+            landed = runs.finish(job.run_id)
+            if landed:
+                self._log(job, f"saved as {landed.name}")
+        except Exception as exc:   # noqa: BLE001 -- the render is done; tidying is not worth failing it
+            self._log(job, f"(could not tidy up: {type(exc).__name__}: {exc})")

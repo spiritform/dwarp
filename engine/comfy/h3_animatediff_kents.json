@@ -202,7 +202,7 @@
       "title": "AnimateDiff V2 (Kentskooking)"
     },
     "inputs": {
-      "lora_name": "H3_AnimateDiff_V2_768.safetensors",
+      "lora_name": "kentskooking__MiniMax-H3-AnimateDiff-LoRAs__H3_AnimateDiff_V2_768.safetensors",
       "strength_model": 0.78,
       "model": [
         "145",

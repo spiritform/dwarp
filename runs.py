@@ -72,10 +72,18 @@ def _is_day(path: Path) -> bool:
     return not any((path / f).exists() for f in ("meta.json", "job.json", "frames"))
 
 
+# What the scan already learned about each run that is a file: its time and its size. A directory
+# listing on Windows carries the stat with it, so this costs nothing here -- and it saves the
+# catalog stat-ing every run again. Two thousand of those on a spinning disk is ten seconds, paid
+# on the first open of All runs after every restart.
+_STAT: dict[str, tuple[float, float]] = {}
+
+
 def _scan() -> dict[str, Path]:
     """Run id -> the thing it is: a file for a run made since runs became files, a folder for one
     made before that, and the working folder for one that is being rendered right now."""
     found: dict[str, Path] = {}
+    stats: dict[str, tuple[float, float]] = {}
     if not RENDERS.is_dir():
         return found
     with os.scandir(RENDERS) as it:
@@ -90,6 +98,11 @@ def _scan() -> dict[str, Path]:
                             found[d.name] = Path(d.path)          # a run from before the flattening
                         elif d.is_file() and (m := _OUT.search(d.name)):
                             found[m.group(1)] = Path(d.path)      # a run, which is to say a render
+                            try:
+                                st = d.stat()                     # free: the listing fetched it
+                                stats[m.group(1)] = (st.st_mtime, float(st.st_size))
+                            except OSError:
+                                pass
             else:
                 found[e.name] = path
     # A render in progress is a folder in .work with no output yet. It is a run the moment it is
@@ -100,6 +113,8 @@ def _scan() -> dict[str, Path]:
         for e in it:
             if e.is_dir() and e.name.isdigit():
                 found.setdefault(e.name, Path(e.path))
+    _STAT.clear()
+    _STAT.update(stats)
     return found
 
 
@@ -1159,8 +1174,11 @@ def catalog() -> list[dict]:
             # is keyed on the file; a folder run on when its frames were written (the folder's own
             # time moves with thumbnails and hiding).
             if flat:
-                st = own.stat()
-                key = (st.st_mtime, float(st.st_size))
+                # from the scan that just listed it, where there is one: see _STAT
+                key = _STAT.get(rid)
+                if key is None:
+                    st = own.stat()
+                    key = (st.st_mtime, float(st.st_size))
             else:
                 fdir = own / "frames"
                 when = next((f for f in (fdir, own / "meta.json") if f.exists()), own)
@@ -1380,7 +1398,11 @@ def purge(run_id: str) -> int:
     if is_legacy(run_id):
         raise PermissionError("old VibeWarp runs are read-only")
     path = run_path(run_id)
-    shutil.rmtree(work_dir(run_id), ignore_errors=True)   # its unpacked frames go with it
+    # Its unpacked frames go with it -- but a run that has not landed yet IS its working folder,
+    # and deleting that first left nothing for the move below to move: the delete reported a
+    # failure, the page put the card back, and the render it stood for was already gone.
+    if work_dir(run_id) != path:
+        shutil.rmtree(work_dir(run_id), ignore_errors=True)
     _STAMPS.pop(run_id, None)
     for stale in THUMBS.glob(f"{run_id}_*.jpg"):
         stale.unlink(missing_ok=True)

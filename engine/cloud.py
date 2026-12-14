@@ -138,6 +138,43 @@ def graph_of(w: dict) -> dict:
     return json.loads((COMFY / w["graph"]).read_text(encoding="utf-8"))
 
 
+# The prompt writer. Kentskooking's Multi Image Flow has a node that writes a prompt for every pair of
+# pictures and his own text telling it how; the node is his pack's and Comfy Cloud does not have it,
+# but it is only a Gemini call per pair, and that node IS there. So the writing is wired into the
+# graph here instead: the two pictures of this journey, his instructions, and whatever you typed as
+# the brief. MIT, from github.com/Kentskooking/ComfyUI-MiniMaxH3-Experiment.
+WRITER, JOIN, WROTE = "960", "961", "962"
+
+
+def director(w: dict) -> str:
+    """The instructions the writer works from: a file beside the graphs, so the words that decide what
+    a journey sounds like can be edited without touching any code."""
+    name = (w.get("writer") or {}).get("brief") or "writer_flf.txt"
+    try:
+        return (COMFY / name).read_text(encoding="utf-8").strip()
+    except OSError as e:
+        raise CloudError(f"the prompt writer's instructions are missing: {name} ({e})") from None
+
+
+def asked(w: dict, words: str) -> str:
+    """What the writer is sent: the instructions, and your own line under them when you wrote one.
+    His text calls that the user input and says to infer the journey when it is absent, which is what
+    a blank keyframe on the lane means."""
+    words = (words or "").strip()
+    return f'{director(w)}\n\n**User input**: "{words}"' if words else director(w)
+
+
+def wrote_text(detail: dict) -> str:
+    """What it wrote, read back off the finished job. Not `written`: render_cloud has a local of
+    that name for the frames it extracted, and a function shadowed by a local is an UnboundLocalError
+    at the first call. The preview node is an output node, so its text
+    rides home in the history beside the file the render wrote."""
+    node = (detail.get("outputs") or {}).get(WROTE) or {}
+    said = node.get("text") or node.get("string") or []
+    said = [said] if isinstance(said, str) else [str(x) for x in said if x]
+    return "\n".join(said).strip()
+
+
 # H3 was trained on "<Picture 1>" and "<Video 1>"; HappyWan reads "@Image1", "@Video1", "@Audio1".
 # The tag is not decoration -- it is the string the model matches on -- so it belongs to the
 # workflow rather than to the page, and the panel and the log both ask here.
@@ -160,6 +197,9 @@ def caps(w: dict) -> dict:
             "ref_labels": [str(x) for x in ((w.get("refs") or {}).get("labels") or [])],
             "tracks": bool(w.get("tracks")), "strength": w.get("strength") or None,
             "speed": w.get("speed") or None,
+            "writer": w.get("writer") or None,
+            # a flow that can close the ring back to its first picture
+            "loop": bool((w.get("flow") or {}).get("loop")),
             "prompt_hint": w.get("prompt_hint") or None,
             # What the prompt calls its inputs, so the chip you click drops the string that works
             "tags": w.get("tags") or None,
@@ -445,7 +485,8 @@ def nearest_ratio(width: int, height: int, ratios: list) -> str:
 
 def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height: int,
           frames: int, seed: int, videos: list | None = None,
-          tracks: str = "", strength: float | None = None, fast: bool = False) -> dict:
+          tracks: str = "", strength: float | None = None, fast: bool = False,
+          write: bool = False) -> dict:
     """The shipped graph with this job's values on it, placed where the manifest says they go.
 
     The reference pictures replace whatever the graph carries: one LoadImage per picture, wired into the
@@ -526,6 +567,46 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
             main[spec["slot"].replace("{i}", str(i + base))] = [node_id, 0]
     elif spec.get("node") and refs:                    # one picture, onto a loader the graph already has
         g[str(spec["node"])]["inputs"][spec.get("input", "image")] = refs[0]
+
+    wspec = w.get("writer") or {}
+    if write and wspec:
+        # One Gemini call, inside this graph, looking at the two pictures it is about to travel
+        # between. Its answer goes wherever the prompt box's words were going, so nothing downstream
+        # knows the difference -- and the trigger word is still in front of it, as his schedule does.
+        pics = [str(900 + i) for i in range(len(refs)) if str(900 + i) in g][:2]
+        if len(pics) < 2:
+            raise CloudError("the prompt writer reads two pictures: the frame it opens on "
+                             "and the frame it closes on")
+        # The model is a dynamic combo: picking one brings its own required fields with it, and the
+        # graph checker counts every one of them -- video_processing is required even with no video
+        # in sight. `inputs` on the manifest adds or overrides any of this, for another model.
+        ask = {"model": wspec.get("model", "Gemini 3.8 Flash"),
+               "model.prompt": asked(w, prompt),
+               "model.system_prompt": "",
+               "model.video_processing": "static",
+               "model.thinking_level": wspec.get("thinking", "LOW"),
+               "model.max_output_tokens": int(wspec.get("max_tokens", 32768)),
+               "model.seed": int(wspec.get("seed", 1255905788)) % 2147483647,
+               "model.images.image_1": [pics[0], 0],
+               "model.images.image_2": [pics[1], 0]}
+        ask.update(wspec.get("inputs") or {})
+        g[WRITER] = {"class_type": "GeminiNodeV3", "_meta": {"title": "writing this journey"},
+                     "inputs": ask}
+        said = [WRITER, 0]
+        if w.get("prompt_prefix"):
+            g[JOIN] = {"class_type": "StringConcatenate", "_meta": {"title": "the trigger word first"},
+                       "inputs": {"string_a": w["prompt_prefix"], "string_b": [WRITER, 0],
+                                  "delimiter": ""}}
+            said = [JOIN, 0]
+        # An output node, purely so the words come home in the history: a prompt you cannot read is
+        # a prompt you cannot keep, and this is the only copy anywhere.
+        g[WROTE] = {"class_type": "PreviewAny", "_meta": {"title": "what it wrote"},
+                    "inputs": {"source": list(said)}}
+        box = str(w["prompt"][0])                      # whatever the prompt box was feeding, it feeds
+        for node in g.values():
+            for name, link in list(node["inputs"].items()):
+                if isinstance(link, list) and len(link) == 2 and str(link[0]) == box:
+                    node["inputs"][name] = list(said)
 
     sspec = w.get("strength") or {}
     if sspec and strength is not None:                 # how hard the conditioning pulls the picture
@@ -943,31 +1024,43 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
     pull = getattr(job, "comfy_strength", None)
     if tracks and pull is not None and w.get("strength"):
         log(f"  strength {float(pull):g}")
+    loop = bool(getattr(job, "comfy_loop", False)) and bool((w.get("flow") or {}).get("loop"))
+    write = bool(getattr(job, "comfy_write", False)) and bool(w.get("writer"))
+    if write:
+        log(f"  {w['writer'].get('model') or 'Gemini'} writes each prompt from the two pictures it "
+            f"travels between; a journey you wrote a line for keeps it as the brief")
     fast = bool(getattr(job, "comfy_fast", False))
     if w.get("speed"):
         note = w["speed"].get("fast_note" if fast else "note", "")
         log(f"  {'fast' if fast else 'quality'}{f' · {note}' if note else ''}")
     flow = w.get("flow") or {}
     shots = [n for n in names if n]
-    if flow and len(shots) > 2:
+    # Two pictures is one journey, and it goes down the same road as eight: the flow's named slots
+    # are where this graph says its two frames go, so a pair that skipped this branch skipped them
+    # too -- the pictures were never wired and the writer had nothing to read.
+    if flow and len(shots) >= max(2, int(flow.get("min", 2))):
         # A row of pictures and the journeys between them. Every segment is bounded by two
         # pictures you gave, so no segment waits on another's output -- they are the same FL2VA
         # render run once per gap, and laying them end to end is a remux with no seam.
-        # His own graph can close the ring back to the first picture (loop_all). Nothing in the
-        # panel asks for that yet, so this does not pretend to: add the first picture again at the
-        # end and you have the same loop, by hand, until there is a switch for it.
+        # Loop closes the ring, as his loop_all does: one more journey from the last picture back
+        # to the first, so the clip can be played round and round with no seam -- both ends of that
+        # journey are the same two files every other segment is bounded by.
         pairs = list(zip(shots, shots[1:]))
+        if loop:
+            pairs.append((shots[-1], shots[0]))
         words = flow_prompts(job, len(pairs))
         seg_w = {**w, "refs": {"max": 2, "slots": flow.get("slots") or ["first_frame", "last_frame"]}}
         log(f"flow of {len(shots)} pictures: {len(pairs)} segments of {frames} frames "
-            f"({frames / fps:.1f}s each, {len(pairs) * frames / fps:.1f}s in all)")
+            f"({frames / fps:.1f}s each, {len(pairs) * frames / fps:.1f}s in all"
+            f"{', the last one closing the loop' if loop else ''})")
         made: list[Path] = []
+        keep_words: list[str] = []
         for k, (a_name, b_name) in enumerate(pairs, 1):
             if cancelled():
                 break
             log(f"  segment {k}/{len(pairs)}: {words[k - 1][:60] or '(no prompt)'}")
             g = build(seg_w, graph_of(w), words[k - 1], [a_name, b_name],
-                      width, height, frames, job.seed + k - 1, videos, tracks, pull, fast)
+                      width, height, frames, job.seed + k - 1, videos, tracks, pull, fast, write)
             pid = submit(key, base, g)
             log(f"  queued segment {k} ({pid})")
             got = wait(key, base, pid,
@@ -975,11 +1068,16 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
                        cancelled=cancelled, log=log)
             if got is None:
                 break
+            if write and (said := wrote_text(got)):
+                log(f"    wrote: {said}")
+                keep_words.append(f"{k}. {said}")
             files = outputs(got, w.get("saver", ""), skip=video)
             if not files:
                 raise CloudError(f"segment {k} finished but wrote no file")
             progress("downloading", k, len(pairs), f"downloading segment {k}")
             made.append(fetch(key, base, files[0], out / f"flow_{k:02d}.mp4", log=log))
+        if keep_words:                      # the log holds 500 lines; the run holds this for good
+            (out / "prompts.txt").write_text("\n\n".join(keep_words) + "\n", encoding="utf-8")
         if not made:
             return []
         import runs
@@ -990,16 +1088,24 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         if not (getattr(job, "h3_sound", True) or not w.get("sound")):
             mute(target)
             log("dropped the audio track (Sound: silent)")
+        # The same last step the single-shot path takes: stills beside the mp4, or the run is a
+        # card with nothing to show and nothing to scrub -- a finished render you cannot look at.
+        got = extract(target, out / "frames")
+        progress("done", len(got), len(made) * frames, "done")
+        log(f"extracted {len(got)} frames for the viewer")
         return []
 
     graph = build(w, graph_of(w), job.prompt, names,
-                  width, height, frames, job.seed, videos, tracks, pull, fast)
+                  width, height, frames, job.seed, videos, tracks, pull, fast, write)
     prompt_id = submit(key, base, graph)
     log(f"queued on Comfy Cloud ({prompt_id})")
     detail = wait(key, base, prompt_id,
                   tick=lambda note: progress("cloud", 0, frames, note), cancelled=cancelled, log=log)
     if detail is None:
         return []
+    if write and (said := wrote_text(detail)):
+        log(f"  wrote: {said}")
+        (out / "prompts.txt").write_text(said + "\n", encoding="utf-8")
 
     files = outputs(detail, w.get("saver", ""), skip=video)   # `skip`: never hand back the clip we sent up
     if not files:

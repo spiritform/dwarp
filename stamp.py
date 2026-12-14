@@ -71,6 +71,15 @@ def block(out_dir: str | Path, run_id: str = "", frames: int = 0) -> dict | None
     job = load("job.json")
     if isinstance(job, dict) and job:
         data["job"] = job
+    # What a writer wrote for this run. The prompt is the one thing that made it that is nowhere
+    # else: it was never typed, the working folder goes when the run lands, and the log is five
+    # hundred lines deep. A run that cannot say what made it is the thing all of this was for.
+    try:
+        said = (out / "prompts.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        said = ""
+    if said:
+        data["wrote"] = said[:8000]
     return data
 
 

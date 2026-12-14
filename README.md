@@ -345,6 +345,7 @@ Based on the work of **Alex Spirin ([Sxela](https://github.com/Sxela))**, who pi
 - [RIFE](https://github.com/hzwer/Practical-RIFE) (hzwer); model code vendored from [ComfyUI-Frame-Interpolation](https://github.com/Fannovel16/ComfyUI-Frame-Interpolation) (MIT, see `vendor/LICENSE-rife`)
 - [FILM](https://github.com/google-research/frame-interpolation) (Google Research, Reda et al., Apache-2.0); TorchScript port by [dajes](https://github.com/dajes/frame-interpolation-pytorch)
 - [spandrel](https://github.com/chaiNNer-org/spandrel) for loading upscale models
+- Comfy modes: [Kentskooking](https://github.com/Kentskooking/ComfyUI-MiniMaxH3-Experiment)'s [AnimateDiff LoRAs for MiniMax-H3](https://huggingface.co/kentskooking/MiniMax-H3-AnimateDiff-LoRAs), and the prompt writer's director notes, taken from his node pack unchanged (MIT, `engine/comfy/writer_flf.txt`)
 - **[Comfy-DepthDiff](https://github.com/spiritform/Comfy-DepthDiff)** (spiritform) — the luma / depth mask behind DepthDiff, ported from the ComfyUI node
 - [Differential Diffusion](https://differential-diffusion.github.io/) (Levin & Fried)
 - The wordmark is set in [Alien Block](https://github.com/koci-design/AlienBlock) (OFL, see `vendor/fonts`)

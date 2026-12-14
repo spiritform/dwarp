@@ -4,14 +4,71 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **The prompts can write themselves.** A new **Prompts** switch on AnimateDiff Flow: leave it on
+  **mine** and nothing changes, set it to **written** and the graph grows a Gemini node that is
+  shown the two pictures of the journey it is about to make and writes that journey itself. On a
+  flow it happens once per pair, so eight pictures are seven prompts nobody typed, each written
+  from the two frames it actually travels between. A line you did write goes up with the pictures
+  as the brief, and is expanded rather than replaced. This is
+  [Kentskooking's auto-prompt](https://huggingface.co/kentskooking/MiniMax-H3-AnimateDiff-LoRAs)
+  rebuilt: his own graph needs a node pack Comfy Cloud does not have, but underneath it is one
+  Gemini call per pair, and his director's notes are in the repo as `engine/comfy/writer_flf.txt`
+  (MIT, unchanged). The writing happens inside the graph, so it costs no extra round trip — one
+  text call a journey, billed as Comfy API credits. **What it wrote is printed in the log and kept
+  in the run as `prompts.txt`**, because otherwise there is no copy of it anywhere. The switch is
+  named after whatever writes it — **Gemini**, from the manifest — and with it on the prompt box
+  says what it has become: a line of direction, or nothing at all.
+- **A flow can close the ring, and journeys can be short.** Two things from his graph that DWARP
+  did not have. **once / loop** under Length: loop adds one more journey, from the last picture
+  back to the first, so the clip plays round with no seam — his `loop_all`. And the Length chips
+  now start at **2.3s and 3s**, which land exactly on the **56** and **73** frames his continuation
+  windows use: short hops with the LoRA driving the motion, rather than one long morph. (Both are
+  under what H3 was trained on, ~124–362 frames, which is why they were not offered before; they
+  work here because the AnimateDiff LoRA is doing the moving.) The line under the chips now says
+  what the whole flow comes to, not just one segment: `73 frames · 3.0s · 5 journeys, 15.2s in all`.
+- **A finished Comfy render becomes a run again.** Since a run became a file in the day it was
+  made on, the move only happened for a render that handed back frames — and a cloud render hands
+  back none on purpose, because its mp4 came down whole, with its sound, and a frame list would
+  have the assembler rebuild it and throw that away. So a Comfy render stayed in its working
+  folder: a black card, nothing to scrub, no file in the day folder. Tidying up now looks at what
+  the folder holds rather than at what the engine returned. A flow also extracts its stills at
+  the end, as the single-shot path always did.
+- **Two pictures on AnimateDiff Flow render again.** Its two named frame sockets are declared in
+  its `flow` block, and the flow branch only ran above two pictures — so an exact pair fell through
+  to the plain path, where nothing wired the pictures in at all. A pair is one journey now, down
+  the same road as eight.
+- **The prompt box has a heading of its own in Comfy**, now that it sits under the aspect and the
+  length rather than in a card called Prompt. And a brief composed before the panel started
+  keeping track of its own text is swept out of the box once, on sight.
+- **Comfy mode is one card.** The prompt box, and the switch that decides who writes it, now sit
+  in the Workflow card for every workflow — under the references, the length and the aspect that
+  belong to the same job. A sectioned brief already worked that way; everything else left the
+  Prompt card stranded underneath as a second place to look. Leaving Comfy puts it all back.
+- **Size / Duration is gone from Comfy mode.** Every workflow is its own: it decides the size it
+  paints at, the lengths it offers and the fps it runs at, and all three are under the picker.
+  A second set of numbers above them, disagreeing, was only ever something to misread.
+- **A composed brief does not follow you to a workflow that has no brief.** The brief form writes
+  into the prompt box — it *is* the prompt — so switching from Pika Flex to AnimateDiff left a wall
+  of “<Picture 2> is a style reference” sentences sitting there, and sent them. The panel now
+  clears that on the way out, and only ever what the panel itself wrote: a line you typed over the
+  top of it is yours and stays.
+- **The AnimateDiff LoRA is asked for by the name Comfy Cloud gives it.** An imported model is
+  renamed after the repo it came from, so the graph was asking for a file that does not exist
+  under that name. Import it as a plain **LoRA**, not an AnimateDiff one: the type decides the
+  folder, and the LoRA loader only reads one of them.
+- **The strength slider steps by 0.01, and has air above it.** It moved in steps of 0.05, which
+  could not land on 0.78 — its own default, and the number Kentskooking gives for a smooth
+  morph. It also sat directly under the Workflow dropdown.
+
 - **AnimateDiff Flow: a row of pictures and the journeys between them.** The second Comfy mode
   from his pack, and the interesting one. Add up to **eight** pictures — the References list grows
   as you fill it — and every neighbouring pair is rendered as one first-to-last-frame segment with
   the AnimateDiff LoRA over it, then laid end to end. Eight pictures is seven journeys; Length is
   how long each one takes, so eight at 5 s is a 35 second clip.
-  **Write a prompt per journey on the keyframe lane** — a keyframe already is a prompt that takes
-  over at a point in time, which is exactly what a journey needs — or write one prompt and it is
-  used for all of them. The joins are invisible and need no crossfade, because both ends of every
+  One prompt covers every journey. (The engine takes a prompt per journey, and the keyframe lane
+  was meant to carry them, but the lane is hidden in Comfy mode and the page never sends it: a
+  line each is still to come. Until then, **written** prompts are the way to have the journeys
+  differ.) The joins are invisible and need no crossfade, because both ends of every
   segment are pictures you supplied: the last frame of one IS the first frame of the next, the
   same file used twice. That also means no segment waits on another, and a failure part way leaves
   you the segments that landed.
