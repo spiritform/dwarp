@@ -198,8 +198,9 @@ def caps(w: dict) -> dict:
             "tracks": bool(w.get("tracks")), "strength": w.get("strength") or None,
             "speed": w.get("speed") or None,
             "writer": w.get("writer") or None,
-            # a flow that can close the ring back to its first picture
-            "loop": bool((w.get("flow") or {}).get("loop")),
+            # a flow that can close the ring back to its first picture: either by DWARP adding one
+            # more journey, or by the graph's own loop_all
+            "loop": bool(w.get("loop") or (w.get("flow") or {}).get("loop")),
             "prompt_hint": w.get("prompt_hint") or None,
             # What the prompt calls its inputs, so the chip you click drops the string that works
             "tags": w.get("tags") or None,
@@ -302,7 +303,8 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def _call(key: str, base: str, path: str, data: bytes | None = None, ctype: str = "", method: str = "",
-          timeout: int = 0, tries: int = RETRIES, log: Callable[[str], None] = lambda s: None):
+          timeout: int = 0, tries: int = RETRIES, log: Callable[[str], None] = lambda s: None,
+          bearer: bool = False):
     """One call to Comfy Cloud, sent again while the failure is the network rather than an answer.
 
     A dropped or reset connection says nothing about the request, so it goes again; a 4xx is an
@@ -312,7 +314,9 @@ def _call(key: str, base: str, path: str, data: bytes | None = None, ctype: str 
     for attempt in range(1, max(1, tries) + 1):
         req = urllib.request.Request(f"{base}{path}", data=data,        # a Request is single-use
                                      method=method or ("POST" if data else "GET"))
-        req.add_header("X-API-Key", key)
+        # Comfy Cloud takes the key as X-API-Key; one of your own deployments wants it as a bearer
+        # token, and answers 401 with that sentence if it does not get one. Same key either way.
+        req.add_header("Authorization", f"Bearer {key}") if bearer else req.add_header("X-API-Key", key)
         req.add_header("User-Agent", "DWARP")
         if ctype:
             req.add_header("Content-Type", ctype)
@@ -486,7 +490,7 @@ def nearest_ratio(width: int, height: int, ratios: list) -> str:
 def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height: int,
           frames: int, seed: int, videos: list | None = None,
           tracks: str = "", strength: float | None = None, fast: bool = False,
-          write: bool = False) -> dict:
+          write: bool = False, loop: bool = False) -> dict:
     """The shipped graph with this job's values on it, placed where the manifest says they go.
 
     The reference pictures replace whatever the graph carries: one LoadImage per picture, wired into the
@@ -554,22 +558,71 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
             if j >= len(refs) or not refs[j]:
                 main.pop(slot, None)
     elif spec.get("slot"):                             # auto-growing reference slots: one loader each
-        for slot in [k for k in main if k.startswith(spec.get("clear", "ref_images."))]:
+        # What the example graph had in those sockets goes first -- all of it, however many it had.
+        # The prefix is the slot's own, up to the number, so a manifest does not have to say it
+        # twice and a graph whose sockets are called something else still gets cleared.
+        gone = spec.get("clear") or str(spec["slot"]).split("{i}")[0]
+        for slot in [k for k in main if k.startswith(gone)]:
             del main[slot]
         # Which number the first slot wears. Most graphs count their sockets from zero; some count
         # from one (HappyWan's image1), and a picture in image0 is a picture in a socket that does
         # not exist -- so the manifest says where the counting starts rather than the code guessing.
         base = int(spec.get("base", 0))
-        for i, name in enumerate(refs[:int(spec.get("max", 0))]):
+        taken = refs[:int(spec.get("max", 0))]
+        # A node that chooses how many sockets it has wants the number as well as the pictures, and
+        # a graph may hand the same row to a second node -- his writer reads every pair too.
+        others = [str(x) for x in (spec.get("also") or []) if str(x) in g]
+        for n in others:
+            for slot in [k for k in g[n]["inputs"] if k.startswith(gone)]:
+                del g[n]["inputs"][slot]
+        if spec.get("count"):
+            for n in [str(w["node"]), *others]:
+                g[n]["inputs"][spec["count"]] = str(len(taken))
+        for i, name in enumerate(taken):
             node_id = str(900 + i)
             g[node_id] = {"class_type": "LoadImage", "inputs": {"image": name},
                           "_meta": {"title": f"Picture {i + 1}"}}
             main[spec["slot"].replace("{i}", str(i + base))] = [node_id, 0]
+            for n in others:
+                g[n]["inputs"][spec["slot"].replace("{i}", str(i + base))] = [node_id, 0]
     elif spec.get("node") and refs:                    # one picture, onto a loader the graph already has
         g[str(spec["node"])]["inputs"][spec.get("input", "image")] = refs[0]
 
     wspec = w.get("writer") or {}
-    if write and wspec:
+    if wspec.get("node"):
+        # His own: the writer is already in the graph, one call per pair, fed by the notes the graph
+        # carries. Our part is only to say whether it runs -- and if it does not, to take it out and
+        # put your words back in the one box that covers every journey.
+        here, pics = str(wspec["node"]), sum(1 for r in refs if r)
+        gaps = max(1, pics - (0 if loop else 1))
+        if write and here in g:
+            g[str(w["node"])]["inputs"][wspec.get("shared", "shared_prompt")] = False
+            for i in range(1, gaps + 1):
+                main[wspec["slot"].replace("{i}", str(i))] = [here, i - 1]
+            for i in range(gaps + 1, 101):                 # fewer journeys than the example had
+                slot = wspec["slot"].replace("{i}", str(i))
+                if slot not in main:
+                    break
+                main[slot] = ""
+            said = (prompt or "").strip()
+            if said and wspec.get("brief"):                 # your line under the notes it works from
+                node, name = str(wspec["brief"][0]), wspec["brief"][1]
+                was = g[node]["inputs"].get(name, "")
+                g["970"] = {"class_type": "StringConcatenate", "_meta": {"title": "your brief too"},
+                            "inputs": {"string_a": was, "string_b": f'\n\n**User input**: "{said}"',
+                                       "delimiter": ""}}
+                g[node]["inputs"][name] = ["970", 0]
+        else:
+            for n in [here, *[str(x) for x in (wspec.get("with") or [])]]:
+                g.pop(n, None)
+            g[str(w["node"])]["inputs"][wspec.get("shared", "shared_prompt")] = True
+            for i in range(1, 100):                         # the sockets it fed are strings again
+                slot = wspec["slot"].replace("{i}", str(i))
+                if slot in main:
+                    main[slot] = ""
+                elif i > gaps:
+                    break
+    elif write and wspec:
         # One Gemini call, inside this graph, looking at the two pictures it is about to travel
         # between. Its answer goes wherever the prompt box's words were going, so nothing downstream
         # knows the difference -- and the trigger word is still in front of it, as his schedule does.
@@ -607,6 +660,19 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
             for name, link in list(node["inputs"].items()):
                 if isinstance(link, list) and len(link) == 2 and str(link[0]) == box:
                     node["inputs"][name] = list(said)
+
+    for node, name in ((str(a), b) for a, b in ((w.get("loop") or {}).get("inputs") or [])):
+        if node in g:
+            g[node]["inputs"][name] = bool(loop)
+
+    cspec = w.get("context") or {}
+    if cspec:
+        # How many frames of the last cycle the next one is allowed to see. His table pairs it with
+        # the window length -- 22 for a short hop, 39 for a long one -- so it follows Length here
+        # rather than being a number to remember.
+        got = next((v for upto, v in (cspec.get("rule") or []) if frames <= int(upto)),
+                   cspec.get("default", 39))
+        g[str(cspec["node"])]["inputs"][cspec.get("input", "context_frames")] = int(got)
 
     sspec = w.get("strength") or {}
     if sspec and strength is not None:                 # how hard the conditioning pulls the picture
@@ -711,6 +777,82 @@ def wait(key: str, base: str, prompt_id: str, *, tick: Callable[[str], None] = l
                    json.dumps(detail.get("execution_error") or {})[:300] or state)
             raise CloudError(f"the cloud {what} {state}: {why}")
         time.sleep(POLL)
+
+
+# ------------------------------------------------------------------ a deployment of your own
+# A custom build runs on its own endpoint and speaks Comfy's v2 API rather than the ComfyUI one:
+# POST /api/v2/jobs with the graph under "workflow", GET /api/v2/jobs/<id> for status and outputs,
+# and the outputs carry signed URLs rather than a filename to ask /api/view about. A workflow says
+# "api": "v2" and "base" in the manifest and comes down this path instead; everything else about it
+# -- the graph, the references, the writer -- is the same.
+def submit_v2(key: str, base: str, graph: dict, label: str = "") -> str:
+    body = json.dumps({"workflow": graph,
+                       "metadata": {"client": "dwarp", **({"label": label[:80]} if label else {})}}).encode()
+    r = _call(key, base, "/api/v2/jobs", body, "application/json", tries=1, bearer=True)
+    if not isinstance(r, dict) or not r.get("id"):
+        raise CloudError(f"the deployment gave no job id back: {json.dumps(r)[:300]}")
+    return r["id"]
+
+
+def wait_v2(key: str, base: str, job_id: str, *, tick: Callable[[str], None] = lambda s: None,
+            cancelled: Callable[[], bool] = lambda: False, log: Callable[[str], None] = print,
+            what: str = "render", doing: str = "") -> dict | None:
+    """Poll one deployment job to the end. Its statuses are its own, and a deployment with no warm
+    worker spends the first minutes starting a GPU rather than rendering -- which is worth saying
+    out loud, because it looks exactly like a hang."""
+    t0, seen, beat = time.time(), "", 0.0
+    while True:
+        if cancelled():
+            try:
+                _call(key, base, f"/api/v2/jobs/{job_id}", method="DELETE", tries=1, bearer=True)
+                log("cancelled on the deployment")
+            except (CloudError, urllib.error.HTTPError) as e:
+                log(f"couldn't cancel the deployment job: {e}")
+            return None
+        detail = _call(key, base, f"/api/v2/jobs/{job_id}", bearer=True)
+        state = (detail.get("status") or "") if isinstance(detail, dict) else ""
+        mins, secs = divmod(round(time.time() - t0), 60)
+        spot = detail.get("queue_position") if isinstance(detail, dict) else None
+        label = {"queued": "queued", "pending": "queued", "provisioning": "starting a GPU",
+                 "starting": "starting a GPU", "running": doing or f"{what}ing",
+                 "in_progress": doing or f"{what}ing"}.get(state, state or "working")
+        if label == "queued" and spot:
+            label = f"queued, {spot} ahead"
+        tick(f"{label} on your deployment \u00b7 {mins}m {secs:02d}s")
+        waited = time.time() - t0
+        if state != seen or waited - beat >= 30:
+            log(f"{label} ({mins}m {secs:02d}s)")
+            seen, beat = state, waited
+        if state in ("succeeded", "completed"):
+            return detail
+        if state in ("failed", "error", "cancelled", "canceled"):
+            why = json.dumps(detail.get("error") or {})[:400] or state
+            raise CloudError(f"the deployment {what} {state}: {why}")
+        time.sleep(POLL)
+
+
+def outputs_v2(detail: dict, saver: str = "") -> list[dict]:
+    """What the job wrote, in the same shape the rest of this file expects, plus the signed URL."""
+    found = [o for o in (detail.get("outputs") or []) if isinstance(o, dict) and o.get("url")]
+    mine = [o for o in found if str(o.get("node_id")) == str(saver)] if saver else []
+    return [{"filename": o.get("name") or "output", "url": o["url"], "size": o.get("size_bytes")}
+            for o in (mine or found)]
+
+
+def fetch_url(f: dict, dest: Path, log: Callable[[str], None] = lambda s: None) -> Path:
+    """A signed URL, fetched with no headers at all -- the key has no business on a storage host."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(1, RETRIES + 1):
+        try:
+            with urllib.request.urlopen(f["url"], timeout=UPLOAD) as got:
+                dest.write_bytes(got.read())
+            return dest
+        except (urllib.error.URLError, OSError) as e:
+            if attempt == RETRIES:
+                raise CloudError(f"the file was ready but the download failed ({e})") from e
+            log(f"  the download dropped — trying again ({attempt} of {RETRIES - 1})")
+            time.sleep(2 * attempt)
+    return dest
 
 
 def outputs(detail: dict, saver: str = "", skip: str = "") -> list[dict]:
@@ -927,6 +1069,19 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
 
     w = workflow(getattr(job, "comfy_workflow", "") or "")
     name = w.get("label") or w["id"]
+    # A workflow may run on a build of your own rather than on stock Cloud. Same key, its own
+    # endpoint, and Comfy's v2 API instead of the ComfyUI one -- so the four calls that differ are
+    # picked once here and the rest of this function never thinks about it again.
+    v2 = (w.get("api") or "").lower() == "v2"
+    where = (w.get("base") or base).rstrip("/")
+    send = lambda graph, what="": (submit_v2(key, where, graph, what) if v2       # noqa: E731
+                                   else submit(key, base, graph))
+    hold = lambda pid, **kw: (wait_v2(key, where, pid, **kw) if v2                # noqa: E731
+                              else wait(key, base, pid, **kw))
+    wrote = lambda detail, saver="", skip="": (outputs_v2(detail, saver) if v2    # noqa: E731
+                                               else outputs(detail, saver, skip=skip))
+    grab = lambda f, dest: (fetch_url(f, dest, log) if v2                         # noqa: E731
+                            else fetch(key, base, f, dest, log=log))
     tracks = ""
     if w.get("tracks") and (getattr(job, "comfy_tracks", "") or ""):
         tracks = Path(job.comfy_tracks).read_text(encoding="utf-8")
@@ -988,6 +1143,11 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         names.append(upload(key, base, p) if p else "")      # "" is a slot left empty
         if p:
             log(f"  {tag(w, 'picture', i)} {p.name}")
+    if v2 and any(names):
+        # The pictures go to the account's own store either way; the deployment is handed the names
+        # it answered with. Said out loud because it is the one thing about a deployment that is
+        # taken on trust here -- if it cannot see them, the job says so and this line says why.
+        log("  the pictures went to your Comfy account's store, which the deployment reads")
 
     videos = []                               # [(stored name, carry its sound)] in <Video k> order
     for k, (path, trim) in enumerate(sources, 1):
@@ -1061,7 +1221,7 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
             log(f"  segment {k}/{len(pairs)}: {words[k - 1][:60] or '(no prompt)'}")
             g = build(seg_w, graph_of(w), words[k - 1], [a_name, b_name],
                       width, height, frames, job.seed + k - 1, videos, tracks, pull, fast, write)
-            pid = submit(key, base, g)
+            pid = send(g, f"{name} segment {k}")
             log(f"  queued segment {k} ({pid})")
             got = wait(key, base, pid,
                        tick=lambda note, k=k: progress("cloud", k - 1, len(pairs), f"segment {k}: {note}"),
@@ -1071,11 +1231,11 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
             if write and (said := wrote_text(got)):
                 log(f"    wrote: {said}")
                 keep_words.append(f"{k}. {said}")
-            files = outputs(got, w.get("saver", ""), skip=video)
+            files = wrote(got, w.get("saver", ""), skip=video)
             if not files:
                 raise CloudError(f"segment {k} finished but wrote no file")
             progress("downloading", k, len(pairs), f"downloading segment {k}")
-            made.append(fetch(key, base, files[0], out / f"flow_{k:02d}.mp4", log=log))
+            made.append(grab(files[0], out / f"flow_{k:02d}.mp4"))
         if keep_words:                      # the log holds 500 lines; the run holds this for good
             (out / "prompts.txt").write_text("\n\n".join(keep_words) + "\n", encoding="utf-8")
         if not made:
@@ -1096,10 +1256,10 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         return []
 
     graph = build(w, graph_of(w), job.prompt, names,
-                  width, height, frames, job.seed, videos, tracks, pull, fast, write)
-    prompt_id = submit(key, base, graph)
-    log(f"queued on Comfy Cloud ({prompt_id})")
-    detail = wait(key, base, prompt_id,
+                  width, height, frames, job.seed, videos, tracks, pull, fast, write, loop)
+    prompt_id = send(graph, name)
+    log(f"queued on {'your deployment' if v2 else 'Comfy Cloud'} ({prompt_id})")
+    detail = hold(prompt_id,
                   tick=lambda note: progress("cloud", 0, frames, note), cancelled=cancelled, log=log)
     if detail is None:
         return []
@@ -1107,14 +1267,14 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         log(f"  wrote: {said}")
         (out / "prompts.txt").write_text(said + "\n", encoding="utf-8")
 
-    files = outputs(detail, w.get("saver", ""), skip=video)   # `skip`: never hand back the clip we sent up
+    files = wrote(detail, w.get("saver", ""), skip=video)    # `skip`: never hand back the clip we sent up
     if not files:
         raise CloudError("the cloud render finished but wrote no file")
     progress("downloading", 0, frames, "downloading the clip")
     log(f"downloading {files[0]['filename']}")
     import runs                               # named after the run, like a local render's own mp4
 
-    got = fetch(key, base, files[0], runs.video_target(out), log=log)
+    got = grab(files[0], runs.video_target(out))
     keep = getattr(job, "h3_sound", True) or not w.get("sound")
     log(f"downloaded {got.name} ({got.stat().st_size / 2**20:.1f} MB"
         f"{', with sound' if w.get('sound') else ''})")
@@ -1123,12 +1283,15 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
         log("dropped the audio track (Sound: silent)")
 
     extra = w.get("extra") or {}
-    # strict: outputs() falls back to scanning every node, which would fetch the render a second time
-    if extra.get("saver") in (detail.get("outputs") or {}):
-        more = outputs(detail, extra["saver"], skip=video)
+    # strict: outputs() falls back to scanning every node, which would fetch the render a second
+    # time. Only ask when that node really wrote something.
+    has_extra = (str(extra.get("saver")) in {str(o.get("node_id")) for o in (detail.get("outputs") or [])}
+                 if v2 else extra.get("saver") in (detail.get("outputs") or {}))
+    if has_extra:
+        more = wrote(detail, extra["saver"], skip=video)
         if more:
             name = extra.get("name", "extra")
-            side = fetch(key, base, more[0], out / f"{name}{Path(more[0]['filename']).suffix or '.mp4'}")
+            side = grab(more[0], out / f"{name}{Path(more[0]['filename']).suffix or '.mp4'}")
             log(f"downloaded {name} ({side.stat().st_size / 2**20:.1f} MB)")
             # it is a video you would want to look at, so it joins the runs strip rather than
             # sitting in the button bar as a file chip

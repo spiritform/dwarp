@@ -2667,7 +2667,7 @@ function renderH3() {
   }
   // A flow can close the ring: one more journey from the last picture back to the first, so it
   // plays round with no seam. Only for a workflow whose manifest says its flow can.
-  $('h3Loop').hidden = !(on && w.loop && h3Refs().filter(Boolean).length > 2);
+  $('h3Loop').hidden = !(on && w.loop && h3Refs().filter(Boolean).length > 1);
   [...$('h3Loop').children].forEach(b => b.classList.toggle('on', (b.dataset.l === '1') === comfyLoop()));
   $('h3SoundLabel').hidden = $('h3Sound').hidden = !w.sound;
   renderTracks();
@@ -2682,7 +2682,7 @@ function renderH3() {
   }).join('');
   // A flow is one render per journey, so the line says what the whole thing comes to as well as
   // what one segment is: the second number is the one you are waiting for and paying for.
-  const legs = w.loop && h3Refs().filter(Boolean).length > 2
+  const legs = w.loop && h3Refs().filter(Boolean).length > 1
     ? h3Refs().filter(Boolean).length - (comfyLoop() ? 0 : 1) : 0;
   $('h3Len').textContent = `${n} frames · ${(n / w.fps).toFixed(1)}s at ${+w.fps.toFixed(2)}fps`
     + (legs ? ` · ${legs} journeys, ${(legs * n / w.fps).toFixed(1)}s in all` : '')
@@ -9027,6 +9027,20 @@ const HELP = {
        little softer — and since this renders on someone else's machine by the second, that is money
        as well as time. Worth drafting on <b>fast</b> and keeping <b>quality</b> for the take you want.
        The choice is remembered per workflow, and a graph with no such switch shows no Speed row.</p>
+    <h4>A build of your own</h4>
+    <p>Stock Comfy Cloud runs no custom node packs, so a graph built on one cannot go there at all. The
+       answer is a <b>build</b>, cut on <a href="https://platform.comfy.org" target="_blank">platform.comfy.org</a>:
+       you pick the packs and models, it bakes an image and gives you a <b>deployment</b> with its own
+       endpoint. A workflow entry with <b>"api": "v2"</b> and <b>"base"</b> goes there instead of to
+       Cloud — the same key, sent as a bearer token, to <code>POST /api/v2/jobs</code>. Your pictures
+       still go to your Comfy account's store, which the deployment reads.</p>
+    <p>That is how <b>AnimateDiff Flow · his graph</b> runs: Kentskooking's own multi-image flow, in
+       one job, with his continuation sampler carrying context frames across each junction rather than
+       cutting there, his loop trim, and the LoRA applied only between sigma 1.0 and 0.60. The version
+       beside it (<b>AnimateDiff (Kentskooking)</b>) is DWARP's own: the same pictures rendered one pair
+       at a time on stock Cloud and laid end to end, which needs no build. A deployment bills GPU time
+       while a worker is up, and a cold one spends its first minutes starting a GPU — the log says so
+       rather than looking like a hang.</p>
     <h4>Prompts — mine or Gemini</h4>
     <p>A workflow can come with a writer, and the switch is named after it. Set <b>Prompts</b> to
        <b>Gemini</b> and the graph grows a Gemini node that is handed the two pictures of the journey it is about to make, plus a page of

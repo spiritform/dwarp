@@ -4,6 +4,19 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **His whole workflow, run whole: a second AnimateDiff Flow that goes to a build of your own.**
+  Kentskooking's Multi Image Flow needs his node pack, which stock Comfy Cloud does not have — so
+  it runs on a **custom build** you cut on the Comfy developer platform, and DWARP now speaks to a
+  deployment as well as to Cloud. Same key, its own endpoint, Comfy's **v2 API** (`POST
+  /api/v2/jobs`, outputs as signed URLs) picked by two keys in the manifest: `"api": "v2"` and
+  `"base"`. Everything else about a workflow works the same there.
+  What that buys over the version DWARP builds itself: **one job rather than one per journey**, his
+  continuation sampler carrying **context frames across each junction** instead of cutting there,
+  his **loop trim** so a ring really closes, and the AnimateDiff LoRA on his bypass loader with its
+  **sigma window** (live from 1.0 down to 0.60), which is the thing that lets 0.78 morph without
+  going waxy. His Gemini node is in that graph too, so the Prompts switch drives his writer rather
+  than ours — and `Length` sets the sampler's context frames with it, 22 for a short window and 39
+  for a long one, the pairing from his own table.
 - **The prompts can write themselves.** A new **Prompts** switch on AnimateDiff Flow: leave it on
   **mine** and nothing changes, set it to **written** and the graph grows a Gemini node that is
   shown the two pictures of the journey it is about to make and writes that journey itself. On a
