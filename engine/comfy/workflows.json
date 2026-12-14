@@ -226,6 +226,15 @@
           "all"
         ],
         "picture": []
+      },
+      "writer": {
+        "model": "Gemini 3.8 Flash",
+        "thinking": "LOW",
+        "max_tokens": 32768,
+        "seed": 1255905788,
+        "brief": "writer_flf.txt",
+        "label": "Prompts",
+        "note": "Gemini looks at the two frames and writes the shot between them, working from Kentskooking's director notes \u2014 lead with the camera move, invent one if you did not ask for one, end exactly on the last frame. A line you write goes under them as the brief; the sectioned brief steps aside while it is on. One text call, billed as Comfy API credits."
       }
     },
     {
@@ -233,7 +242,7 @@
       "label": "AnimateDiff (Kentskooking)",
       "short": "adiff",
       "model": "MiniMax-H3 FL2VA + Pika H3 Flex adapter + AnimateDiff V2 768",
-      "note": "Pictures, and the journeys between them. Two is a shot that opens on one and closes on the other; add more and each neighbouring pair is rendered the same way and the segments laid end to end \u2014 eight pictures is seven journeys. Length is how long each journey takes \u2014 2.5s and 3s are his own window lengths (56 and 73 frames), short hops with the LoRA driving the motion; 5s and up are inside what H3 was trained on. Kentskooking's AnimateDiff LoRA is over all of it: surreal morphing motion trained to keep H3's photographic look rather than going waxy, and his trigger word goes in front of the prompt for you. Write a prompt per journey on the keyframe lane, or one prompt for all of them.",
+      "note": "Parked: his flow now runs whole on your own build (AnimateDiff Flow). This is DWARP's own version of it \u2014 the same pictures rendered one pair at a time on stock Comfy Cloud and laid end to end, which needs no build and no deployment. Un-hide it in workflows.json if the build ever goes away. Pictures, and the journeys between them. Two is a shot that opens on one and closes on the other; add more and each neighbouring pair is rendered the same way and the segments laid end to end \u2014 eight pictures is seven journeys. Length is how long each journey takes \u2014 2.5s and 3s are his own window lengths (56 and 73 frames), short hops with the LoRA driving the motion; 5s and up are inside what H3 was trained on. Kentskooking's AnimateDiff LoRA is over all of it: surreal morphing motion trained to keep H3's photographic look rather than going waxy, and his trigger word goes in front of the prompt for you. Write a prompt per journey on the keyframe lane, or one prompt for all of them.",
       "graph": "h3_animatediff_kents.json",
       "saver": "92",
       "prompt": [
@@ -306,11 +315,12 @@
         "brief": "writer_flf.txt",
         "label": "Prompts",
         "note": "Gemini looks at the two pictures of each journey and writes it, working from Kentskooking's own director notes \u2014 lead with the camera move, invent one if you did not ask for one, and end exactly on the second picture. A journey you did write a line for keeps it, as the brief. One text call a journey, billed as Comfy API credits."
-      }
+      },
+      "hidden": true
     },
     {
       "id": "h3_flow_kents",
-      "label": "AnimateDiff Flow \u00b7 his graph",
+      "label": "AnimateDiff Flow (Kentskooking)",
       "short": "flow",
       "model": "MiniMax-H3 FL2VA + AnimateDiff V2 768, on a build of your own",
       "note": "Kentskooking's own Multi Image Flow, run whole. Up to eight pictures go into one job: his continuation sampler renders every journey in sequence, carrying context frames across each junction rather than cutting there, and trims the ends so loop plays round with no seam. The LoRA is on his bypass loader with its sigma window (1.0 to 0.60), which is how 0.78 morphs without going waxy. Needs the custom build: his node pack is not on stock Comfy Cloud, so this one renders on your own deployment.",

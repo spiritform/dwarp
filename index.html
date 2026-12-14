@@ -2543,7 +2543,7 @@ function renderH3() {
   // direction is written, so it can be recognised once and cleared.
   if (!state.briefSwept && CLOUD_WF.length) {
     state.briefSwept = true;
-    if (on && !w.brief && /^[a-z][a-z0-9_]*:\s*\n/.test(state.prompt || '')) {
+    if (on && (!w.brief || comfyWrite()) && /^[a-z][a-z0-9_]*:\s*\n/.test(state.prompt || '')) {
       state.prompt = '';
       if ($('prompt')) $('prompt').value = '';
       save();
@@ -2552,7 +2552,7 @@ function renderH3() {
   // A composed brief IS the prompt box's text, so a workflow with no brief would carry a form's
   // wall of role sentences along with it -- and send it, to the model or to the writer. What the
   // panel wrote, the panel clears; a line you typed over the top of it is yours and stays.
-  if (!w.brief && state.prompt && state.prompt === state.briefMade) {
+  if ((!w.brief || comfyWrite()) && state.prompt && state.prompt === state.briefMade) {
     state.prompt = state.briefMade = '';
     if ($('prompt')) $('prompt').value = '';
   }
@@ -2561,7 +2561,9 @@ function renderH3() {
   if ($('clipSizeRow')) $('clipSizeRow').hidden = $('clipFpsRow').hidden = on;
   // The sectioned brief is H3's own vocabulary, not the mode's: a workflow with an ordinary text
   // encoder (WanMove, say) does prompt, it just wants a line of description like everything else.
-  const sectioned = on && w.brief;
+  // Two ways of saying the same thing cannot both be on: with the writer working, the form's
+  // sections are not what goes up, so the box goes back to being one line of direction.
+  const sectioned = on && w.brief && !comfyWrite();
   $('promptRandom').hidden = sectioned;
   renderBrief();
   // The pick is remembered, not re-read off the select: after a reload the brief was still sitting in
@@ -3379,7 +3381,7 @@ function briefSpec() {
 // The composed brief *is* the prompt: everything downstream -- the job, the preset, the run's own
 // record of what made it -- keeps reading state.prompt and knows nothing about a form.
 function needBrief(now) {
-  if (!isH3() || !wf().brief || brief().manual) return;
+  if (!isH3() || !wf().brief || comfyWrite() || brief().manual) return;
   const body = JSON.stringify(briefSpec());
   if (body === briefSent) return;              // the panel redraws often; the brief has not moved
   briefSent = body;
@@ -3419,7 +3421,7 @@ function briefMove(on) {
   document.querySelector('[data-card="model"] .title').textContent = on ? 'Workflow' : 'Model';
 }
 async function renderBrief() {
-  const on = isH3() && !!wf().brief, b = brief();
+  const on = isH3() && !!wf().brief && !comfyWrite(), b = brief();
   // Comfy mode is one panel: the workflow, what it takes, and the words that go with it. The box
   // moved up here for a sectioned brief already -- doing it for every workflow is what stops the
   // Prompt card from sitting below as a second place to look.

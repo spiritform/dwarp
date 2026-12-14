@@ -4,6 +4,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **H3 · First → Last can have its shot written for it.** The same Prompts switch, on the plain
+  two-frame workflow: Gemini looks at the frame it opens on and the frame it closes on and writes
+  the shot between them. With it on, the sectioned brief steps aside — two ways of saying the same
+  thing cannot both be what goes up — and the box becomes an optional line of direction.
+- **One AnimateDiff in the dropdown, and it is his.** DWARP's own version — the same pictures
+  rendered one pair at a time on stock Cloud and laid end to end — is parked rather than deleted:
+  out of the picker, still in the manifest, still rendering by id, and one `"hidden": true` away
+  from coming back if the build ever goes. What is offered is the whole flow in one job.
 - **The Length chips on the AnimateDiff flows count in frames.** `56f · 73f · 124f · 243f · 362f`,
   the way his node and his window table do, instead of seconds that were rounding a lie — `5s` was
   always 5.2s, because H3 only makes 17n+5 frames. The line underneath still gives the seconds and
