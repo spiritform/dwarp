@@ -4,6 +4,21 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **AnimateDiff Flow: a row of pictures and the journeys between them.** The second Comfy mode
+  from his pack, and the interesting one. Add up to **eight** pictures — the References list grows
+  as you fill it — and every neighbouring pair is rendered as one first-to-last-frame segment with
+  the AnimateDiff LoRA over it, then laid end to end. Eight pictures is seven journeys; Length is
+  how long each one takes, so eight at 5 s is a 35 second clip.
+  **Write a prompt per journey on the keyframe lane** — a keyframe already is a prompt that takes
+  over at a point in time, which is exactly what a journey needs — or write one prompt and it is
+  used for all of them. The joins are invisible and need no crossfade, because both ends of every
+  segment are pictures you supplied: the last frame of one IS the first frame of the next, the
+  same file used twice. That also means no segment waits on another, and a failure part way leaves
+  you the segments that landed.
+- **The Template row is gone from the two H3 frame workflows.** The brief's starting points are
+  about how to treat a clip — follow the plate, new scene — and these workflows have no clip:
+  their input is two pictures. It was offering a choice between two ways of handling something
+  that was not there.
 - **AnimateDiff (Kentskooking), in the Comfy modes.** A new workflow beside H3 First → Last: the
   same two frames and the road between them, with [Kentskooking's AnimateDiff motion LoRA for
   MiniMax-H3](https://huggingface.co/kentskooking/MiniMax-H3-AnimateDiff-LoRAs) over it — surreal

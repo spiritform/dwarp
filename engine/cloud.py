@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import math
 import mimetypes
+import os
 import secrets
 import subprocess
 import time
@@ -798,6 +799,42 @@ def upscale_cloud(wid: str, src: Path, dest: Path, params: dict | None = None, *
     return got
 
 
+def flow_prompts(job, gaps: int) -> list[str]:
+    """One prompt per gap between the pictures.
+
+    A flow is a row of stills and the journeys between them, so what a prompt describes is a
+    journey, not a picture: eight stills have seven of them. They come from the prompt keyframes
+    in their own order -- which is what a keyframe already is, a prompt that takes over at a point
+    in time -- and a flow written with one prompt uses it for every gap, which is the shortcut his
+    own graph offers as `shared_prompt`.
+    """
+    keys = [str(k[1]) for k in (getattr(job, "prompt_keys", None) or [])
+            if isinstance(k, (list, tuple)) and len(k) > 1 and str(k[1]).strip()]
+    words = keys or ([job.prompt] if job.prompt else [""])
+    return [words[i] if i < len(words) else words[-1] for i in range(gaps)]
+
+
+def join_clips(parts: list[Path], dest: Path, log: Callable[[str], None] = print) -> Path:
+    """Lay the segments end to end into one file, copying the streams rather than re-encoding.
+
+    Every segment came out of the same graph at the same size, so there is nothing to reconcile
+    and nothing to lose: this is a remux. The junctions need no crossfade because both ends of
+    every segment were pictures you supplied -- the last frame of one IS the first frame of the
+    next, the same file used twice.
+    """
+    listing = dest.with_suffix(".parts.txt")
+    listing.write_text("".join(f"file '{str(p).replace(chr(92), '/')}'\n" for p in parts),
+                       encoding="utf-8")
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
+                        "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(dest)],
+                       check=True)
+    finally:
+        listing.unlink(missing_ok=True)
+    log(f"joined {len(parts)} segments into {dest.name} ({dest.stat().st_size / 2**20:.1f} MB)")
+    return dest
+
+
 def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[[], bool] = lambda: False,
                  log: Callable[[str], None] = print) -> list[Path]:
     """Called by engine.warp.render for the Comfy family. Returns [] so the caller doesn't reassemble the
@@ -910,6 +947,51 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
     if w.get("speed"):
         note = w["speed"].get("fast_note" if fast else "note", "")
         log(f"  {'fast' if fast else 'quality'}{f' · {note}' if note else ''}")
+    flow = w.get("flow") or {}
+    shots = [n for n in names if n]
+    if flow and len(shots) > 2:
+        # A row of pictures and the journeys between them. Every segment is bounded by two
+        # pictures you gave, so no segment waits on another's output -- they are the same FL2VA
+        # render run once per gap, and laying them end to end is a remux with no seam.
+        # His own graph can close the ring back to the first picture (loop_all). Nothing in the
+        # panel asks for that yet, so this does not pretend to: add the first picture again at the
+        # end and you have the same loop, by hand, until there is a switch for it.
+        pairs = list(zip(shots, shots[1:]))
+        words = flow_prompts(job, len(pairs))
+        seg_w = {**w, "refs": {"max": 2, "slots": flow.get("slots") or ["first_frame", "last_frame"]}}
+        log(f"flow of {len(shots)} pictures: {len(pairs)} segments of {frames} frames "
+            f"({frames / fps:.1f}s each, {len(pairs) * frames / fps:.1f}s in all)")
+        made: list[Path] = []
+        for k, (a_name, b_name) in enumerate(pairs, 1):
+            if cancelled():
+                break
+            log(f"  segment {k}/{len(pairs)}: {words[k - 1][:60] or '(no prompt)'}")
+            g = build(seg_w, graph_of(w), words[k - 1], [a_name, b_name],
+                      width, height, frames, job.seed + k - 1, videos, tracks, pull, fast)
+            pid = submit(key, base, g)
+            log(f"  queued segment {k} ({pid})")
+            got = wait(key, base, pid,
+                       tick=lambda note, k=k: progress("cloud", k - 1, len(pairs), f"segment {k}: {note}"),
+                       cancelled=cancelled, log=log)
+            if got is None:
+                break
+            files = outputs(got, w.get("saver", ""), skip=video)
+            if not files:
+                raise CloudError(f"segment {k} finished but wrote no file")
+            progress("downloading", k, len(pairs), f"downloading segment {k}")
+            made.append(fetch(key, base, files[0], out / f"flow_{k:02d}.mp4", log=log))
+        if not made:
+            return []
+        import runs
+        target = runs.video_target(out)
+        join_clips(made, target, log) if len(made) > 1 else os.replace(made[0], target)
+        for p in made:
+            p.unlink(missing_ok=True)
+        if not (getattr(job, "h3_sound", True) or not w.get("sound")):
+            mute(target)
+            log("dropped the audio track (Sound: silent)")
+        return []
+
     graph = build(w, graph_of(w), job.prompt, names,
                   width, height, frames, job.seed, videos, tracks, pull, fast)
     prompt_id = submit(key, base, graph)

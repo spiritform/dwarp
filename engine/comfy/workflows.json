@@ -276,14 +276,7 @@
         "max": 2
       },
       "sound": true,
-      "brief": true,
-      "roles": {
-        "video": [
-          "shot",
-          "all"
-        ],
-        "picture": []
-      },
+      "brief": false,
       "prompt_prefix": "AnimateDiff, ",
       "strength": {
         "label": "AnimateDiff",
@@ -294,6 +287,69 @@
         "step": 0.05,
         "default": 0.78,
         "note": "0.75\u20130.80 morphs smoothly between the two frames; higher drives the motion harder and holds the frames less"
+      }
+    },
+    {
+      "id": "h3_animatediff_flow",
+      "label": "AnimateDiff Flow (Kentskooking)",
+      "short": "flow",
+      "model": "MiniMax-H3 FL2VA + Pika H3 Flex adapter + AnimateDiff V2 768",
+      "note": "A row of pictures and the journeys between them. Each neighbouring pair is one first-to-last-frame render with Kentskooking's AnimateDiff LoRA over it, and the segments are laid end to end \u2014 the joins are invisible because both ends of every segment are pictures you gave, so the last frame of one IS the first frame of the next. Add up to eight; Length is how long each journey takes, so eight pictures at 5 s is a 35 s clip. Write a prompt per journey on the keyframe lane, or one prompt for all of them.",
+      "graph": "h3_animatediff_kents.json",
+      "saver": "92",
+      "prompt": [
+        "138",
+        "value"
+      ],
+      "seed": [
+        "129",
+        "noise_seed"
+      ],
+      "node": "131",
+      "drop": [
+        "LoadImage"
+      ],
+      "size": {
+        "megapixels": 1.03,
+        "multiple": 32,
+        "width": "width",
+        "height": "height"
+      },
+      "length": {
+        "input": "length",
+        "fps": 24,
+        "snap": 17,
+        "min_frames": 124,
+        "max_seconds": 15.1,
+        "seconds": [
+          5,
+          7,
+          10,
+          15
+        ]
+      },
+      "refs": {
+        "max": 8
+      },
+      "sound": true,
+      "brief": false,
+      "prompt_prefix": "AnimateDiff, ",
+      "strength": {
+        "label": "AnimateDiff",
+        "node": "160",
+        "input": "strength_model",
+        "min": 0.0,
+        "max": 1.5,
+        "step": 0.05,
+        "default": 0.78,
+        "note": "0.75\u20130.80 morphs smoothly between the two frames; higher drives the motion harder and holds the frames less"
+      },
+      "flow": {
+        "slots": [
+          "first_frame",
+          "last_frame"
+        ],
+        "min": 2
       }
     },
     {
