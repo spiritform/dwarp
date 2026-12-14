@@ -6,12 +6,12 @@
     "An entry says where DWARP's own values go, by node id and input name, so the engine never has to",
     "know what the graph is made of:",
     "  graph   the API-format file in this folder",
-    "  short   one word for run labels, as in \"h3 · render\"",
+    "  short   one word for run labels, as in \"h3 \u00b7 render\"",
     "  saver   the node whose output IS the render. Read outputs from this one only: a LoadVideo node",
     "          reports the file it read in the same shape as a real output and would otherwise win.",
     "  prompt  [node, input] the text goes on",
     "  tags    what the prompt calls its inputs: {\"picture\": \"@Image{i}\", \"video\", \"audio\"}.\n          H3 was trained on <Picture 1> and <Video 1>, which is the default; a model that reads\n          @Image1 says so here, and the panel's chips, its legend and the log all follow. The tag\n          is the string the model matches on, so getting it wrong costs a render that ignores\n          every reference you gave it.",
-    "  prompt_hint {\"weak\": true, \"note\": \"...\", \"dead_on_fast\": true} — for a graph whose text\n          encoder barely moves the picture. It dims the Prompt card and prints the note under\n          it, so the box stops looking like the dial it is not; dead_on_fast also disables it\n          while fast is selected. Only claim this from a measurement: WanMove earned it over\n          four renders on one seed and field.",
+    "  prompt_hint {\"weak\": true, \"note\": \"...\", \"dead_on_fast\": true} \u2014 for a graph whose text\n          encoder barely moves the picture. It dims the Prompt card and prints the note under\n          it, so the box stops looking like the dial it is not; dead_on_fast also disables it\n          while fast is selected. Only claim this from a measurement: WanMove earned it over\n          four renders on one seed and field.",
     "  seed    [node, input] the seed goes on (optional), with \"seed_max\" when the node declares a\n          ceiling lower than 2^63 -- an API node usually does, and a seed over it is refused\n          by the graph checker AFTER the references have been uploaded. The seed is folded\n          into range with a modulo, so two seeds over the line are still two seeds.",
     "  node    the model node that carries size, length and the reference slots",
     "  size    megapixels + multiple the width/height are fitted to, and the input names. A model\n          that is never given pixels takes \"aspect\": the input a ratio NAME goes on, plus the\n          \"ratios\" it offers -- the box the panel worked out is reduced to the nearest of them.",
@@ -23,19 +23,19 @@
     "          movement (engine/tracks.py) and writes the path JSON straight onto that input. The",
     "          Motion slot on the panel appears only for a workflow that has this key.",
     "  sound   whether the file it writes has audio at all",
-    "  extra   {\"saver\": node, \"name\": \"label\"} for a second output the graph writes — WanMove's track visualiser, say. It lands in the run's post folder and shows as a chip under the stage.",
-    "  strength {\"input\": name, \"min\", \"max\", \"step\", \"default\"} — one number on the model node, shown as a slider. WanMove uses it for how hard the tracks pull the picture.",
-    "  speed   {\"node\", \"input\", \"fast\": value, \"note\", \"fast_note\"} — one boolean in the graph that swaps a whole recipe at once (WanMove's switch feeds model, steps and CFG together). It puts the quality / fast pair on the panel; the notes are its tooltips.",
+    "  extra   {\"saver\": node, \"name\": \"label\"} for a second output the graph writes \u2014 WanMove's track visualiser, say. It lands in the run's post folder and shows as a chip under the stage.",
+    "  strength {\"input\": name, \"min\", \"max\", \"step\", \"default\"} \u2014 one number on the model node, shown as a slider. WanMove uses it for how hard the tracks pull the picture.",
+    "  speed   {\"node\", \"input\", \"fast\": value, \"note\", \"fast_note\"} \u2014 one boolean in the graph that swaps a whole recipe at once (WanMove's switch feeds model, steps and CFG together). It puts the quality / fast pair on the panel; the notes are its tooltips.",
     "  brief   true when the model reads a sectioned brief rather than a line of description. It is what puts the \"Start from\" template picker and the tall monospace prompt box on the panel; a model with an ordinary text encoder leaves it out and gets the usual prompt box.",
     "Leave a key out and that control disappears from the panel.",
-    "  kind    \"render\" (the default) builds a clip and belongs in the panel's Workflow dropdown.\n          \"upscale\" takes a finished run's mp4 and hands back a bigger one; those appear in\n          Enhance instead, under Upscale -> cloud, and never in the panel.\n  input   [node, input] the mp4 goes on, for an upscale graph (its LoadVideo file widget).\n  controls what the Enhance panel shows for an upscale graph, in order. One entry per knob:\n          {\"id\", \"label\", \"kind\": number | choice | toggle, \"node\", \"input\", \"default\", \"note\"}\n          plus \"min\"/\"max\"/\"step\" for a number and \"options\" for a choice. The page builds the\n          controls from this list, so picking a different upscaler changes the controls with it\n          and adding one is still a JSON entry.\n  cost    one line saying how this graph bills — shown under the picker, because Enhance is\n          otherwise entirely local and a cloud entry is the first button there that spends.\n\nA graph that wraps its work in a subgraph (node types that look like a UUID) cannot be written by\nhand: /api/prompt takes a flat graph. Open it in the Comfy editor and use Workflow -> Export (API),\nwhich flattens the subgraphs, then drop the file in here and name it in an entry.",
+    "  kind    \"render\" (the default) builds a clip and belongs in the panel's Workflow dropdown.\n          \"upscale\" takes a finished run's mp4 and hands back a bigger one; those appear in\n          Enhance instead, under Upscale -> cloud, and never in the panel.\n  input   [node, input] the mp4 goes on, for an upscale graph (its LoadVideo file widget).\n  controls what the Enhance panel shows for an upscale graph, in order. One entry per knob:\n          {\"id\", \"label\", \"kind\": number | choice | toggle, \"node\", \"input\", \"default\", \"note\"}\n          plus \"min\"/\"max\"/\"step\" for a number and \"options\" for a choice. The page builds the\n          controls from this list, so picking a different upscaler changes the controls with it\n          and adding one is still a JSON entry.\n  cost    one line saying how this graph bills \u2014 shown under the picker, because Enhance is\n          otherwise entirely local and a cloud entry is the first button there that spends.\n\nA graph that wraps its work in a subgraph (node types that look like a UUID) cannot be written by\nhand: /api/prompt takes a flat graph. Open it in the Comfy editor and use Workflow -> Export (API),\nwhich flattens the subgraphs, then drop the file in here and name it in an entry.",
     "A graph may run a real model on a cloud GPU, or call out to a partner through an API node\n(api_node: true in the catalogue). Both go through the same submit, and the key rides in extra_data as\nwell as the header so the API nodes are authorised too - without it a partner node answers\n\"Unauthorized: Please login first to use this node\". They bill differently, which is what `cost` is for."
   ],
   "version": 1,
   "workflows": [
     {
       "id": "pika_h3_flex",
-      "label": "H3 · Pika Flex",
+      "label": "H3 \u00b7 Pika Flex",
       "short": "h3",
       "model": "MiniMax-H3 + Pika H3 Flex adapter",
       "note": "Reference to video, with sound. Up to nine pictures and your clip go in; a new 5-15 s clip comes out, picture and audio made together. Six sampling steps, native 1344x768.",
@@ -96,10 +96,10 @@
     },
     {
       "id": "minimax_h3_r2v",
-      "label": "H3 · MiniMax",
+      "label": "H3 \u00b7 MiniMax",
       "short": "h3",
       "model": "MiniMax H3 ref2va (no adapter)",
-      "note": "The same reference-to-video weights Pika Flex is built on, run plain: no Flex adapter, res_multistep at 20 steps instead of six distilled ones. Slower, and the reference binds differently — this is the one to compare against when Flex holds your clip too hard. Up to nine pictures and your clip, with sound.",
+      "note": "The same reference-to-video weights Pika Flex is built on, run plain: no Flex adapter, res_multistep at 20 steps instead of six distilled ones. Slower, and the reference binds differently \u2014 this is the one to compare against when Flex holds your clip too hard. Up to nine pictures and your clip, with sound.",
       "graph": "minimax_h3_r2v.json",
       "saver": "92",
       "prompt": [
@@ -149,8 +149,8 @@
         "node": "146",
         "input": "value",
         "fast": true,
-        "note": "20 steps, res_multistep on the beta schedule — the full model",
-        "fast_note": "4 steps with MiniMax's own turbo LoRA — much quicker, softer detail"
+        "note": "20 steps, res_multistep on the beta schedule \u2014 the full model",
+        "fast_note": "4 steps with MiniMax's own turbo LoRA \u2014 much quicker, softer detail"
       },
       "sound": true,
       "brief": true,
@@ -167,10 +167,10 @@
     },
     {
       "id": "pika_h3_fl2va",
-      "label": "H3 · First → Last",
+      "label": "H3 \u00b7 First \u2192 Last",
       "short": "fl2va",
       "model": "MiniMax-H3 FL2VA + Pika H3 Flex adapter",
-      "note": "Two pictures and the road between them. Reference 1 is the frame it opens on, Reference 2 the frame it closes on, and the prompt describes what happens in between — say when things happen and it mostly obeys. Both frames are held, so a shot can be made to land exactly where you want it. 5-15 s, with sound.",
+      "note": "Two pictures and the road between them. Reference 1 is the frame it opens on, Reference 2 the frame it closes on, and the prompt describes what happens in between \u2014 say when things happen and it mostly obeys. Both frames are held, so a shot can be made to land exactly where you want it. 5-15 s, with sound.",
       "graph": "pika_h3_fl2va.json",
       "saver": "92",
       "prompt": [
@@ -226,12 +226,83 @@
       }
     },
     {
+      "id": "h3_animatediff_kents",
+      "label": "AnimateDiff (Kentskooking)",
+      "short": "adiff",
+      "model": "MiniMax-H3 FL2VA + Pika H3 Flex adapter + AnimateDiff V2 768",
+      "note": "The same two frames and the road between them, with Kentskooking's AnimateDiff motion LoRA over it \u2014 surreal morphing motion trained to keep H3's photographic look rather than going waxy. 0.75\u20130.80 morphs smoothly between the two frames; higher drives the motion harder and cares less about where it lands. The prompt is sent with his trigger word in front of it, which is what turns the LoRA on.",
+      "graph": "h3_animatediff_kents.json",
+      "saver": "92",
+      "prompt": [
+        "138",
+        "value"
+      ],
+      "seed": [
+        "129",
+        "noise_seed"
+      ],
+      "node": "131",
+      "drop": [
+        "LoadImage"
+      ],
+      "size": {
+        "megapixels": 1.03,
+        "multiple": 32,
+        "width": "width",
+        "height": "height"
+      },
+      "length": {
+        "input": "length",
+        "fps": 24,
+        "snap": 17,
+        "min_frames": 124,
+        "max_seconds": 15.1,
+        "seconds": [
+          5,
+          7,
+          10,
+          15
+        ]
+      },
+      "refs": {
+        "slots": [
+          "first_frame",
+          "last_frame"
+        ],
+        "labels": [
+          "FIRST FRAME",
+          "LAST FRAME"
+        ],
+        "max": 2
+      },
+      "sound": true,
+      "brief": true,
+      "roles": {
+        "video": [
+          "shot",
+          "all"
+        ],
+        "picture": []
+      },
+      "prompt_prefix": "AnimateDiff, ",
+      "strength": {
+        "label": "AnimateDiff",
+        "node": "160",
+        "input": "strength_model",
+        "min": 0.0,
+        "max": 1.5,
+        "step": 0.05,
+        "default": 0.78,
+        "note": "0.75\u20130.80 morphs smoothly between the two frames; higher drives the motion harder and holds the frames less"
+      }
+    },
+    {
       "id": "h3_context_smash",
-      "label": "H3 · Context Smasher",
+      "label": "H3 \u00b7 Context Smasher",
       "hidden": true,
       "short": "smash",
       "model": "MiniMax-H3 + Pika H3 Flex adapter",
-      "note": "Several whole videos in H3’s context at once, named in the prompt. Up to three videos and nine pictures go in; what comes out borrows from all of them. The trick is to make one of the videos a flat colour mask and tell the prompt which colour means which video — that is what decides where each context lands and when. 5-15 s, with sound.",
+      "note": "Several whole videos in H3\u2019s context at once, named in the prompt. Up to three videos and nine pictures go in; what comes out borrows from all of them. The trick is to make one of the videos a flat colour mask and tell the prompt which colour means which video \u2014 that is what decides where each context lands and when. 5-15 s, with sound.",
       "graph": "pika_h3_ref2va.json",
       "saver": "92",
       "prompt": [
@@ -420,11 +491,50 @@
           45
         ],
         "options": [
-          "2", "3", "4", "5", "6", "7", "8", "9", "10",
-          "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
-          "21", "22", "23", "24", "25", "26", "27", "28", "29", "30",
-          "31", "32", "33", "34", "35", "36", "37", "38", "39", "40",
-          "41", "42", "43", "44", "45"
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45"
         ]
       },
       "refs": {
@@ -446,7 +556,7 @@
     },
     {
       "id": "wanmove_480p",
-      "label": "WanMove · motion control",
+      "label": "WanMove \u00b7 motion control",
       "short": "wanmove",
       "model": "Wan 2.1 + WanMove fp8, 20 steps CFG 6 (er_sde)",
       "note": "Image to video along paths. One picture plus measured motion: the picture stays, and whatever the tracks do is what moves. Drop a clip (or one of your renders) into Motion to measure them. No sound. 16 fps, 480p-class.",
@@ -459,7 +569,7 @@
       "prompt_hint": {
         "weak": true,
         "dead_on_fast": true,
-        "note": "Barely read here: the motion comes from the paths, not the words. Measured over four renders on one seed and field — a completely different scene prompt moved colour a little and changed nothing else, and on fast it did nothing at all."
+        "note": "Barely read here: the motion comes from the paths, not the words. Measured over four renders on one seed and field \u2014 a completely different scene prompt moved colour a little and changed nothing else, and on fast it did nothing at all."
       },
       "seed": [
         "317:144",
@@ -514,7 +624,7 @@
         "input": "value",
         "fast": true,
         "note": "20 steps at CFG 6, the full model",
-        "fast_note": "6 steps at CFG 1 with the lightx2v step-distill LoRA — roughly 3x quicker, a little softer"
+        "fast_note": "6 steps at CFG 1 with the lightx2v step-distill LoRA \u2014 roughly 3x quicker, a little softer"
       },
       "strength": {
         "input": "strength",
@@ -530,7 +640,7 @@
       "graph": "wan-creative-upscale.json",
       "label": "Wan 2.2 Creative",
       "short": "wan",
-      "model": "Wan 2.2 T2V A14B fp8 + lightx2v step-distill LoRA · 4 steps, CFG 1, euler",
+      "model": "Wan 2.2 T2V A14B fp8 + lightx2v step-distill LoRA \u00b7 4 steps, CFG 1, euler",
       "saver": "667",
       "seed": [
         "747",
@@ -591,7 +701,7 @@
       "id": "upscale_flashvsr",
       "kind": "upscale",
       "graph": "upscale_flashvsr.json",
-      "label": "FlashVSR · fast",
+      "label": "FlashVSR \u00b7 fast",
       "short": "flashvsr",
       "model": "WaveSpeed FlashVSR (partner API)",
       "saver": "3",
@@ -621,9 +731,9 @@
       "id": "upscale_topaz_astra",
       "kind": "upscale",
       "graph": "upscale_topaz_astra.json",
-      "label": "Topaz Astra 2 · creative",
+      "label": "Topaz Astra 2 \u00b7 creative",
       "short": "topaz",
-      "model": "Topaz Video Enhance · Astra 2 (partner API)",
+      "model": "Topaz Video Enhance \u00b7 Astra 2 (partner API)",
       "min_frames": 5,
       "saver": "3",
       "input": [
@@ -683,7 +793,7 @@
       "id": "upscale_flux_bfl",
       "kind": "upscale",
       "graph": "upscale_flux_bfl.json",
-      "label": "Flux · creative or precise",
+      "label": "Flux \u00b7 creative or precise",
       "short": "flux",
       "model": "FLUX super-resolution (Black Forest Labs, partner API)",
       "saver": "3",
@@ -708,7 +818,7 @@
             "4K"
           ],
           "default": "1080p",
-          "note": "Fits the frame inside 1920×1080, 2560×1440 or 3840×2160."
+          "note": "Fits the frame inside 1920\u00d71080, 2560\u00d71440 or 3840\u00d72160."
         },
         {
           "id": "mode",
@@ -737,7 +847,7 @@
       "id": "upscale_magnific",
       "kind": "upscale",
       "graph": "upscale_magnific.json",
-      "label": "Magnific · creative",
+      "label": "Magnific \u00b7 creative",
       "short": "magnific",
       "model": "Magnific Image Upscale (Creative) (partner API)",
       "saver": "5",

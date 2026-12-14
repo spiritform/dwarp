@@ -455,7 +455,10 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
     g = {k: {**v, "inputs": dict(v["inputs"])} for k, v in graph.items()}
     at = lambda spec: g[str(spec[0])]["inputs"]                                  # noqa: E731
     if w.get("prompt"):
-        at(w["prompt"])[w["prompt"][1]] = prompt
+        # Some workflows turn on a LoRA with a trigger word that has to lead the prompt. It is the
+        # workflow's, not yours: it goes on here rather than being something to remember to type,
+        # and it is not shown in the box, because a word you cannot remove is not a word you wrote.
+        at(w["prompt"])[w["prompt"][1]] = (w.get("prompt_prefix") or "") + prompt
     if w.get("seed"):
         # Folded into what this node will actually take. The page rolls up to 2^32 and a seed can be
         # typed by hand, but an API node declares its own ceiling -- HappyWan stops at 2^31-1, and a
@@ -525,7 +528,13 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
 
     sspec = w.get("strength") or {}
     if sspec and strength is not None:                 # how hard the conditioning pulls the picture
-        main[sspec.get("input", "strength")] = float(strength)
+        # Usually an input on the model node -- how hard a motion track pulls. A graph may instead
+        # name the node it belongs to, which is how a dial can drive a LoRA's weight rather than
+        # anything the model node knows about.
+        if sspec.get("node"):
+            g[str(sspec["node"])]["inputs"][sspec.get("input", "strength")] = float(strength)
+        else:
+            main[sspec.get("input", "strength")] = float(strength)
 
     pspec = w.get("speed") or {}
     if pspec:

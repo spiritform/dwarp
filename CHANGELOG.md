@@ -4,6 +4,20 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-13
 
+- **AnimateDiff (Kentskooking), in the Comfy modes.** A new workflow beside H3 First → Last: the
+  same two frames and the road between them, with [Kentskooking's AnimateDiff motion LoRA for
+  MiniMax-H3](https://huggingface.co/kentskooking/MiniMax-H3-AnimateDiff-LoRAs) over it — surreal
+  morphing motion trained to keep H3's photographic look instead of going waxy. The LoRA chains
+  after the Pika adapter, so everything the FL2VA workflow already does still applies, and his
+  trigger word is put in front of the prompt by the workflow rather than being something to
+  remember to type. **It needs `H3_AnimateDiff_V2_768.safetensors` imported into your Comfy Cloud
+  account**: it is not in the shared catalogue.
+- **A workflow's strength dial is not only a motion track's.** The generic strength a graph can
+  declare went onto the model node and was only ever drawn inside the tracks card. It can now name
+  the node it belongs to, which is how a dial drives a LoRA's weight, and any graph that declares
+  one gets a slider in the panel with its own label — **AnimateDiff**, 0.75–0.80 for a smooth morph
+  between the two frames, higher to drive the motion harder and hold the frames less.
+
 - **Reverse.** A button beside Enhance run that plays the run backwards and keeps it as a run of
   its own, labelled `reverse · <what it came from>`, with the settings of the render it was made
   from riding along. The one it came from is left alone, so it is a thing you try: does the smoke

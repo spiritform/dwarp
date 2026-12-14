@@ -1378,6 +1378,10 @@
       <div class="sublabel" id="h3WfLabel" style="margin-top:10px">Workflow<a href="#" data-help="h3" class="wfhelp">?</a></div>
       <select class="model" id="h3Wf"></select>
       <div class="cloudnote" id="h3Note"></div>
+      <div class="slider" id="wfPullRow" hidden>
+        <div class="slider-head"><b id="wfPullName">Strength</b><span id="wfPullV"></span></div>
+        <input type="range" id="wfPull">
+      </div>
       <div class="sublabel" id="h3SpeedLabel">Speed</div>
       <div class="seg" id="h3Speed" style="grid-template-columns:1fr 1fr">
         <button data-f="0">quality</button>
@@ -2588,6 +2592,18 @@ function renderH3() {
       $('tkPullV').textContent = (+comfyPull()).toFixed(2);
     }
   }
+  // A graph whose strength is its own, rather than how hard a track pulls: the tracks card has a
+  // dial of its own inside it, so this is for every other graph that declares one -- a LoRA weight,
+  // say. Same state and the same value that goes to the engine, just somewhere you can see it.
+  const wsp = !w.tracks && w.strength;
+  $('wfPullRow').hidden = !wsp;
+  if (wsp) {
+    $('wfPullName').textContent = wsp.label || 'Strength';
+    $('wfPullRow').title = wsp.note || '';
+    $('wfPull').min = wsp.min ?? 0; $('wfPull').max = wsp.max ?? 3; $('wfPull').step = wsp.step ?? 0.05;
+    $('wfPull').value = comfyPull();
+    $('wfPullV').textContent = (+comfyPull()).toFixed(2);
+  }
   // quality / fast: only for a graph that has the switch, with the manifest's own words as tooltips
   $('h3SpeedLabel').hidden = $('h3Speed').hidden = !w.speed;
   if (w.speed) {
@@ -3118,6 +3134,13 @@ $('tkPaths').onclick = e => {
 $('tkPull').oninput = e => {
   (state.comfyPull ||= {})[wf().id] = +e.target.value;
   $('tkPullV').textContent = (+e.target.value).toFixed(2);
+  paintSums(); save();
+};
+// The same dial for a graph whose strength is not a track's pull -- kept per workflow in the same
+// place, so switching away and back finds the number you left.
+$('wfPull').oninput = e => {
+  (state.comfyPull ||= {})[wf().id] = +e.target.value;
+  $('wfPullV').textContent = (+e.target.value).toFixed(2);
   paintSums(); save();
 };
 $('trackSlot').onclick = e => {
