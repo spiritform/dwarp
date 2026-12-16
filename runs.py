@@ -657,7 +657,11 @@ def rebuild_init(run_id: str, frame: int) -> Path | None:
     vf = f"select=eq(n\\,{at})," + scale_vf(int(job.get("width") or 512), int(job.get("height") or 512),
                                             job.get("fit") or "stretch")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(".tmp.jpg")         # named aside: init_frames lists src/*.jpg by number
+    # Written to a .tmp name, not .tmp.jpg: a render extracting into the same src/ lists it with
+    # glob("*.jpg"), and a half-written .tmp.jpg would be picked up and then vanish under the rename,
+    # failing the render with "No such file …000001.tmp.jpg". .tmp doesn't match the glob (nor the
+    # int(stem) that init_frames does), so the two threads no longer collide over this folder.
+    tmp = dest.with_suffix(".tmp")
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", vf, "-frames:v", "1",
                         "-q:v", "2", str(tmp)], check=True)

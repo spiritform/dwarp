@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-15
 
+- **A preview no longer fails on its own source frames.** The viewer re-extracts a run's source a
+  frame at a time (the Split view, the live Diff), writing each through a temp file. That temp was
+  named `000001.tmp.jpg` — and a render extracting into the same `src/` lists frames with
+  `glob("*.jpg")`, so it would catch the half-written temp and then fail with "No such file …
+  `000001.tmp.jpg`" when the rename moved it out from under the render. The temp is now a `.tmp` that
+  the glob ignores, the way the output frames' temp already does, so the two threads stop colliding.
 - **An expired Hugging Face login can no longer fail the install.** Everything DWARP pulls from the
   Hub — the depth model at install, the ControlNet detectors (MiDaS, PiDiNet, HED, Lineart) at render
   — comes from a public repo and needs no account. But `huggingface_hub` attaches whatever token is
