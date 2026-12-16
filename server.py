@@ -21,6 +21,14 @@ import webbrowser
 from pathlib import Path
 from threading import Timer
 
+# huggingface_hub attaches any token cached on the machine (~/.cache/huggingface/token) to every
+# request -- even for the public repos DWARP fetches from: the depth model and the controlnet_aux
+# detectors (MiDaS, PiDiNet, HED, Lineart), whose from_pretrained takes no token argument to opt out.
+# An expired token left by some other project then turns a free download into a 401. We never need
+# auth, so disable implicit tokens process-wide before anything imports huggingface_hub; renders run
+# as threads in this process (jobs.py), so they inherit it. constants.py reads this at import.
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 

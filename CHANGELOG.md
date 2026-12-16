@@ -2,6 +2,27 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-15
+
+- **An expired Hugging Face login can no longer fail the install.** Everything DWARP pulls from the
+  Hub — the depth model at install, the ControlNet detectors (MiDaS, PiDiNet, HED, Lineart) at render
+  — comes from a public repo and needs no account. But `huggingface_hub` attaches whatever token is
+  cached on the machine to every request, so a token left expired by some other project turned a free
+  download into a `401 Unauthorized` that read as "Repository Not Found" — and the depth fetch is the
+  one install step that goes through the Hub, so that is where the install stopped. DWARP now asks for
+  anonymous access outright — `HF_HUB_DISABLE_IMPLICIT_TOKEN` for the whole process, so even the
+  detectors whose `from_pretrained` takes no token argument go unauthenticated — because it never had
+  a reason to log in. If you hit this before the fix, `huggingface-cli logout` clears the stale token.
+- **Any `.ckpt` loads now, not just `.safetensors`.** A `.ckpt` reused from a ComfyUI folder —
+  `v1-5-pruned-emaonly` among them — is a pytorch-lightning pickle, and diffusers reads it with
+  `weights_only=True`, which refuses the training metadata inside and surfaces only as the opaque
+  "Unable to load weights from checkpoint file". DWARP already converted SD 2 `.ckpt` files to fp16
+  safetensors for exactly this reason; the strict loader rejects every family's pickle, not just
+  SD 2's. That conversion is lifted into one helper (`models.loadable_checkpoint`) and now runs for
+  any `.ckpt` on first use — tensors read straight from the zip, no pickle, cached once under
+  `models/converted` — so the render, AnimateDiff and embedding-training paths all take a `.ckpt`
+  where before only a `.safetensors` would load.
+
 ## 2026-12-13
 
 - **H3 · First → Last can have its shot written for it.** The same Prompts switch, on the plain
