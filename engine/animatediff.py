@@ -99,8 +99,9 @@ def load_ad_pipeline(job: RenderJob, device, dtype=torch.float16):
     import safetensors.torch
     from diffusers import (AnimateDiffVideoToVideoControlNetPipeline, AnimateDiffVideoToVideoPipeline, ControlNetModel,
                            DPMSolverMultistepScheduler, EulerDiscreteScheduler, MotionAdapter, StableDiffusionPipeline)
-    base = StableDiffusionPipeline.from_single_file(job.checkpoint, torch_dtype=dtype, safety_checker=None,
-                                                    requires_safety_checker=False, disable_mmap=True)
+    from models import loadable_checkpoint   # a .ckpt is converted once to safetensors; diffusers can't load the pickle
+    base = StableDiffusionPipeline.from_single_file(loadable_checkpoint(job.checkpoint), torch_dtype=dtype,
+                                                    safety_checker=None, requires_safety_checker=False, disable_mmap=True)
     # AnimateLCM stores no positional-encoding buffer, which diffusers reads the layout from: it is v2's
     extra = dict(config="guoyww/animatediff-motion-adapter-v1-5-2") if is_animatelcm(job.motion) else {}
     adapter = MotionAdapter.from_single_file(job.motion, torch_dtype=dtype, **extra)

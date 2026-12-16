@@ -335,21 +335,17 @@ def _train(job: TrainJob, progress, cancelled: Callable[[], bool], log: Callable
     progress("loading", 0, steps, "loading the model")
     vram.check(job.vram_ceiling, "before loading")
     # The same loading the renderer does, or a checkpoint that renders will not train. SD 2 needs
-    # the community architecture config (Stability took its repos off the Hub), and an SD 2 .ckpt
-    # is a pytorch-lightning pickle that diffusers' strict loader refuses outright -- it is
-    # converted once to fp16 safetensors under models/converted, which is the same cache a render
-    # fills and reads.
-    source, extra = job.checkpoint, {}
+    # the community architecture config (Stability took its repos off the Hub), and any .ckpt is a
+    # pytorch-lightning pickle that diffusers' strict loader refuses outright -- it is converted once
+    # to fp16 safetensors under models/converted, which is the same cache a render fills and reads.
+    extra = {}
     if job.family == "sd2":
-        from models import ckpt_to_safetensors, converted_path, sd2_prediction
+        from models import sd2_prediction
 
         v = sd2_prediction(Path(job.checkpoint)) == "v_prediction"
         extra["config"] = "sd2-community/stable-diffusion-2-1" if v else "sd2-community/stable-diffusion-2-1-base"
-        if job.checkpoint.lower().endswith(".ckpt"):
-            conv = converted_path(Path(job.checkpoint), Path(__file__).resolve().parents[1] / "models" / "converted")
-            if not conv.is_file():
-                log(f"converting {Path(job.checkpoint).name} to safetensors (once)")
-            source = str(conv if conv.is_file() else ckpt_to_safetensors(Path(job.checkpoint), conv, log))
+    from models import loadable_checkpoint
+    source = loadable_checkpoint(job.checkpoint, log)
     pipe = diffusers.StableDiffusionPipeline.from_single_file(
         source, torch_dtype=torch.float16, disable_mmap=True,     # mmap on a HDD = access violation
         safety_checker=None, requires_safety_checker=False, **extra)

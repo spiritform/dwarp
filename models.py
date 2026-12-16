@@ -124,6 +124,22 @@ def converted_path(src: Path, cache_dir: Path) -> Path:
     return cache_dir / f"{src.stem}-{st.st_size}-{int(st.st_mtime)}.safetensors"
 
 
+def loadable_checkpoint(checkpoint: str | Path, log=print) -> str:
+    """A path diffusers' from_single_file can load. A .ckpt is a pytorch-lightning pickle, and diffusers
+    loads it with weights_only=True, which refuses the training metadata inside -- surfacing only as the
+    opaque "Unable to load weights from checkpoint file". So any .ckpt is converted once to fp16
+    safetensors (read straight from the zip, no pickle) under models/converted and that path returned;
+    a .safetensors is already loadable and comes back unchanged."""
+    p = Path(checkpoint)
+    if p.suffix.lower() != ".ckpt":
+        return str(p)
+    conv = converted_path(p, Path(__file__).resolve().parent / "models" / "converted")
+    if conv.is_file():
+        return str(conv)
+    log(f"converting {p.name} to safetensors (once)")
+    return str(ckpt_to_safetensors(p, conv, log))
+
+
 def sd2_prediction(path: Path) -> str:
     """SD 2.x: the 512 base models predict noise, the 768 ones v. diffusers only knows 2.0-base's step
     (875000) — 2.1-base (v2-1_512, step 220000) would come out v and render mush — so a "512" in the

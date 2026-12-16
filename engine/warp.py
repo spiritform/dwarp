@@ -933,17 +933,14 @@ def load_pipeline(job: RenderJob, device, dtype=torch.float16):
         kwargs.update(safety_checker=None, requires_safety_checker=False)
     elif is_ssd1b(job.checkpoint):
         kwargs["unet"] = load_ssd1b_unet(job.checkpoint, dtype)
-    source = job.checkpoint
     if job.family == "sd2":
-        from models import converted_path, ckpt_to_safetensors, sd2_prediction
+        from models import sd2_prediction
         # Stability took its SD 2.1 repos off the Hub: the architecture configs come from the community
-        # mirror (512 base / 768-v). Old SD 2 .ckpt pickles fail diffusers' strict loader, so a .ckpt is
-        # converted once to fp16 safetensors under models/converted.
+        # mirror (512 base / 768-v).
         v = sd2_prediction(Path(job.checkpoint)) == "v_prediction"
         kwargs["config"] = "sd2-community/stable-diffusion-2-1" if v else "sd2-community/stable-diffusion-2-1-base"
-        if job.checkpoint.lower().endswith(".ckpt"):
-            conv = converted_path(Path(job.checkpoint), Path(__file__).resolve().parents[1] / "models" / "converted")
-            source = str(conv if conv.is_file() else ckpt_to_safetensors(Path(job.checkpoint), conv))
+    from models import loadable_checkpoint   # a .ckpt is converted once to safetensors; see the helper
+    source = loadable_checkpoint(job.checkpoint)
     pipe = Pipe.from_single_file(source, **kwargs)
     extra = {}
     if job.family == "sd2":                     # 768 models predict v, 512 base models noise (models.py)
