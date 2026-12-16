@@ -329,6 +329,17 @@ empty field. A render needs an active Comfy subscription.
 Re-running `install.bat` is safe: finished steps are skipped. Every download is pinned and
 checked against its SHA-256.
 
+**If the install stops with a `401 Unauthorized` fetching the depth model** (`dpt_hybrid-midas`),
+a stale Hugging Face login on your machine is being sent on a download that needs none. Clear it and
+re-run `install.bat`:
+
+```
+.venv\Scripts\huggingface-cli.exe logout
+```
+
+(or move `%USERPROFILE%\.cache\huggingface\token` aside). DWARP never needs an HF login — every
+model it fetches is public.
+
 ## Credits
 
 Based on the work of **Alex Spirin ([Sxela](https://github.com/Sxela))**, who pioneered this technique with [DiscoDiffusion-Warp](https://github.com/Sxela/DiscoDiffusion-Warp), [WarpFusion](https://github.com/Sxela/WarpFusion) and [VibeWarp](https://github.com/Sxela/VibeWarp) ([Patreon](https://www.patreon.com/sxela)). DWARP is an independent re-implementation and contains none of their code.

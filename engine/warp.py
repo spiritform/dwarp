@@ -551,7 +551,7 @@ class Annotators:
             # that are None, so the body model is moved across on its own.
             from huggingface_hub import hf_hub_download
             from controlnet_aux.open_pose import Body, OpenposeDetector
-            det = OpenposeDetector(Body(hf_hub_download("lllyasviel/Annotators", "body_pose_model.pth")))
+            det = OpenposeDetector(Body(hf_hub_download("lllyasviel/Annotators", "body_pose_model.pth", token=False)))
             det.body_estimation.to(self.device)
             self._cache[kind] = det
         if kind not in self._cache:
@@ -789,7 +789,7 @@ def fetch_missing(job: RenderJob, log) -> None:
             from huggingface_hub import hf_hub_download
             log(f"downloading {p.name} from {c.repo} (first use, once)…")
             t = time.time()
-            hf_hub_download(c.repo, p.name, local_dir=str(p.parent))
+            hf_hub_download(c.repo, p.name, local_dir=str(p.parent), token=False)
             log(f"downloaded {p.name} ({p.stat().st_size / 1e6:.0f} MB) in {time.time() - t:.0f}s")
 
 
@@ -822,7 +822,7 @@ def fetch_file(path: str, repo: str, log) -> None:
     rid, rfile = repo.split("::")
     log(f"downloading {p.name} from {rid} (first use, once)…")
     t = time.time()
-    got = hf_hub_download(rid, rfile)
+    got = hf_hub_download(rid, rfile, token=False)
     p.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(got, p)
     log(f"downloaded {p.name} ({p.stat().st_size / 1e6:.0f} MB) in {time.time() - t:.0f}s")
