@@ -2028,14 +2028,12 @@ function cloneState() {
 function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
   catch (e) {
-    // Too deep (or circular) to serialise: reset the one field that broke it, in place, so the state
-    // heals rather than silently refusing to save and reverting to something stale on the next reload.
+    // Too deep (or circular) to serialise. Don't mutate state here -- an earlier version reset the
+    // offending field in place and wrote it back, which nulled something the UI needs and bricked the
+    // next load. Just name the culprit in the console and leave the last good save in place; cloneState
+    // keeps a render startable, and a reload comes back to the last state that did serialise.
     const w = deepestKey();
-    if (w.key && w.depth > 50) {
-      console.warn(`save: resetting state.${w.key} (nested ${w.depth} deep)`, e);
-      state[w.key] = Array.isArray(state[w.key]) ? [] : null;
-      try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch {}
-    }
+    console.warn(`save: state is too deep to persist — deepest is state.${w.key} (${w.depth} levels)`, e);
   }
 }
 function load() {
