@@ -4,6 +4,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-15
 
+- **"Maximum call stack size exceeded" can no longer stop a render from starting.** Starting a Frame,
+  Preview or Render clones the whole panel state into the run's snapshot (`structuredClone` then
+  `JSON.stringify`). If one state field had grown pathologically deep, both overflow the stack and the
+  render failed to start with that bare message. The clone is now guarded: on overflow it finds the
+  one top-level field nested deepest, clones without it so the render still goes, and names it in the
+  console; `save()` does the same and resets that field in place, so a reload comes back clean instead
+  of reverting to a stale save. The depth probe walks with an explicit stack, so diagnosing a deep
+  state does not overflow in its turn.
 - **A preview no longer fails on its own source frames.** The viewer re-extracts a run's source a
   frame at a time (the Split view, the live Diff), writing each through a temp file. That temp was
   named `000001.tmp.jpg` — and a render extracting into the same `src/` lists frames with
