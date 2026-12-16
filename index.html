@@ -1989,53 +1989,7 @@ let frameIdx = 0, playing = null, runsCache = [];
 // the stack's preview counts them itself. var, not let: paintPlate can be called before this line.
 var t2vFrame = 0;
 
-// How deeply nested a value is, measured with an explicit stack rather than recursion so that probing
-// a pathologically deep state does not itself overflow. Cycles are followed once (seen), so a circular
-// ref reads as finite rather than hanging.
-function valueDepth(root) {
-  let max = 0; const seen = new Set(), stack = [[root, 1]];
-  while (stack.length) {
-    const [v, d] = stack.pop();
-    if (!v || typeof v !== 'object' || seen.has(v)) continue;
-    seen.add(v); if (d > max) max = d;
-    for (const x of Object.values(v)) stack.push([x, d + 1]);
-  }
-  return max;
-}
-// The top-level state key whose value is nested deepest. When structuredClone or JSON.stringify throws
-// "Maximum call stack size exceeded", one field has accumulated levels without bound (a bug), and this
-// says which -- so it can be dropped to get moving and named in the log to be fixed properly later.
-function deepestKey() {
-  let worst = { key: null, depth: 0 };
-  for (const k of Object.keys(state)) {
-    const d = valueDepth(state[k]);
-    if (d > worst.depth) worst = { key: k, depth: d };
-  }
-  return worst;
-}
-// state cloned for a run's ui snapshot. structuredClone normally; if it overflows, the deepest field is
-// the culprit, so clone without it rather than lose the render — the field is already broken, and the
-// snapshot is only for restoring settings later.
-function cloneState() {
-  try { return structuredClone(state); }
-  catch (e) {
-    const w = deepestKey();
-    console.warn(`cloneState: state.${w.key} is nested ${w.depth} deep — cloning without it`, e);
-    const copy = { ...state }; if (w.key) delete copy[w.key];
-    try { return structuredClone(copy); } catch { return copy; }
-  }
-}
-function save() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
-  catch (e) {
-    // Too deep (or circular) to serialise. Don't mutate state here -- an earlier version reset the
-    // offending field in place and wrote it back, which nulled something the UI needs and bricked the
-    // next load. Just name the culprit in the console and leave the last good save in place; cloneState
-    // keeps a render startable, and a reload comes back to the last state that did serialise.
-    const w = deepestKey();
-    console.warn(`save: state is too deep to persist — deepest is state.${w.key} (${w.depth} levels)`, e);
-  }
-}
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch {} }
 function load() {
   try { Object.assign(state, JSON.parse(localStorage.getItem(LS_KEY) || localStorage.getItem(OLD_LS_KEY) || '{}')); } catch {}
   if (!state.rawDefault) { state.preset = 'raw'; state.rawDefault = true; }
@@ -6570,7 +6524,11 @@ function cnRows() {
 // Everything made before the list: state.cn's "depth+pose" string, plus the two clips the pose and
 // the detectors read. One conversion, then the rows are the truth.
 function legacyRows() {
-  const rows = cnOn(state.cn?.[state.mode]).map(pass => ({ pass, src: '', drawn: false }));
+  // ?? 'both': a mode with no legacy entry (state.cn only seeds sd15/sdxl, so sd2 and the rest are
+  // missing) would pass undefined to cnOn, whose no-argument branch reads back from cnRows -- which
+  // calls legacyRows again, looping until the stack overflows. 'both' is the same default cnOn gives
+  // a null, so a missing entry converts to depth+edge instead of recursing.
+  const rows = cnOn(state.cn?.[state.mode] ?? 'both').map(pass => ({ pass, src: '', drawn: false }));
   const mark = state.poseClip || '', clip = state.guideClip || '';
   for (const r of rows) {
     if (r.pass === 'pose' && mark) { r.src = mark; r.drawn = true; }
@@ -10039,7 +9997,7 @@ async function startJob(kind) {
   let built;
   try {
     built = kind === 'refine' ? refineConfig() : await buildConfig(kind);
-    const ui = { ...cloneState(), kind, size: built.size, started: Date.now(), seed: built.job.seed,
+    const ui = { ...structuredClone(state), kind, size: built.size, started: Date.now(), seed: built.job.seed,
                  ...(kind === 'refine' ? { source_run: built.source, refine_prompt: built.job.prompt } : {}) };
     delete ui.spf;
     const label = kind === 'refine' ? `refine of run ${built.source}`

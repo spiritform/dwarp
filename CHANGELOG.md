@@ -4,14 +4,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-15
 
-- **"Maximum call stack size exceeded" can no longer stop a render from starting.** Starting a Frame,
-  Preview or Render clones the whole panel state into the run's snapshot (`structuredClone` then
-  `JSON.stringify`). If one state field had grown pathologically deep, both overflow the stack and the
-  render failed to start with that bare message. The clone is now guarded: on overflow it finds the
-  one top-level field nested deepest, clones without it so the render still goes, and names it in the
-  console; `save()` does the same and resets that field in place, so a reload comes back clean instead
-  of reverting to a stale save. The depth probe walks with an explicit stack, so diagnosing a deep
-  state does not overflow in its turn.
+- **"Maximum call stack size exceeded" in SD 2.1 (and any mode past the first two) is fixed.** The
+  ControlNet rows are built lazily: `cnRows()` asks `legacyRows()` to convert the old `state.cn[mode]`
+  string into rows, and `legacyRows()` reads that string through `cnOn()`. But `state.cn` only seeds
+  `sd15` and `sdxl`, so in `sd2` (or h3/comfy) the entry is missing and `cnOn` was handed `undefined` —
+  which it treats as "read the passes back from the rows", calling `cnRows()`, which calls `legacyRows()`,
+  which calls `cnOn(undefined)`… until the stack overflows. It surfaced as the panel failing to render
+  and renders failing to start. A missing entry now converts to the same `both` default a null gets,
+  so the three functions no longer chase each other.
 - **A preview no longer fails on its own source frames.** The viewer re-extracts a run's source a
   frame at a time (the Split view, the live Diff), writing each through a temp file. That temp was
   named `000001.tmp.jpg` — and a render extracting into the same `src/` lists frames with
