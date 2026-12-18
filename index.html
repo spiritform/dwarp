@@ -4171,12 +4171,26 @@ function fitPaint() {
 function paintDrawPanes() {
   const clip = clipMode() || picMode() || stackMode();
   const out = $('imgOut'), src = $('imgSrc');
-  const left = (clip ? out && out.src : src && src.src) || '';
+  const cv = $('cvPlate');
+  // What is under the brush: the browser's own composite of the stack where there is one, else
+  // whatever the ordinary stage is showing.
+  let left = (plateLive() && cv && cv.width ? paneFromPlate(cv) : '')
+          || (clip ? out && out.src : src && src.src) || '';
   const right = (out && out.src) || '';
   if (left && $('drawSrc').src !== left) $('drawSrc').src = left;
   if (right && $('drawOut').src !== right) $('drawOut').src = right;
   // Nothing rendered yet: say which button makes something appear here, rather than a black square.
   $('drawStage').children[1].querySelector('b').textContent = right ? 'out' : 'out \u00b7 press Frame';
+}
+// The composite as a picture for the left square. Kept until the composite changes, because
+// reading a canvas back is not free and the brush asks for a repaint on every move.
+var paneAt = '', paneUrl = '';
+function paneFromPlate(cv) {
+  const key = `${cv.width}x${cv.height}|${plateDrawn}`;
+  if (key !== paneAt) {
+    try { paneUrl = cv.toDataURL('image/webp', 0.85); paneAt = key; } catch (err) { return ''; }
+  }
+  return paneUrl;
 }
 // The canvas, redrawn: on resize, on undo, on every move of the brush.
 function paintCanvas() {
@@ -5570,7 +5584,9 @@ function repaintSource() {
 // same loop DepthDiff runs for its mask.
 var plateImgs = {}, plateLens = {}, plateWait = {}, plateLast = {};
 function plateLive() {
-  return !!$('cvPlate') && view === 'src' && playing !== 'clip'
+  // Draw as well as Source: the left square is this composite with the brush's canvas over it,
+  // and without it the background is whatever was last painted -- a cleared drawing still showing.
+  return !!$('cvPlate') && (view === 'src' || view === 'draw') && playing !== 'clip'
          && (clipMode() || stackMode()) && plateStack().length > 0;
 }
 // What the preview composites. Over a clip that is the render's own list -- the stack, with the clip
@@ -5581,7 +5597,10 @@ function plateStack() {
     const all = layers().slice(0, LAYER_MAX).map(L => layerDefaults(L)).filter(L => !L.hidden);
     return all.some(L => !L.matte) ? all : [];
   }
-  return layerJob().map(L => layerDefaults(L));
+  // In Draw the strokes are on the canvas over this, so compositing them here as well would
+  // draw them twice -- and leave the last ones showing after a clear.
+  const job = layerJob();
+  return (view === 'draw' ? job.slice(drawLayers().length) : job).map(L => layerDefaults(L));
 }
 // Which frame of it, on whichever timeline the stage is scrubbing.
 function plateFrame() { return clipMode() ? clipFrame : t2vFrame; }
@@ -5793,6 +5812,7 @@ function paintPlate(soft) {
   // rate. Then the canvas itself is on the stage, and this hands back to the image on the way out.
   if (playing === 'live') return;
   $('imgOut').src = cv.toDataURL('image/jpeg', 0.92);
+  if (view === 'draw') paintDrawPanes();   // the left square stands on this: show the new one
 }
 // The panel is topmost-first, so a new layer goes on at the front. `under` puts it on the end
 // instead: the bottom of the stack, which is where a solid belongs -- added on top at full
