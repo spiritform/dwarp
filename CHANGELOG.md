@@ -4,6 +4,10 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Ctrl+Z works after you have touched a dial.** The shortcut stood aside for anything called an
+  `INPUT`, and a range slider *keeps focus* once you drag it — so one touch of Brush or Denoise
+  turned undo off for the rest of the session. It now stands aside only for boxes with words in
+  them, and putting the brush down takes the keyboard back from whatever you touched last.
 - **Live works in Text → Video at all.** The live channel recorded the *job's* video and every
   push asks about the *panel's*: in Text → Video those are different (the job's is the flattened
   plate, which is rewritten on every stroke), so the two never matched again and Denoise, the

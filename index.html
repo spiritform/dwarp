@@ -4388,6 +4388,11 @@ function armPaint(cv) {
     if (e.button || view !== 'draw') return;
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    // A canvas cannot hold focus, so without this whatever you touched last still has it -- the
+    // Brush dial, or the prompt box -- and the keys you press while drawing go there instead.
+    // Putting the brush down is leaving that control, the same as clicking a canvas anywhere else.
+    const held = document.activeElement;
+    if (held && held !== document.body && typeof held.blur === 'function') held.blur();
     const d = drawState();
     drawRedo = [];                             // a new mark: the undone ones are not coming back
     if (d.tool === 'fill') {                   // the bucket is a click, not a drag
@@ -4531,15 +4536,26 @@ function drawAct(a) {
   paintCanvas(); renderDraw(); paintSums(); pushDraw(true);
 }
 $('drawActs').onclick = e => { if (e.target.dataset.a) drawAct(e.target.dataset.a); };
+// Is the cursor somewhere that has words in it? Only there does ctrl+Z belong to the browser --
+// a slider or a switch has no undo of its own, and a range input KEEPS FOCUS after you drag it, so
+// asking "is this an INPUT" meant one touch of the Brush or Denoise dial turned the shortcut off
+// for the rest of the session.
+function typingHere(el) {
+  if (!el || el.isContentEditable) return !!el;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag !== 'INPUT') return false;
+  return !['range', 'checkbox', 'radio', 'button', 'color', 'file', 'submit'].includes((el.type || 'text').toLowerCase());
+}
 // Ctrl/Cmd+Z while you are drawing, with Shift (or Ctrl+Y) to put it back. Only while the canvas
-// is the stage, and never while the cursor is in a box -- there it is the browser's own undo, and
-// taking it would eat a word of your prompt.
+// is the stage, and never while the cursor is in a box of words -- there it is the browser's own
+// undo, and taking it would eat a word of your prompt.
 addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = (e.key || '').toLowerCase();
   if (k !== 'z' && k !== 'y') return;
   if (!drawOn() || view !== 'draw') return;
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (typingHere(e.target) || typingHere(document.activeElement)) return;
   e.preventDefault();
   drawAct(k === 'y' || e.shiftKey ? 'redo' : 'undo');
 });
