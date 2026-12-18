@@ -18,6 +18,13 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   a second one, so dragging either moves both and a render already going picks it up. How far the
   model is allowed to leave what you painted is the question you ask while painting, and the
   Sampler is half a panel away by then.
+- **The Layers card shows up in Text → Video.** There the stack *is* the picture — it goes in
+  through the plate rather than as an overlay — and the card was hidden on the strength of that,
+  so the grey sheet Draw puts under your first stroke was a layer nobody could find. Whether the
+  stack is flattened onto the frames and whether you can see it are two different questions now.
+- **Ctrl+Z undoes a stroke** while the canvas is up — and **Ctrl+Shift+Z** (or Ctrl+Y) puts it
+  back. Not while the cursor is in a box, where it is the browser's own undo and would eat a word
+  of your prompt. Undo on an empty canvas still brings a cleared drawing back.
 - **The OUT square holds the render.** It showed what you were painting *on*: the browser writes
   its composite of the layer stack into the stage's own image, and in Draw that happens on every
   stroke, so the square meant for what came back was mirroring the plate. It reads the run

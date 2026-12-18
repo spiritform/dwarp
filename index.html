@@ -1668,8 +1668,8 @@
       <button data-d="1">canvas</button>
     </div>
     <div id="drawTools" hidden>
-      <div class="sublabel">Tool</div>
-      <div class="seg" id="drawTool" style="grid-template-columns:repeat(4,1fr)"></div>
+      <!-- no header: four tools with their names on them say what they are -->
+      <div class="seg" id="drawTool" style="grid-template-columns:repeat(4,1fr);margin-top:6px"></div>
       <div class="sublabel">Colour</div>
       <div class="swatches" id="drawCols"></div>
       <div class="slider" id="drawSizeRow" style="margin-top:12px">
@@ -4034,6 +4034,12 @@ function drawnLayers() { return layers().filter(L => !L.matte && !L.hidden); }
 // In Comfy a stack is only ever flattened into the clip a workflow reads, so a workflow with no
 // clip slot has nowhere to put one: the engine ignores it and the card would be a promise.
 function layersOn() { return isH3() ? !!wf().video : (!state.t2v || !!baseSrc()); }
+// Whether the stack is flattened ONTO THE FRAMES (layerJob, above) and whether the panel shows it
+// are two different questions. In Text -> Video with nothing to start from the stack IS the
+// picture -- it goes in through the plate rather than as an overlay -- but it is still a stack,
+// and the card is the only place you can see what is in it. Draw puts its own grey sheet in
+// there, and it was a layer nobody could find.
+function layersShown() { return isH3() ? !!wf().video : true; }
 // The bottom of the stack, in the only two forms it comes in.
 function baseSrc() {
   if (!state.t2v) return state.clip
@@ -4368,6 +4374,7 @@ function armPaint(cv) {
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     const d = drawState();
+    drawRedo = [];                             // a new mark: the undone ones are not coming back
     if (d.tool === 'fill') {                   // the bucket is a click, not a drag
       d.strokes.push({ k: 'fill', c: d.colour, pts: [at(e)] });
       paintCanvas(); paintSums(); renderDraw(); save(); pushDraw();
@@ -4390,7 +4397,7 @@ function armPaint(cv) {
 }
 // Written as WebP, which is a quarter of the PNG and encodes in a blink -- this happens every time
 // you lift the brush, and a render that is running reads it on the next frame.
-var drawTimer = null, drawBusy = false, drawBin = [];   // drawBin: the strokes a clear took away
+var drawTimer = null, drawBusy = false, drawBin = [], drawRedo = [];   // what a clear, and what an undo, took away
 function pushDraw(now) {
   clearTimeout(drawTimer);
   drawTimer = setTimeout(async () => {
@@ -4492,17 +4499,35 @@ $('drawSize').oninput = e => {
   d.size = +e.target.value; d.sizes[d.tool] = d.size;
   $('drawSizeV').textContent = `${e.target.value}px`; save();
 };
-$('drawActs').onclick = e => {
-  const a = e.target.dataset.a; if (!a) return;
+function drawAct(a) {
   const d = drawState();
   // Clear is one press away from a drawing you spent a while on, so it is undoable: the strokes
   // are kept aside, and undo on an empty canvas puts them back rather than doing nothing.
-  if (a === 'clear') { if (d.strokes.length) drawBin = d.strokes; d.strokes = []; }
-  else if (d.strokes.length) d.strokes.pop();
+  if (a === 'clear') { if (d.strokes.length) { drawBin = d.strokes; drawRedo = []; } d.strokes = []; }
+  else if (a === 'redo') {
+    if (drawRedo.length) d.strokes.push(drawRedo.pop());
+    else if (!d.strokes.length && drawBin.length) { d.strokes = drawBin; drawBin = []; }
+    else return;
+  }
+  else if (d.strokes.length) drawRedo.push(d.strokes.pop());
   else if (drawBin.length) { d.strokes = drawBin; drawBin = []; }
+  else return;
   drawVer++;                                   // the kept strokes changed: the picture of them is stale
   paintCanvas(); renderDraw(); paintSums(); pushDraw(true);
-};
+}
+$('drawActs').onclick = e => { if (e.target.dataset.a) drawAct(e.target.dataset.a); };
+// Ctrl/Cmd+Z while you are drawing, with Shift (or Ctrl+Y) to put it back. Only while the canvas
+// is the stage, and never while the cursor is in a box -- there it is the browser's own undo, and
+// taking it would eat a word of your prompt.
+addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = (e.key || '').toLowerCase();
+  if (k !== 'z' && k !== 'y') return;
+  if (!drawOn() || view !== 'draw') return;
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+  e.preventDefault();
+  drawAct(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+});
 
 // What gets FLATTENED: the picture half in Text -> Video, and everywhere else the same list the
 // render reads, because there the plate and the stack are the same thing.
@@ -5520,8 +5545,8 @@ function pulseRow(i, L) {
     Object.keys(d).map(k => dial(i, k, d[k].label, pulseDial(L, k), d[k].note, '', 's2')).join('')}</div></span>`;
 }
 function renderLayers() {
-  $('layersBox').hidden = !layersOn();
-  if (!layersOn()) return;
+  $('layersBox').hidden = !layersShown();
+  if (!layersShown()) return;
   const rows = layers().slice(0, LAYER_MAX);
   // Three numbers on one track: black point, the grey that bends everything between, white point.
   const levels = (i, L) => {
@@ -7205,7 +7230,7 @@ function paintSums() {
                    && `A/B ${Math.round(deck().x * 100)}%`].filter(Boolean).join(' · '));
   if (state.t2v) set('input', inputSum());
   const lay = drawnLayers().length;
-  set('layers', !layersOn() || !layers().length ? ''
+  set('layers', !layersShown() || !layers().length ? ''
     : [`${lay + (state.clip ? 1 : 0)} layer${lay + (state.clip ? 1 : 0) === 1 ? '' : 's'}`,
        // Worth a word, because it changes what the stack IS rather than how it looks: the panel
        // should not quietly mean two different things depending on one layer's opacity.
@@ -9830,7 +9855,9 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
     <p>Turn the canvas on in the <b>Draw</b> card and the stage splits: you paint on the left, and
        what came out is on the right. Drag the divider as you would in Split. The tools are a
        <b>brush</b> (soft-edged), a <b>pen</b> (hard), a <b>paint bucket</b> and an <b>eraser</b>, with
-       eight colours and one you pick yourself, a size each tool remembers, undo and clear.</p>
+       eight colours and one you pick yourself, a size each tool remembers, undo and clear.
+       <b>Ctrl+Z</b> undoes a stroke while the canvas is up, <b>Ctrl+Shift+Z</b> puts it back, and
+       undo on an empty canvas brings a cleared drawing back.</p>
     <p><b>What a stroke is.</b> Not a new kind of input: when you lift the brush the drawing is written
        as two pictures — the paint, and a white-on-black of where the paint is — and they go into the
        layer stack as a matted pair, which is how a layer has always had transparency here. So the
@@ -12784,7 +12811,7 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   MASK_PATTERNS = maskPats.patterns || []; MASK_READY = true;
   PULSE_PATTERNS = pulsePats.patterns || []; PULSE_DRAW = pulsePats.version || 0;
   NOISE_PATTERNS = noisePats.patterns || [];
-  if (layers().some(L => L.noise || L.pulse)) renderLayers();   // their dials were waiting on the kinds
+  renderLayers();   // the card belongs to every local mode, and noise dials were waiting on the kinds
   renderMocap(); segPick($('mocapArm'), 'off');    // the takes from last time; the camera starts shut
   // A pulse layer saved before it was generated has the mp4 it was drawn from and no envelope of
   // its own, so it would come up black. One small fetch each and it is the layer it was.
