@@ -2,6 +2,19 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-18
+
+- **The Shape card says which shape is on.** Its summary was all dials — `◐ · fill · repaint 0.00
+  · blur 18` — and never the name, so a `gradient` preset left loaded sat there multiplying a ramp
+  into the start of every frame with nothing on screen admitting it. The name comes first now.
+- **A drawing on its own is the picture.** With no other layers in the stack, a drawing counted as
+  nothing: no plate was flattened, so the render started from a blank and came back a plain
+  text-to-image however low you set Denoise — the canvas might as well have been empty. And with
+  no composite to show, the left of the Draw stage fell through to whatever was last on the stage,
+  which is why a cleared canvas still had the last render's lighting under it. A canvas covers the
+  frame, so it is now a picture in its own right: it gets flattened, it is what the render starts
+  from, and the preview puts the same sheet of grey paper under it that the render uses.
+
 ## 2026-12-17
 
 - **Draw gets tools.** A row of four at the top of the card — a **brush** with a soft edge, a

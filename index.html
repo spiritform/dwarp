@@ -4102,7 +4102,13 @@ function t2vSplit() {
 }
 // Is the stack in Text -> Video a picture rather than an overlay? The one question the rest of the
 // page asks of the split.
-function t2vPicture() { return t2vSplit()[0].length > 0; }
+// A DRAWING IS A PICTURE in its own right -- the canvas covers the frame. Without this a stack
+// that was nothing but a drawing counted as no picture at all: no plate was flattened, so the
+// render started from nothing and came back a plain text-to-image whatever the Denoise said, and
+// the Source side of the stage fell back to whatever was last on it.
+function t2vPicture() {
+  return t2vSplit()[0].length > 0 || (!!state.t2v && !stillBase() && drawLayers().length > 0);
+}
 // What the RENDER composites, frame by frame: the whole stack, or -- once the stack has become a
 // picture -- only what is left over the top of it.
 function layerJob() {
@@ -5814,7 +5820,16 @@ function plateLive() {
 function plateStack() {
   if (state.t2v && !stillBase() && !isH3()) {
     const all = layers().slice(0, LAYER_MAX).map(L => layerDefaults(L)).filter(L => !L.hidden);
-    return all.some(L => !L.matte) ? all : [];
+    // The drawing is part of THIS picture, not something laid over it afterwards, so the preview
+    // carries it -- except in Draw, where the canvas on the stage is already showing it and
+    // compositing it twice would leave a cleared stroke on screen.
+    const drew = (view === 'draw' ? [] : drawLayers()).map(L => layerDefaults(L));
+    const st = [...drew, ...all];
+    const floor = [...st].reverse().find(L => !L.matte);
+    // Nothing but a canvas: the preview gets the same sheet of grey paper the render gets, rather
+    // than falling through to whatever picture the stage was showing a moment ago.
+    if (!floor) return drawOn() ? [layerDefaults(drawGround())] : [];
+    return drew.includes(floor) ? [...st, layerDefaults(drawGround())] : st;
   }
   // In Draw the strokes are on the canvas over this, so compositing them here as well would
   // draw them twice -- and leave the last ones showing after a clear.
@@ -7241,7 +7256,10 @@ function paintSums() {
   const shd = shapeDials() || {};
   const shDial = Object.keys(shd).filter(k => shapeDialAt(k) !== shd[k].default)
     .map(k => `${shd[k].label} ${shapeDialText(shapeDialAt(k))}`).join(' · ');
-  set('shape', state.shape ? `${shDial ? shDial + ' · ' : ''}${state.shapeLoop && state.shape.video ? 'loop · ' : ''}${state.shapeInvert ? '◐ · ' : ''}${state.shapeFit && state.shapeFit !== 'stretch' ? state.shapeFit + ' · ' : ''}repaint ${(+(state.shapeRepaint ?? 1)).toFixed(2)}${shapeBg() ? ' · background' : ''}${state.shapeBlur ? ` · blur ${state.shapeBlur}` : ''}${(state.shapeOpacity ?? 1) < 1 ? ` · ${Math.round(state.shapeOpacity * 100)}%` : ''}${state.shapeIllu > 0 && (modeCfg().illusion?.have || modeCfg().illusion?.fetch) ? ` · QR ${(+state.shapeIllu).toFixed(2)}` : ''}` : '');
+  // The shape's NAME first. Without it the summary read "◐ · fill · repaint 0.00 · blur 18" -- all
+  // dials, no answer to the only question a closed card has to answer: which shape is on. A
+  // "gradient" preset left loaded is a ramp multiplied into every frame, and nothing said so.
+  set('shape', state.shape ? `${state.shape.name ? state.shape.name + ' · ' : ''}${shDial ? shDial + ' · ' : ''}${state.shapeLoop && state.shape.video ? 'loop · ' : ''}${state.shapeInvert ? '◐ · ' : ''}${state.shapeFit && state.shapeFit !== 'stretch' ? state.shapeFit + ' · ' : ''}repaint ${(+(state.shapeRepaint ?? 1)).toFixed(2)}${shapeBg() ? ' · background' : ''}${state.shapeBlur ? ` · blur ${state.shapeBlur}` : ''}${(state.shapeOpacity ?? 1) < 1 ? ` · ${Math.round(state.shapeOpacity * 100)}%` : ''}${state.shapeIllu > 0 && (modeCfg().illusion?.have || modeCfg().illusion?.fetch) ? ` · QR ${(+state.shapeIllu).toFixed(2)}` : ''}` : '');
   set('render', adOn() ? `${(+state.style).toFixed(2)} · ADiff ${adProfile().label}${motionLora() ? ' · ' + loraName(MOTION.loras.find(m => m.path === motionLora())?.name || '') : ''}` :
     (+state.style).toFixed(2) + (rampOn() ? ` → ${(+state.styleEnd).toFixed(2)}` : '') + (state.edgePad ? ' · padded' : '') + (state.t2v ? ` · lock ${(+state.frameLock).toFixed(2)}` : state.fresh ? ' · Boil' : ` · lock ${(+state.frameLock).toFixed(2)} · Warp · mix ${(+state.srcMix).toFixed(2)}`));
   // every guide that's on, whichever tab is open (they combine: DepthDiff = where to repaint, ControlNet =
@@ -12811,6 +12829,15 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   MASK_PATTERNS = maskPats.patterns || []; MASK_READY = true;
   PULSE_PATTERNS = pulsePats.patterns || []; PULSE_DRAW = pulsePats.version || 0;
   NOISE_PATTERNS = noisePats.patterns || [];
+  // A drawing was briefly a row of its own in the stack. It is slipped in at job time again, so a
+  // row left over in a save would be the drawing twice over -- and a matte with nothing under it
+  // once the canvas is cleared. Swept here, once, with the source's place put back.
+  if (layers().some(L => L.draw)) {
+    const ls = layers();
+    if (state.baseAt != null)
+      state.baseAt = Math.max(0, state.baseAt - ls.slice(0, state.baseAt).filter(L => L.draw).length);
+    state.layers = ls.filter(L => !L.draw); save();
+  }
   renderLayers();   // the card belongs to every local mode, and noise dials were waiting on the kinds
   renderMocap(); segPick($('mocapArm'), 'off');    // the takes from last time; the camera starts shut
   // A pulse layer saved before it was generated has the mp4 it was drawn from and no envelope of
