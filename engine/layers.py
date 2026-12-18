@@ -646,6 +646,11 @@ class FrameStack:
         # looked up by frame number and loops, so a one-frame base simply repeats under the rest.
         # With nothing at the bottom the length is not the stack's to decide: the render says how
         # many frames there are, and nothing here is ever written to disk.
+        # Kept so a STILL that turns up later can be pulled then: a drawing is written to a new
+        # file on every stroke, so the paths in a live stack are new paths, not the ones extracted
+        # here. One resize is a live edit; a clip's decode is not (see _live).
+        self._extract, self._job, self._out = extract, job, Path(out)
+        self._next = len(self.stack)
         base = [] if self.over else (self.frames[self.pairs[0][0]] or [])
         n = int(getattr(job, "source_frames", 0) or 0) if len(base) == 1 else 0
         self.paths = [] if self.over else [self.dir / f"{i:06d}.jpg" for i in range(max(n, len(base)))]
@@ -673,10 +678,14 @@ class FrameStack:
         That is the whole point of generating them, and a stack you cannot add to while you are
         watching it is a stack you have to stop the render to change.
 
-        A layer that is a FILE cannot arrive this way. Its frames were extracted up front, at this
-        render’s size and every-nth, and one that turned up since has none -- so a live stack is
-        taken only if every file in it is a file we already pulled frames for. Otherwise the stack
-        we started with stands, which is what used to happen to every edit that changed the count.
+        A STILL can arrive this way too, and has to: a drawing is written to a new file on every
+        stroke, so the second stroke's stack names a file nobody extracted and the whole edit used
+        to be dropped -- the drawing stayed frozen at whatever it was when the stack was made. A
+        still is one resize, so it is pulled here, once per path.
+
+        A CLIP still cannot: its frames would have to be decoded at this render's size, and
+        stopping the render to do that is not a live edit. Then the stack we started with stands,
+        which is what used to happen to every edit that changed the count.
 
         Returns (stack, src), where src[j] is the position layer j’s frames were extracted at, or
         None for a generated one.
@@ -700,11 +709,39 @@ class FrameStack:
                 src.append(None)
                 continue
             pool, at = have.get(L["path"]) or [], used.get(L["path"], 0)
+            if at >= len(pool) and still(L) and getattr(self, "_extract", None):
+                k = self._pull(L)              # a still nobody extracted yet: pull it now
+                if k is None:
+                    return keep
+                pool = have.setdefault(L["path"], [])
+                pool.append(k)
             if at >= len(pool):
                 return keep                    # a file nobody extracted: this is not this stack
             src.append(pool[at])
             used[L["path"]] = at + 1
         return live, src
+
+    def _pull(self, L):
+        """One still, extracted at this render's size, and the key its frames are kept under.
+
+        Nothing else in the Stack changes: the row it belongs to is read off the live stack every
+        frame, so all this has to provide is somewhere for `_frame` to read the picture from.
+        """
+        from copy import copy
+        try:
+            one = copy(self._job)
+            one.video = L["path"]
+            one.fit = "fill"
+            one.frame_start, one.frame_end = 0, -1
+            k = self._next
+            self._next += 1
+            self.frames[k] = self._extract(one, self._out / "layers" / f"live{k}")
+            self.off[k] = 0
+            if not self.frames[k]:
+                return None
+            return k
+        except Exception:
+            return None
 
     def write(self, i: int, stack=None) -> Path:
         """Composite frame `i` with the settings as they stand, unless that is already on disk."""

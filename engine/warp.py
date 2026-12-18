@@ -1590,8 +1590,11 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
                 edits.append({"from_frame": i, "layers": live_stack})
                 (out / "job.json").write_text(json.dumps(asdict(job) | {"live_edits": edits}, indent=2), encoding="utf-8")
                 drawn = layerlib.plan(live_stack)
-                log(f"live layers from frame {i + 1}: "   # t2v: no base among them, so all of them
-                    + ", ".join(f"{L['mode']} {L['opacity'] * 100:.0f}%" for L, _ in (drawn if t2v else drawn[1:])))
+                # No base among them in Text -> Video, nor in a stack that joined mid-render: there
+                # the first row is a layer like the rest, and dropping it logged an empty line.
+                over = t2v or getattr(stack, "over", False)
+                log(f"live layers from frame {i + 1}: "
+                    + ", ".join(f"{L['mode']} {L['opacity'] * 100:.0f}%" for L, _ in (drawn if over else drawn[1:])))
         if upd and upd.get("camera"):             # Live camera: new targets; the 3D switch flips at once
             cam = {k: v for k, v in upd.pop("camera").items() if k in CAM_KEYS}
             cam_target.update(cam)
