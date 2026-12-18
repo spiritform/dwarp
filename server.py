@@ -1505,7 +1505,10 @@ def build_app() -> FastAPI:
         if not folder.is_dir():
             return []
         hidden = hidden_outputs(folder)
-        files = [f for f in folder.glob("*.mp4") if not f.name.endswith(".part.mp4")
+        # Only what an enhance finished: a .part.mp4 is being written (or was left by one that
+        # failed), and a .snd.mp4 is the sound being copied on by an older build of this.
+        files = [f for f in folder.glob("*.mp4")
+                 if not f.name.endswith((".part.mp4", ".snd.mp4"))
                  and hidden.get(f.name) != int(f.stat().st_mtime)]
         return [{"name": f.name, "bytes": f.stat().st_size, "modified": f.stat().st_mtime}
                 for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]

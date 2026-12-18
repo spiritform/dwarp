@@ -848,6 +848,30 @@
      the output pixel for pixel even when the frame is height-clipped (cover used to re-crop them). */
   .frame .src { position: absolute; top: 0; left: 0; width: 100%; height: auto; clip-path: inset(0 50% 0 0); }
   .frame .ctl { position: absolute; top: 0; left: 0; width: 100%; height: auto; background: #000; }
+  /* Draw has a stage of its own: two squares, what you paint and what came back. Sized in JS
+     (see fitPaint) because two aspect-ratio boxes that must fit BOTH a height and a width is the
+     one thing CSS makes a puzzle. */
+  /* One stage or the other, decided by a class on the body rather than by whichever function
+     last ran. applyView has three early returns, and every one of them was a way to end up with
+     both of them on screen. */
+  #drawStage { display: none; }
+  body.drawing #drawStage { display: flex; }
+  body.drawing .stage { display: none !important; }
+  .twoup { flex: 1; min-height: 0; min-width: 0; overflow: hidden;
+           align-items: center; justify-content: center; gap: 16px; padding: 12px; }
+  .twoup .pane { position: relative; background: #101014; border-radius: var(--radius); overflow: hidden; }
+  .twoup .pane img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .twoup canvas.paint { position: absolute; cursor: crosshair; touch-action: none; }
+  .twoup .pane b { position: absolute; left: 8px; top: 6px; font-size: 10px; font-weight: 500; letter-spacing: .08em;
+                   text-transform: uppercase; color: var(--faint); pointer-events: none; }
+  /* a header wants air under it before a row of chips */
+  .swatches { margin-top: 8px; }
+  /* the brush, the eraser and the colours: one row of chips, the on one ringed */
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatches button { width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm); padding: 0;
+                     cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; }
+  .swatches button.on { outline-color: var(--accent); }
+  .swatches button.erase { background: var(--panel-2); color: var(--faint); font-size: 10px; width: auto; padding: 0 8px; }
   .frame .divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff; cursor: ew-resize; touch-action: none; }
   .frame .divider::after { content: "⇆"; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
            background: #fff; color: #000; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; font-size: 13px; }
@@ -1615,6 +1639,30 @@
     <input type="color" id="solidColour" hidden>
   </section>
 
+  <section id="drawBox" hidden>
+    <div class="card" data-card="draw">
+    <div class="card-head"><span class="title">Draw</span><span class="sum" id="sum_draw"></span><span class="chev">▾</span></div>
+    <div class="card-body">
+    <div class="seg" id="drawOn" style="grid-template-columns:1fr 1fr">
+      <button data-d="0">off</button>
+      <button data-d="1">canvas</button>
+    </div>
+    <div id="drawTools" hidden>
+      <div class="sublabel">Colour</div>
+      <div class="swatches" id="drawCols"></div>
+      <div class="slider" style="margin-top:12px">
+        <div class="slider-head"><b>Brush</b><span id="drawSizeV"></span></div>
+        <input type="range" id="drawSize" min="2" max="240" step="1">
+      </div>
+      <div class="seg" id="drawActs" style="grid-template-columns:1fr 1fr">
+        <button data-a="undo">undo</button>
+        <button data-a="clear">clear</button>
+      </div>
+      <div class="adnote" id="drawNote" style="margin:8px 0 0"></div>
+    </div>
+    </div></div>
+  </section>
+
   <section id="mocapBox">
     <div class="card" data-card="mocap">
     <div class="card-head"><span class="title">Capture</span><span class="sum" id="sum_mocap"></span><span class="chev">▾</span></div>
@@ -1727,6 +1775,10 @@
         <video id="camBig" autoplay muted playsinline></video>
         <canvas id="camOver"></canvas>
       </div>
+    </div>
+    <div class="twoup" id="drawStage" hidden>
+      <div class="pane" id="panePaint"><img id="drawSrc" alt=""><canvas class="paint" id="cvPaint"></canvas><b>draw</b></div>
+      <div class="pane"><img id="drawOut" alt=""><b>out</b></div>
     </div>
     <div class="stage" id="stage">
       <div class="wordmark"><svg class="logo" viewBox="0 -730 3670 730" role="img" aria-label="DWARP"><path d="M375 0H15V-720H375Q450 -720 515 -692Q580 -664 630 -614Q679 -565 707 -500Q735 -435 735 -360Q735 -285 707 -220Q679 -155 630 -106Q580 -56 515 -28Q450 0 375 0ZM975 0H745V-720H1465V0H1235Q1199 0 1170 -18Q1140 -35 1122 -64Q1105 -94 1105 -130Q1105 -94 1088 -64Q1070 -35 1040 -18Q1011 0 975 0ZM2195 0H1475V-370Q1475 -445 1503 -510Q1531 -575 1580 -624Q1630 -674 1695 -702Q1760 -730 1835 -730Q1910 -730 1975 -702Q2040 -674 2090 -624Q2139 -575 2167 -510Q2195 -445 2195 -370ZM2925 0H2205V-720H2665Q2737 -720 2796 -685Q2855 -650 2890 -591Q2925 -532 2925 -460Q2925 -390 2892 -332Q2859 -275 2804 -240Q2859 -200 2892 -137Q2925 -74 2925 0ZM3535 0H2935V-720H3395Q3467 -720 3526 -685Q3585 -650 3620 -591Q3655 -532 3655 -460Q3655 -391 3622 -334Q3589 -276 3535 -241Z"/></svg></div>
@@ -2529,7 +2581,12 @@ function h3Seconds() {
 function orderPanel() {
   const p = $('promptSec'), m = $('modelSec');
   if (!p || !m) return;
-  if (isH3()) { if (m.nextElementSibling !== p) m.parentElement.insertBefore(p, m.nextSibling); }
+  // Comfy puts the prompt under the workflow it belongs to. With the canvas on it comes down
+  // again, under the Sampler and beside the Draw card -- what you type and what you paint are
+  // the same thought, and they should not be a scroll apart.
+  const sampler = document.querySelector('[data-card="render"]');
+  const after = isH3() ? m : (drawOn() && sampler ? sampler.closest('section') : null);
+  if (after) { if (after.nextElementSibling !== p) after.parentElement.insertBefore(p, after.nextSibling); }
   else if (p.nextElementSibling !== m) m.parentElement.insertBefore(p, m);
 }
 // The box's own words, to put back when nothing else is writing in it. var, not const: this file
@@ -4016,7 +4073,7 @@ function layerJob() {
   // An eye that is off takes the layer out of the job, which is the only list anything reads:
   // the live preview, the server's plate and the render all come through here.
   const stack = t2vSplit()[1];
-  if (!stack.length && plain) return [];   // all of them hidden is the clip on its own, not a flatten
+  if (!stack.length && plain && !drawLayers().length) return [];   // all of them hidden is the clip on its own, not a flatten
   const src = baseSrc();
   // Where it goes in is where it sits in the panel, counted in VISIBLE layers: an eye that is off
   // takes a card out of this list, and the source should not move because something over it was
@@ -4027,16 +4084,232 @@ function layerJob() {
     stack.splice(above, 0, { path: src.path, mode: baseBottom() ? 'normal' : (b.mode || 'normal'),
                              matte: false, opacity: b.opacity, blur: b.blur });
   }
+  // The drawing sits over the lot -- it is the thing you just put there -- and after the source
+  // has been spliced in, so its two rows do not shift the index that was counted for it.
+  stack.unshift(...drawLayers());
   // A pulse row goes over with its envelope on it. One float per frame is small next to a clip,
   // and it is the only part of a pulse the engine cannot work out for itself.
   const drawn = stack.filter(L => !L.matte);
   return drawn.length ? stack : [];      // a stack of nothing but mattes is not a plate
 }
+// ---------------------------------------------------------------- Draw
+// A canvas that is a layer. Not a new kind of input: strokes are written as two pictures -- the
+// paint, and a white-on-black of where the paint is -- and they go into the stack as a matted pair,
+// which is how a layer has ever had transparency here (a layer's alpha is another layer's
+// brightness). So everything downstream already works: the plate, the live compositor, Frame,
+// Preview, Render, and LIVE, which pushes the stack into a job that is already running.
+var DRAW_COLS = ['#ffffff', '#000000', '#ff2d55', '#ff9500', '#ffd60a', '#32d74b', '#0a84ff', '#bf5af2'];
+var DRAW_GROUND = '#d8d8d8';                   // the sheet a drawing starts on, when there is none
+function drawState() {
+  const d = (state.draw ||= {});
+  d.size ??= 28; d.colour ??= DRAW_COLS[2]; d.strokes ||= []; d.path ??= ''; d.matte ??= '';
+  return d;
+}
+// Only where a stack means anything: Comfy flattens its own layers in the cloud and ADiff has no
+// stack at all.
+function drawOn() { return !!drawState().on && !isH3() && !adOn(); }
+// The box the strokes are written at -- the render's own, so a brush is the same width in the file
+// as it looked on the stage.
+function drawBox() {
+  if (state.clip) return renderSize();
+  const [a, b] = (state.t2vAspect || '1:1').split(':').map(Number);
+  const k = state.size / Math.max(a, b);
+  return [Math.max(8, Math.round(a * k / 8) * 8), Math.max(8, Math.round(b * k / 8) * 8)];
+}
+// The two rows the stack gets: the matte sits directly above the layer it mattes, which is the
+// rule the engine already reads (pair_index, the After Effects one).
+function drawLayers() {
+  const d = drawState();
+  return drawOn() && d.path && d.matte
+    ? [{ path: d.matte, mode: 'normal', matte: true }, { path: d.path, mode: 'normal', matte: false }] : [];
+}
+// The sheet a drawing is on when there is nothing else: a solid, the same generated layer the
+// Layers card adds. Without it the paint would be the bottom of the stack, and a matte on the
+// bottom layer cuts it out against black -- which is a black frame with your line in it.
+function drawGround() {
+  return { noise: true, nkind: 'solid', colour: DRAW_GROUND, level: 0.84, grain: 1, scale: 0,
+           speed: 0, seed: 1, mode: 'normal', opacity: 1, blur: 0, matte: false };
+}
+// One stroke, onto a canvas of any size: the points are a share of the frame, so the same stroke
+// draws at stage size for you and at render size for the file.
+function strokeOn(g, S, w, h, white) {
+  g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = g.fillStyle = S.e ? '#000' : (white ? '#fff' : S.c);
+  g.lineWidth = Math.max(1, S.w * Math.min(w, h) / 1000);
+  const pts = S.pts;
+  if (pts.length === 1) {                      // a dot: a click is a mark, not nothing
+    g.beginPath(); g.arc(pts[0][0] * w, pts[0][1] * h, g.lineWidth / 2, 0, 7); g.fill(); return;
+  }
+  g.beginPath();
+  pts.forEach((pt, i) => i ? g.lineTo(pt[0] * w, pt[1] * h) : g.moveTo(pt[0] * w, pt[1] * h));
+  g.stroke();
+}
+function drawFill(cv, w, h, white) {
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);          // black is nothing: the matte makes it so
+  drawState().strokes.forEach(S => strokeOn(g, S, w, h, white));
+  return cv;
+}
+// Both squares at the biggest they fit, and the canvas laid exactly over the picture inside the
+// left one -- not over the pane, or a stroke at the edge would land outside the frame.
+function fitPaint() {
+  const row = $('drawStage'), im = $('drawSrc'), cv = $('cvPaint');
+  if (!row || row.hidden) return;
+  const r = row.getBoundingClientRect();
+  if (!(r.width > 1 && r.height > 1)) return;      // laid out as nothing: sizing off that is how it blew up
+  const side = Math.max(40, Math.floor(Math.min(r.height - 24, (r.width - 44) / 2)));   // the biggest square that fits, twice
+  [...row.children].forEach(pane => { pane.style.width = side + 'px'; pane.style.height = side + 'px'; });
+  const iw = im.naturalWidth || 1, ih = im.naturalHeight || 1, k = Math.min(side / iw, side / ih);
+  const w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
+  Object.assign(cv.style, { left: Math.round((side - w) / 2) + 'px', top: Math.round((side - h) / 2) + 'px',
+                            width: w + 'px', height: h + 'px' });
+  return [w, h];
+}
+// What the two squares show: the frame under the playhead on the left, the render on the right.
+// Both are mirrored off the stage that is already working them out, rather than worked out twice.
+function paintDrawPanes() {
+  const clip = clipMode() || picMode() || stackMode();
+  const out = $('imgOut'), src = $('imgSrc');
+  const left = (clip ? out && out.src : src && src.src) || '';
+  const right = (out && out.src) || '';
+  if (left && $('drawSrc').src !== left) $('drawSrc').src = left;
+  if (right && $('drawOut').src !== right) $('drawOut').src = right;
+  // Nothing rendered yet: say which button makes something appear here, rather than a black square.
+  $('drawStage').children[1].querySelector('b').textContent = right ? 'out' : 'out \u00b7 press Frame';
+}
+// The canvas, redrawn: on resize, on undo, on every move of the brush.
+function paintCanvas() {
+  const cv = $('cvPaint'); if (!cv) return;
+  paintDrawPanes();
+  const [w, h] = fitPaint() || [0, 0];
+  if (!w) return;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  drawState().strokes.forEach(S => {
+    g.globalCompositeOperation = S.e ? 'destination-out' : 'source-over';
+    strokeOn(g, S, w, h, false);
+  });
+  g.globalCompositeOperation = 'source-over';
+  armPaint(cv);
+}
+// Pointer: a drag is a stroke, a click is a dot. Thinned as it is collected, like the motion lines.
+function armPaint(cv) {
+  if (cv._armed) return;
+  cv._armed = true;
+  let live = null;
+  const at = e => {
+    const r = cv.getBoundingClientRect();
+    return [Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))),
+            Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)))];
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button || view !== 'draw') return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    const d = drawState();
+    live = { c: d.colour, w: d.size, e: !!d.erase, pts: [at(e)] };
+    d.strokes.push(live);
+    paintCanvas();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!live) return;
+    const pt = at(e), q = live.pts[live.pts.length - 1];
+    if (Math.hypot(pt[0] - q[0], pt[1] - q[1]) < 0.002) return;
+    live.pts.push(pt);
+    paintCanvas();
+  });
+  const done = () => { if (!live) return; live = null; paintSums(); save(); pushDraw(); };
+  cv.addEventListener('pointerup', done);
+  cv.addEventListener('pointercancel', done);
+}
+// Written as WebP, which is a quarter of the PNG and encodes in a blink -- this happens every time
+// you lift the brush, and a render that is running reads it on the next frame.
+var drawTimer = null, drawBusy = false;
+function pushDraw(now) {
+  clearTimeout(drawTimer);
+  drawTimer = setTimeout(async () => {
+    if (drawBusy) return void pushDraw();                // one in flight: the next one is the one that counts
+    const d = drawState();
+    if (!d.strokes.length) {
+      d.path = d.matte = ''; pushLayers(); needPlate(); save(); return;
+    }
+    drawBusy = true;
+    try {
+      const [w, h] = drawBox();
+      const put = (cv, tag) => new Promise(res => cv.toBlob(res, 'image/webp', 0.92))
+        .then(b => api(`/api/upload?${qs({ filename: `draw-${tag}.webp` })}`, { method: 'POST', body: b }));
+      const [paint, matte] = await Promise.all([
+        put(drawFill(document.createElement('canvas'), w, h, false), 'paint'),
+        put(drawFill(document.createElement('canvas'), w, h, true), 'matte')]);
+      d.path = paint.path; d.matte = matte.path;
+      pushLayers();                                      // LIVE: onto the frames still to come
+      needPlate(); save();
+    } catch (err) {
+      setStatus('could not save the drawing: ' + err.message, 'bad');
+    } finally {
+      drawBusy = false;
+    }
+  }, now ? 0 : 300);
+}
+function renderDraw() {
+  const on = drawOn(), d = drawState();
+  $('drawBox').hidden = isH3() || adOn();
+  [...$('drawOn').children].forEach(b => b.classList.toggle('on', (b.dataset.d === '1') === !!d.on));
+  $('drawTools').hidden = !d.on;
+  $('drawCols').innerHTML = DRAW_COLS.map(c =>
+    `<button data-c="${c}" class="${!d.erase && d.colour === c ? 'on' : ''}" style="background:${c}"></button>`).join('')
+    + `<button data-c="erase" class="erase ${d.erase ? 'on' : ''}">erase</button>`;
+  $('drawSize').value = d.size;
+  $('drawSizeV').textContent = `${d.size}px`;
+  const [w, h] = on ? drawBox() : [0, 0];
+  $('drawNote').textContent = !on ? ''
+    : d.strokes.length ? `${d.strokes.length} stroke${d.strokes.length > 1 ? 's' : ''} \u00b7 ${w}\u00d7${h} \u00b7 ${
+        state.clip ? 'over the clip' : 'the picture itself'}`
+    : `draw on the left of the stage \u00b7 ${w}\u00d7${h}`;
+}
+$('drawOn').onclick = e => {
+  const v = e.target.dataset.d; if (v == null) return;
+  drawState().on = v === '1';
+  // Nothing loaded and nothing in the stack: the drawing would be strokes on black. A solid is
+  // what the Layers card would add, and it is the grey sheet every drawing program opens with.
+  if (drawState().on && !state.clip && !layers().length && typeof makeNoise === 'function') {
+    makeNoise('solid');
+    // A solid rests at black, because a solid is usually the floor of a stack. A sheet to draw on
+    // is the other thing a solid can be, and that one is paper.
+    const sheet = layers()[layers().length - 1];
+    if (sheet && sheet.noise) { sheet.colour = DRAW_GROUND; renderLayers(); }
+  }
+  needPlate();
+  if (drawState().on) { view = 'draw'; } else if (view === 'draw') { view = viewRun ? 'out' : 'src'; }
+  setControlTabs(); renderDraw(); paintSums(); save();
+};
+$('drawCols').onclick = e => {
+  const c = e.target.dataset.c; if (!c) return;
+  const d = drawState();
+  if (c === 'erase') d.erase = !d.erase; else { d.colour = c; d.erase = false; }
+  renderDraw(); save();
+};
+$('drawSize').oninput = e => { drawState().size = +e.target.value; $('drawSizeV').textContent = `${e.target.value}px`; save(); };
+$('drawActs').onclick = e => {
+  const a = e.target.dataset.a; if (!a) return;
+  const d = drawState();
+  if (a === 'undo') d.strokes.pop(); else d.strokes = [];
+  paintCanvas(); renderDraw(); paintSums(); pushDraw(true);
+};
+
 // What gets FLATTENED: the picture half in Text -> Video, and everywhere else the same list the
 // render reads, because there the plate and the stack are the same thing.
 function plateJob() {
-  const pic = t2vSplit()[0];
-  return pic.length ? pic : layerJob();
+  const pic = t2vSplit()[0], drew = drawLayers();
+  // In Text -> Video the stack is the picture the render starts from, so the drawing goes on top
+  // of it here rather than in layerJob, which is only what is laid over a clip. A drawing on its
+  // own is a picture too -- strokes on black, which is what the canvas is until you give it a
+  // background.
+  if (drew.length) return pic.length ? [...drew, ...pic] : [...drew, drawGround()];
+  if (pic.length) return pic;
+  return layerJob();
 }
 // The grey handle sits where it does because of what it means: an input at that point comes out
 // half way, which is exactly the gamma the engine's lut is built from. So its position is
@@ -6698,6 +6971,7 @@ function paintSums() {
   const set = (k, t) => { const el = $('sum_' + k); if (el) el.textContent = t; };
   set('prompt', state.keys.length && !isH3() ? `${state.keys.length + 1} keyframes` : '');
   set('mocap', mocapTakes().length ? `${mocapTakes().length} take${mocapTakes().length > 1 ? 's' : ''}` : '');
+  set('draw', drawOn() ? (drawState().strokes.length ? `${drawState().strokes.length} strokes` : 'canvas') : '');
   set('model', isH3()
     ? [wf().label, h3Refs().filter(Boolean).length && `${h3Refs().filter(Boolean).length} ref`,
        comfyFast() && 'fast', comfyWrite() && writerName().toLowerCase(),
@@ -8210,7 +8484,7 @@ function renderControls() {
   $('prompt').value = !isH3() && state.keySel >= 0 && state.keys[state.keySel]
     ? state.keys[state.keySel].prompt : state.prompt;
   $('style').value = state.style; $('styleV').textContent = (+state.style).toFixed(2);
-  renderStyleRef(); renderColourRef(); renderShape(); paintNeg(); paintMute();
+  renderStyleRef(); renderColourRef(); renderShape(); renderDraw(); paintNeg(); paintMute();
   $('styleNext').value = state.frameLock; $('styleNextV').textContent = (+state.frameLock).toFixed(2);   // Frame Lock
   $('srcMix').value = state.srcMix; $('srcMixV').textContent = (+state.srcMix).toFixed(2);
   const ad = adOn();
@@ -9324,6 +9598,22 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        <b>Source</b> and <b>Split</b> keep working on any run: the source frame is cut out of the clip again
        when you ask for it.</p>`],
 
+  draw: ['Draw', () => `
+    <h3>Draw — a canvas that is a layer</h3>
+    <p>Turn the canvas on in the <b>Draw</b> card and the stage splits: you paint on the left, and
+       what came out is on the right. Drag the divider as you would in Split. The tools are a colour,
+       a brush size, an eraser, undo and clear — that is the lot.</p>
+    <p><b>What a stroke is.</b> Not a new kind of input: when you lift the brush the drawing is written
+       as two pictures — the paint, and a white-on-black of where the paint is — and they go into the
+       layer stack as a matted pair, which is how a layer has always had transparency here. So the
+       drawing is simply the top of your stack: the flatten sees it, <b>Frame</b>, <b>Preview</b> and
+       <b>Render</b> all start from it, and “use settings” brings it back with the run.</p>
+    <p><b>While it renders.</b> A stack edit already lands on the frames still to come, so a stroke
+       made during a render shows up a frame or two later — draw into a clip as it paints. Nothing is
+       re-rendered behind your back: with nothing running, draw and then press Frame or Preview.</p>
+    <p>The paint sits still while the footage moves under it, like a sticker on the lens. Carrying it
+       along the optical flow, so a stroke sticks to the thing you painted on, is the obvious next
+       thing and is not built yet.</p>`],
   shape: ['Shape', () => `
     <h3>Shape — a latent mask of your own</h3>
     <p>DepthDiff takes its map from the footage; <b>Shape</b> takes it from you. Drop a picture or video on the Shape
@@ -10197,6 +10487,7 @@ function fitOut() {
   if (!(k > 0)) return;
   im.style.width = Math.floor(im.naturalWidth * k) + 'px'; im.style.height = Math.floor(im.naturalHeight * k) + 'px';
   if (playing === 'live') showPlateCv(true);     // the canvas sits exactly over it, so it resizes with it
+  if (view === 'draw') paintCanvas();           // the two squares and the canvas are in screen pixels
 }
 new ResizeObserver(() => fitOut()).observe($('stage'));   // window, scrubber, error panel: anything that resizes it
 function ensureFrameEl(hasInit) {
@@ -10263,6 +10554,17 @@ function saveFrame() {
   grab(img(viewRun, 'output', n), `dwarp_run${viewRun}_output_${pad(n, 6)}.png`);
 }
 function applyView() {
+  // First of all, and before EVERY early return below -- the one for a stage that has not been
+  // built yet as well as the one for a Shape: which of the two stages is up. Draw has its own,
+  // two squares rather than one frame, and both of them on screen at once is the bug this
+  // function kept finding new ways to have.
+  const paint = view === 'draw';
+  document.body.classList.toggle('drawing', paint);
+  $('drawStage').hidden = !paint;                // for anything that asks; the class is what shows it
+  // Coming back from Draw the stage was display:none a moment ago, so whatever size the picture
+  // was given then was worked out against nothing. Measured again, once the layout has happened.
+  if (!paint) requestAnimationFrame(fitOut);
+  else paintCanvas();
   if (!$('frame')) return;
   const src = $('imgSrc'), div = $('divider'), f = $('frame'), clip = clipMode() || picMode() || stackMode();
   const ctl = view.startsWith('control_'), mask = view === 'mask';
@@ -10275,9 +10577,12 @@ function applyView() {
   src.style.display = view === 'out' || ctl || mask || clip ? 'none' : '';
   $('imgCtl').style.display = ctl ? '' : 'none';
   $('cvMask').style.display = mask ? '' : 'none';
+  // Draw splits the stage the way Split does -- the brush on the left, what came out on the
+  // right -- and keeps the divider even with no run yet, because it is the edge of the canvas.
   div.style.display = view === 'split' && !clip ? '' : 'none';
   div.style.left = split * 100 + '%';
   src.style.clipPath = view === 'src' ? 'none' : `inset(0 ${100 - split * 100}% 0 0)`;
+  if (paint) paintCanvas();
   if (mask) drawMask();
   if (plate) paintPlate();
   shapeLook();
@@ -10294,6 +10599,7 @@ function setControlTabs(layers = runLayers) {
   const entries = dd ? (hasSrc && state.dd.src !== 'off' ? [['mask', 'Diff']] : [])
                      : (noRun ? [] : layers.filter(l => (l.id !== 'control_diff' || state.t2v) && l.id !== 'control_shape' && l.id !== 'control_qr').map(l => [l.id, l.label]));   // no live Diff without a clip
   if (state.shape && !adOn() && !isH3()) entries.push(['shape', 'Shape']);   // ADiff and H3 don't use the Shape: no tab for it
+  if (drawOn()) entries.push(['draw', 'Draw']);    // the canvas: the stage splits and you paint on the left
   // While the camera is on it is an input like the clip, so it gets a tab beside Source rather
   // than a button somewhere else asking for the stage.
   if (mocapStream) entries.unshift(['cam', 'Capture']);
@@ -10303,7 +10609,7 @@ function setControlTabs(layers = runLayers) {
     $('view').querySelector('[data-v="src"]').insertAdjacentHTML('afterend', `<button data-v="${id}" data-ctl>${label}</button>`);
   $('view').querySelector('[data-v="out"]').hidden = noRun;
   $('view').querySelector('[data-v="split"]').hidden = noRun;
-  if (((view.startsWith('control_') || view === 'mask' || view === 'shape') && !controlTabs[view])
+  if (((view.startsWith('control_') || view === 'mask' || view === 'shape' || view === 'draw') && !controlTabs[view])
       || (view === 'cam' && !mocapStream) || (noRun && (view === 'out' || view === 'split')))
     view = noRun ? 'src' : 'out';
   [...$('view').children].forEach(b => b.classList.toggle('on', b.dataset.v === view));
@@ -10339,6 +10645,7 @@ function carryPlayhead(wasClip) {
 $('view').onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
   const wasClip = clipMode(); view = v;
+  document.body.classList.toggle('drawing', view === 'draw');
   [...$('view').children].forEach(b => b.classList.toggle('on', b === e.target));
   stopPlay();
   if (v === 'cam') return paintCamStage();   // the camera over the stage; nothing underneath moves

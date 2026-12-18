@@ -2,6 +2,29 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-17
+
+- **Draw: a canvas that is a layer.** A new card gives the stage two big squares — paint on the
+  left, the render on the right — with a colour, a brush, an eraser, undo and clear. With the
+  canvas on, the Prompt card comes down under the Sampler, beside the brush: what you type and
+  what you paint are the same thought. Which stage is up — the two squares or the ordinary frame —
+  is one class on the body, decided by CSS, because applyView has three early returns and every
+  one of them was a way to end up with both of them on screen at once.
+  With no clip loaded the drawing IS the picture, on a sheet of grey paper the card puts under it;
+  with a clip it rides over the footage as the top layer. A stroke is not a
+  new kind of input: lifting the brush writes two WebPs, the paint and a white-on-black of where
+  the paint is, and they join the stack as a matted pair, which is how a layer has always had
+  transparency here. So everything downstream already knows what to do with it — the plate, the
+  flatten, Frame, Preview, Render, “use settings” — and because a stack edit already reaches a
+  job that is running, **a stroke made mid-render lands on the frames still to come**. Paint sits
+  in frame space for now, like a sticker on the lens; carrying it along the optical flow so it
+  sticks to what you painted on is the next step.
+- **No phantom chip while an enhance finishes.** Copying the soundtrack onto an enhanced clip is a
+  remux, and it was written beside the finished file in the run's post folder — which is the list
+  the chips are drawn from, so for those few seconds there were two, one of them half-written. It
+  is written as a `.part.mp4` now, which that list already skips, and the list skips a leftover
+  `.snd.mp4` too, so a remux that failed on an older build no longer leaves a chip behind for good.
+
 ## 2026-12-15
 
 - **"Maximum call stack size exceeded" in SD 2.1 (and any mode past the first two) is fixed.** The

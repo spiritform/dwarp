@@ -271,7 +271,10 @@ def carry_sound(made: Path, source: Path) -> None:
     src = rr.video_path(source.name)
     if not made.is_file() or not src or not src.is_file() or not rr.has_audio(src) or rr.has_audio(made):
         return
-    tmp = made.with_suffix(".snd.mp4")
+    # .part.mp4, because the post folder is a list the page draws: anything else in there is a chip
+    # you can press, and for the seconds this remux takes there were two of them -- one of them a
+    # half-written file. A failed remux leaves it behind, and the list skips it then too.
+    tmp = made.with_suffix(".snd.part.mp4")
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(made), "-i", str(src),
                         "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
