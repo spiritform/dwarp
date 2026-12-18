@@ -48,7 +48,9 @@
     overflow-x: hidden;                    /* nothing may push the panel sideways (a stray keyframe once did) */
   }
   /* the wordmark's face: Alien Block (Google Fonts, OFL), bundled in vendor/fonts so it works offline */
-  .brand { display: flex; align-items: center; margin-right: 6px; }
+  .brand { display: flex; align-items: center; margin-right: 6px; cursor: pointer; }
+  .brand:hover .logo { fill: var(--accent); }        /* it is a button: the name lights on the way past */
+  .brand:active .logo { opacity: .6; }
   .barbtns { display: flex; gap: 3px; margin-left: auto; min-width: 0; }                  /* log · ? · ⚙ close together */   /* the logo, heading the tab row */
   .brand .logo { height: 16px; fill: #ecebef; display: block; }
 
@@ -2048,7 +2050,7 @@ let state = {
   clip: null,                  // { path, name, source: {width,height,fps,frames,duration} }
   mute: false,                 // the stage's own sound switch: the clip's audio, a run's, the stack's
   range: [0, 1],               // fractions of the clip
-  preset: 'raw', prompt: '', style: 0.8, hold: 60, size: 512, steps: 20, cfg: 5,
+  preset: 'raw', prompt: '', style: 0.8, hold: 60, size: 768, steps: 20, cfg: 5,
   aside: null,                 // the OTHER side's prompt, parked: { sd, h3 } -- see promptPark
 
   mode: 'sd15',
@@ -2064,6 +2066,9 @@ let state = {
   spf: {},                             // learned seconds/frame at each mode's ref_size
   seed: 4275770367, seedLock: true,    // the seed every earlier run used (from base.json)
 };
+// What a fresh page is, deep-copied before load() puts the last session over the top of it. This
+// is the only record of the defaults once that has happened -- the literal above IS state.
+const STATE_DEFAULTS = JSON.parse(JSON.stringify(state));
 let missingPresets = new Set();
 let job = null;                // active job snapshot
 let viewRun = null;            // run id shown on the stage
@@ -2238,7 +2243,7 @@ function renderT2V() {
   // back when Text -> Video was a tab you had to pick on purpose.
   $('clipBox').innerHTML = inputCard(imageCard(), inputSum())
     + `<div class="card" data-card="length"${isH3() ? ' hidden' : ''}>
-    <div class="card-head"><span class="title">Size / Duration</span><span class="sum" id="t2vLenV"></span><span class="chev">▾</span></div>
+    <div class="card-head"><span class="title">Settings</span><span class="sum" id="t2vLenV"></span><span class="chev">▾</span></div>
     <div class="card-body">
     <div class="slider"><input type="range" id="t2vLen" min="1" max="30" step="0.5"></div>
     <div class="ons"><span>Size</span><div class="sizeSlot"></div></div>
@@ -9427,7 +9432,7 @@ const HELP = {
        by a <b>camera</b> (zoom, rotate, pan — per frame) and repainted, so the picture keeps travelling and turning into
        new things. <b>Denoise</b> paints frame 1; <b>Frame Lock</b> sets how much every later frame keeps — higher is
        steadier and stops a long run from overcooking (colours and contrast climbing), lower changes faster. Prompt
-       keyframes and <b>Live</b> steer where it goes. Set the length, size (aspect) and FPS in the Size / Duration card;
+       keyframes and <b>Live</b> steer where it goes. Set the length, size (aspect) and FPS in the Settings card;
        ControlNet, DepthDiff and Source mix need a video, so they hide here — a <b>Shape</b> mask works though. Double-click a camera slider to reset it. <b>While it renders, the camera
        sliders steer it live</b> — push in, start a turn, tilt up — easing into each new value over a few frames.</p>
     <p><b>3D</b> (the switch in the Camera card, Disco Diffusion's 3D mode): each frame's depth is read with MiDaS, the
@@ -12311,6 +12316,38 @@ addEventListener('load', e => {
 }, true);
 // the logo's outlines (Alien Block, OFL), inline: it shows at once, no web font to load
 var WORDMARK = '<div class="wordmark"><svg class="logo" viewBox="0 -730 3670 730" role="img" aria-label="DWARP"><path d="M375 0H15V-720H375Q450 -720 515 -692Q580 -664 630 -614Q679 -565 707 -500Q735 -435 735 -360Q735 -285 707 -220Q679 -155 630 -106Q580 -56 515 -28Q450 0 375 0ZM975 0H745V-720H1465V0H1235Q1199 0 1170 -18Q1140 -35 1122 -64Q1105 -94 1105 -130Q1105 -94 1088 -64Q1070 -35 1040 -18Q1011 0 975 0ZM2195 0H1475V-370Q1475 -445 1503 -510Q1531 -575 1580 -624Q1630 -674 1695 -702Q1760 -730 1835 -730Q1910 -730 1975 -702Q2040 -674 2090 -624Q2139 -575 2167 -510Q2195 -445 2195 -370ZM2925 0H2205V-720H2665Q2737 -720 2796 -685Q2855 -650 2890 -591Q2925 -532 2925 -460Q2925 -390 2892 -332Q2859 -275 2804 -240Q2859 -200 2892 -137Q2925 -74 2925 0ZM3535 0H2935V-720H3395Q3467 -720 3526 -685Q3585 -650 3620 -591Q3655 -532 3655 -460Q3655 -391 3622 -334Q3589 -276 3535 -241Z"/></svg></div>';
+// ---------------------------------------------------------------- Start new
+// The wordmark is the way back to an empty page: everything the panel holds goes back to what it
+// was the first time you opened DWARP -- the drawing, the stack, the clip, the prompt, the Shape,
+// every dial. Nothing on disk is touched: the runs are all still in the strip, and "use settings"
+// on any of them brings that whole setup back, drawing included.
+function startNew() {
+  // Not while the GPU is busy: the render would go on writing frames into a page that has
+  // forgotten it asked for them. Cancel is one button along.
+  if (rendering()) return setStatus('stop the render first', 'bad');
+  stopPlay();
+  // Every key, not an Object.assign over the top: the state has grown keys the defaults never had
+  // -- the drawing, the layers, the camera -- and those are exactly what has to go.
+  for (const k of Object.keys(state)) delete state[k];
+  Object.assign(state, JSON.parse(JSON.stringify(STATE_DEFAULTS)));
+  fillState();                    // the keys the literal never had: Length, aspect, the camera...
+  // ...and everything the page keeps outside state: what is on the stage, what the canvas
+  // remembers, and the flatten that was made for a stack which no longer exists.
+  viewRun = null; frames = []; frameIdx = 0; t2vFrame = 0; clipFrame = 0; runTiming = null;
+  live = null; job = null; view = 'src';
+  drawBin = []; drawRedo = []; drawLive = null; drawOutAt = ''; drawVer++; paintCache.key = '';
+  PLATE = null; PLATE_KEY = ''; PLATE_WANT = ''; PLATE_ERR = '';
+  document.querySelectorAll('.run.on').forEach(el => el.classList.remove('on'));
+  save();
+  syncMode(); renderClip(); renderControls(); renderSeed(); renderShape(); shapeChanged();
+  renderLayers(); renderDraw(); paintKeys(); paintSums(); setControlTabs();
+  clearStage(); updateEst();
+  setStatus('new \u00b7 everything back to how it opens', 'done');
+}
+// One press. Nothing on disk goes with it -- every run is still in the strip and "use settings"
+// brings any of them back whole, the drawing with it -- so the thing a mis-click costs is a
+// drawing you had not rendered yet.
+$('brand').onclick = startNew;
 function clearStage() {
   if (state.clip && !state.t2v) { viewRun = null; return showClip(); }   // with a clip loaded, the stage falls back to it
   stopPlay(); viewRun = null; frames = [];
@@ -12801,11 +12838,11 @@ function followPost(runId, used) {
 function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
 
 // ---------------------------------------------------------------- boot
-(async function boot() {
-  load();
-  try {
-    [INFO, { presets: PRESETS, checkpoint_dir: CKPT_DIR, modes: MODES, fetchable: FETCHABLE = {} }] = await Promise.all([
-      api('/api/info'), api('/presets.json')]);
+// Everything a saved state can be missing, and every migration from an older one. Out here
+// rather than inside boot() because STARTING NEW runs it too: the wipe leaves only the keys
+// the literal itself has, and the rest of the panel reads these -- a Length that is not
+// there reads as NaN in the Settings card.
+function fillState() {
   state.ckpt ||= { sd15: '', sdxl: '' }; state.spf ||= {};
   state.cn = { sd15: 'both', sdxl: 'both', ...(state.cn || {}) };
   state.dd = { src: 'off', invert: true, black: 0, white: 255, gamma: 1, contrast: 1.5, blur: 4, amount: 1, ...(state.dd || {}) };
@@ -12856,6 +12893,13 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
   state.sampler ??= 'dpmpp_2m'; state.schedule ??= 'karras';                    // older saves: 0 was the only behaviour, 0.15 stops the build-up
   if (!MODES[state.mode]) state.mode = 'sd15';
   if (!modeCfg().sizes.includes(state.size)) state.size = modeCfg().default_size;
+}
+(async function boot() {
+  load();
+  try {
+    [INFO, { presets: PRESETS, checkpoint_dir: CKPT_DIR, modes: MODES, fetchable: FETCHABLE = {} }] = await Promise.all([
+      api('/api/info'), api('/presets.json')]);
+  fillState();
   } catch (e) { setStatus('backend not reachable: ' + e.message, 'bad'); return; }
   // What is left is what the page needs before it can paint anything at all, and all of it answers
   // in milliseconds. The model folders — loras, embeddings, motion modules, checkpoints — are not

@@ -4,6 +4,25 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **“Size / Duration” is just **Settings** now** — one line in the card head instead of two — and a
+  fresh page opens at **768, 1:1, 24fps**.
+- **Starting new left the Length as `NaN`.** The reset keeps only the keys the state literal
+  itself has, and a good half of what the panel reads is filled in at boot instead — Length,
+  aspect, Source mix, Frame Lock, the camera. That filling-in is its own function now, and both
+  boot and the reset run it.
+- **The wordmark starts a new document.** Click DWARP, top left, and the page is what it was the
+  first time you opened it: no drawing, no stack, no clip, no prompt, no Shape, every dial back to
+  its default and the stage back to the name. Nothing on disk is touched — every run is still in
+  the strip, and “use settings” on one brings that whole setup back, drawing included — so the
+  only thing a mis-click costs is a drawing you had not rendered yet. It won't do it mid-render:
+  cancel is one button along.
+- **Every stroke reaches a running render, not just the first.** A live layer edit was taken only
+  if every file in it had already had its frames pulled — and a drawing writes a *new* file on
+  every stroke, so the second one named a file nobody had extracted and the whole edit was
+  dropped: the drawing froze at whatever it was when the stack began. A still is one resize, so it
+  is pulled as it arrives now; a clip still cannot join mid-render, because that means stopping to
+  decode it. (How strongly the drawing shows is **Source mix** — it is how much of the source
+  enters each frame, and it is live, so you can raise it while the render runs.)
 - **Ctrl+Z works after you have touched a dial.** The shortcut stood aside for anything called an
   `INPUT`, and a range slider *keeps focus* once you drag it — so one touch of Brush or Denoise
   turned undo off for the rest of the session. It now stands aside only for boxes with words in
