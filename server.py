@@ -1513,6 +1513,34 @@ def build_app() -> FastAPI:
         return [{"name": f.name, "bytes": f.stat().st_size, "modified": f.stat().st_mtime}
                 for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
 
+    @app.get("/api/runs/{run_id}/frames.zip")
+    def frames_zip(run_id: str):
+        """Every frame of a run as PNGs in a zip, written as it is sent.
+
+        A run is one mp4 now, and the frames beside it are a cache of it -- so this unpacks first,
+        the same way opening a run does, and the zip is built in memory a frame at a time rather
+        than copied to a temp file first: a long run is hundreds of megabytes and none of it needs
+        to be on disk twice."""
+        import io, zipfile
+        run_or_404(run_id)
+        runs.unpack(run_id)
+        frames = runs.output_frames(run_id)
+        if not frames:
+            raise HTTPException(404, detail="That run has no frames to download")
+        stem = Path(runs.run_path(run_id)).stem
+
+        def chunks():
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:   # PNGs: already compressed
+                for n in sorted(frames):
+                    zf.write(frames[n], f"{stem}/{n:06d}.png")
+                    yield buf.getvalue()
+                    buf.seek(0), buf.truncate(0)
+            yield buf.getvalue()
+
+        return StreamingResponse(chunks(), media_type="application/zip", headers={
+            "Content-Disposition": f'attachment; filename="{stem}_frames.zip"'})
+
     @app.delete("/api/runs/{run_id}/post/{name}")
     def hide_output(run_id: str, name: str):
         """Take an enhanced mp4 off the list — the file stays in the run's post folder."""

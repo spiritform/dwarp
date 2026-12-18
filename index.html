@@ -1891,6 +1891,7 @@
     <a id="animateLink" class="hide">Use frame</a>
     <a id="mp4Link" class="hide">Download mp4</a>
     <a id="gifLink" class="hide">Download gif</a>
+    <a id="framesLink" class="hide">Download frames</a>
     <span class="outputs" id="outputs"></span>
     <span class="spacer"></span>
     <span id="footInfo"></span>
@@ -4240,7 +4241,7 @@ function armPaint(cv) {
 }
 // Written as WebP, which is a quarter of the PNG and encodes in a blink -- this happens every time
 // you lift the brush, and a render that is running reads it on the next frame.
-var drawTimer = null, drawBusy = false;
+var drawTimer = null, drawBusy = false, drawBin = [];   // drawBin: the strokes a clear took away
 function pushDraw(now) {
   clearTimeout(drawTimer);
   drawTimer = setTimeout(async () => {
@@ -4309,7 +4310,11 @@ $('drawSize').oninput = e => { drawState().size = +e.target.value; $('drawSizeV'
 $('drawActs').onclick = e => {
   const a = e.target.dataset.a; if (!a) return;
   const d = drawState();
-  if (a === 'undo') d.strokes.pop(); else d.strokes = [];
+  // Clear is one press away from a drawing you spent a while on, so it is undoable: the strokes
+  // are kept aside, and undo on an empty canvas puts them back rather than doing nothing.
+  if (a === 'clear') { if (d.strokes.length) drawBin = d.strokes; d.strokes = []; }
+  else if (d.strokes.length) d.strokes.pop();
+  else if (drawBin.length) { d.strokes = drawBin; drawBin = []; }
   paintCanvas(); renderDraw(); paintSums(); pushDraw(true);
 };
 
@@ -5584,10 +5589,13 @@ function repaintSource() {
 // same loop DepthDiff runs for its mask.
 var plateImgs = {}, plateLens = {}, plateWait = {}, plateLast = {};
 function plateLive() {
-  // Draw as well as Source: the left square is this composite with the brush's canvas over it,
-  // and without it the background is whatever was last painted -- a cleared drawing still showing.
-  return !!$('cvPlate') && (view === 'src' || view === 'draw') && playing !== 'clip'
-         && (clipMode() || stackMode()) && plateStack().length > 0;
+  if (!$('cvPlate') || playing === 'clip' || !plateStack().length) return false;
+  // Draw as well as Source -- and in Draw it does not care that a run is on the stage. clipMode
+  // and stackMode both go false the moment there is a run to look at, which is exactly when you
+  // are drawing; without this the left square falls back to the last picture the stage had, and
+  // a cleared drawing goes on showing because nothing ever repaints it.
+  if (view === 'draw') return !!(state.clip || stackSrc());
+  return view === 'src' && (clipMode() || stackMode());
 }
 // What the preview composites. Over a clip that is the render's own list -- the stack, with the clip
 // at the bottom. In Text -> Video there is no bottom to put it on, so it is the whole stack: what
@@ -10477,6 +10485,12 @@ async function showRun(runId, { follow = false } = {}) {
   // is a picture and already downloads as one
   $('gifLink').classList.toggle('hide', still || !!(job && job.run_id === runId && job.state === 'running'));
   $('gifLink').title = `Download the run as a looping gif — ${frames.length} frames, up to ${GIF_WIDE}px, no sound`;
+  // The frames as frames: a zip of PNGs, for an edit timeline or a retouch. A run is one mp4 on
+  // disk, so the server unpacks it first -- which is the same second the stage pays to scrub it.
+  $('framesLink').classList.toggle('hide', still || !!(job && job.run_id === runId && job.state === 'running'));
+  $('framesLink').title = `Download all ${frames.length} frames as PNGs in a zip`;
+  $('framesLink').href = `/api/runs/${runId}/frames.zip`;
+  $('framesLink').download = mp4Name(runId).replace(/\.mp4$/, '_frames.zip');
   $('playBtn').title = runHasSound() ? 'Play the mp4 with its sound (space)' : 'Play frames (space)';
   $('loadRun').classList.remove('hide');
   $('copyPrompt').classList.remove('hide');

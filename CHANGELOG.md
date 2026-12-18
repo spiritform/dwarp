@@ -4,6 +4,10 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-17
 
+- **Download frames.** Beside mp4 and gif, a run's frames as PNGs in a zip — for an edit
+  timeline, a retouch, or anything that wants pictures rather than a video. A run is one mp4 on
+  disk now, so the server unpacks it first (the same second the stage pays to scrub it) and the
+  zip is written as it is sent, so a long run is never copied to disk twice.
 - **Draw: a canvas that is a layer.** A new card gives the stage two big squares — paint on the
   left, the render on the right — with a colour, a brush, an eraser, undo and clear. With the
   canvas on, the Prompt card comes down under the Sampler, beside the brush: what you type and
@@ -19,6 +23,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   job that is running, **a stroke made mid-render lands on the frames still to come**. Paint sits
   in frame space for now, like a sticker on the lens; carrying it along the optical flow so it
   sticks to what you painted on is the next step.
+  **Clear really clears**, which took three goes: the strokes and the canvas always went, but the
+  left square's background is the browser's composite of the stack, and that only ran on the
+  Source view and only while no run was on the stage — which is exactly when you are drawing. It
+  runs in Draw now, with the drawing left out of it (the canvas over it is the drawing), so a
+  cleared stroke cannot go on showing. And a clear is undoable: one press is a whole drawing, so
+  the strokes are kept aside and undo on an empty canvas puts them back.
 - **No phantom chip while an enhance finishes.** Copying the soundtrack onto an enhanced clip is a
   remux, and it was written beside the finished file in the run's post folder — which is the list
   the chips are drawn from, so for those few seconds there were two, one of them half-written. It
