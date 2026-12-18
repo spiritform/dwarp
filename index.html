@@ -1640,25 +1640,6 @@
     </div></div>
   </section>
 
-  <section id="layersBox" hidden>
-    <div class="card" data-card="layers">
-    <div class="card-head"><span class="title">Layers</span><span class="sum" id="sum_layers"></span><span class="chev">▾</span></div>
-    <div class="card-body">
-    <div id="layerAdds">
-      <div class="clip-empty slim" data-add="video">Media</div>
-      <div class="clip-empty slim" data-add="solid">Solid</div>
-      <div class="clip-empty slim" data-add="matte">Matte</div>
-      <div class="clip-empty slim" data-add="noise">Noise</div>
-      <div class="clip-empty slim" id="addPulse" data-add="pulse">Audio</div>
-    </div>
-    <div id="layers"></div>
-    </div></div>
-    <input type="file" id="layerFile" accept="video/*,image/*" hidden>
-    <input type="file" id="poseFile" accept="video/*,image/*" hidden>
-    <input type="file" id="pulseFile" accept="audio/*,video/*" hidden>
-    <input type="color" id="solidColour" hidden>
-  </section>
-
   <section id="drawBox" hidden>
     <div class="card" data-card="draw">
     <div class="card-head"><span class="title">Draw</span><span class="sum" id="sum_draw"></span><span class="chev">▾</span></div>
@@ -1691,6 +1672,25 @@
       <div class="adnote" id="drawNote" style="margin:8px 0 0"></div>
     </div>
     </div></div>
+  </section>
+
+  <section id="layersBox" hidden>
+    <div class="card" data-card="layers">
+    <div class="card-head"><span class="title">Layers</span><span class="sum" id="sum_layers"></span><span class="chev">▾</span></div>
+    <div class="card-body">
+    <div id="layerAdds">
+      <div class="clip-empty slim" data-add="video">Media</div>
+      <div class="clip-empty slim" data-add="solid">Solid</div>
+      <div class="clip-empty slim" data-add="matte">Matte</div>
+      <div class="clip-empty slim" data-add="noise">Noise</div>
+      <div class="clip-empty slim" id="addPulse" data-add="pulse">Audio</div>
+    </div>
+    <div id="layers"></div>
+    </div></div>
+    <input type="file" id="layerFile" accept="video/*,image/*" hidden>
+    <input type="file" id="poseFile" accept="video/*,image/*" hidden>
+    <input type="file" id="pulseFile" accept="audio/*,video/*" hidden>
+    <input type="color" id="solidColour" hidden>
   </section>
 
   <section id="mocapBox">
@@ -2327,13 +2327,22 @@ function camJob() {
 // Live layers: while a render runs, the stack it is painting from is composited frame by frame, so
 // a slider moved now lands on the frames still to come. Debounced, because a drag is many events
 // and the engine only reads this once per frame anyway.
+// In Text -> Video the stack IS the picture, flattened before the render began, so layerJob() has
+// nothing to lay over a frame and says so. But a stroke made now cannot reach a plate that was
+// written before the first frame -- and landing on the frames still to come is the whole of what
+// Live means -- so there, and only there, the drawing goes up as a per-frame layer.
+function liveLayers() {
+  const job = layerJob();
+  if (job.length || !state.t2v || stillBase() || isH3()) return job;
+  return drawLayers();
+}
 var layerTimer = null;
 function pushLayers() {
   if (!live || isH3() || curVideo() !== live.video) return;
   clearTimeout(layerTimer);
   layerTimer = setTimeout(() => live && api(`/api/jobs/${live.id}/prompts`, { method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ layers: layerJob() }) }).catch(() => {}), 150);
+    body: JSON.stringify({ layers: liveLayers() }) }).catch(() => {}), 150);
 }
 // Live dials: Denoise, Frame Lock and Source mix, while a render runs. The loop reads all three
 // per frame (style_next is re-derived the moment one of them moves), so a drag lands on the frames
@@ -10577,7 +10586,11 @@ async function startJob(kind) {
   if ((kind === 'render' || kind === 'test') && !isH3()) {
     const pt = { prompt_keys: built.job.prompt_keys?.length ? built.job.prompt_keys : [[0, built.job.prompt]],
                  prompt_blend: built.job.prompt_blend };
-    live = { id: job.id, video: built.job.video, sent: JSON.stringify(pt), fs: built.job.frame_start, nth: built.job.nth,
+    // video: what the PANEL renders from, not what the job was handed. In Text -> Video those are
+    // not the same thing -- the job's video is the plate, and the plate is written again on every
+    // stroke -- so recording the job's one made `curVideo() !== live.video` true for ever and every
+    // live push (dials, camera, prompt, layers) quietly stopped at the first line of its function.
+    live = { id: job.id, video: curVideo(), sent: JSON.stringify(pt), fs: built.job.frame_start, nth: built.job.nth,
              styleRef: !!built.job.style_image };   // whether a style ref can be swapped into it live
   }
   paintLive();
@@ -11479,7 +11492,11 @@ async function useUi(ui, where) {
     return useEnhanceRun(fromRun, ui, made, '');
   }
   for (const k of ['preset', 'prompt', 'style', 'hold', 'range', 'mode', 'steps', 'cfg', 'cn', 'dd', 'keys', 'blend', 'negative', 'srcMix', 'styleEnd', 'fresh', 'frameLock', 'onN', 'embed', 'embedW', 'lora', 'loraW', 'styleRef', 'styleRefW', 'styleOnly', 'styleBlend', 'deck', 'sampler', 'schedule', 't2v', 'i2v', 'image', 't2vLen', 't2vAspect', 'cam', 'edgePad',
-                   'shape', 'shapeFit', 'shapeRange', 'shapeLv', 'shapeInvert', 'shapeLoop', 'shapeBlur', 'shapeOpacity', 'shapeIllu', 'shapeBg', 'shapeRepaint', 'ad']) if (k in ui) state[k] = ui[k];
+                   'shape', 'shapeFit', 'shapeRange', 'shapeLv', 'shapeInvert', 'shapeLoop', 'shapeBlur', 'shapeOpacity', 'shapeIllu', 'shapeBg', 'shapeRepaint', 'ad',
+                   // The drawing is half of what a run looked like, so it comes back with the rest
+                   // of the settings: clear the canvas, take an older run's settings, and the
+                   // drawing you had then is on the canvas again.
+                   'draw']) if (k in ui) state[k] = ui[k];
   if (!('shape' in ui)) state.shape = null;       // older runs had no Shape: none now either
   // A run that held Denoise still has no ramp, and taking its settings has to turn yours off --
   // otherwise the ramp is the one thing that survives every copy and nothing you load looks like
@@ -11507,6 +11524,17 @@ async function useUi(ui, where) {
     }
     state.layers = live;
   }
+  // A drawing is kept twice over: as the two pictures the stack reads, and as the strokes that
+  // made them. The pictures live in inputs/, which is a scratch folder and can be swept; the
+  // strokes are in the run itself, so a drawing whose files have gone is simply drawn again.
+  var drawAgain = false;
+  if (state.draw && (state.draw.strokes || []).length) {
+    const here = state.draw.path && state.draw.matte
+      && (await api(`/api/fs/exists?${qs({ path: state.draw.path })}`).catch(() => ({})))?.exists;
+    if (!here) { state.draw.path = state.draw.matte = ''; drawAgain = true; }
+  } else if (state.draw) {
+    state.draw.path = state.draw.matte = '';        // no strokes is no drawing, whatever it points at
+  }
   state.keySel = -1;
   // Reproduce the run: its actual seed, locked (even if it was a random roll).
   if (Number.isFinite(ui.seed)) { state.seed = ui.seed; state.seedLock = true; }
@@ -11525,7 +11553,11 @@ async function useUi(ui, where) {
     catch { setStatus('that run\'s clip is gone — using its settings without it', 'bad'); }
   }
   save(); renderClip(); renderControls(); renderShape(); shapeChanged();
-  renderLayers(); needPlate(true); paintSums();
+  renderLayers(); paintSums();
+  renderDraw(); setControlTabs(); if (view === 'draw') paintCanvas();
+  // Written before the flatten is asked for, so the plate has this run's drawing in it rather than
+  // whatever was on the canvas a moment ago.
+  if (drawAgain) pushDraw(true); else needPlate(true);
   if (made && fromRun) return useEnhanceRun(fromRun, ui, made, gone);
   setStatus(`using the settings of ${what}${gone}`, gone ? 'bad' : 'done');
 }

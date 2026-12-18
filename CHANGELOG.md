@@ -4,6 +4,21 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Live works in Text → Video at all.** The live channel recorded the *job's* video and every
+  push asks about the *panel's*: in Text → Video those are different (the job's is the flattened
+  plate, which is rewritten on every stroke), so the two never matched again and Denoise, the
+  camera, prompts and layers all stopped at the first line of their function. It records what the
+  panel renders from now, which is what each of them is asking.
+- **A stroke made mid-render lands on the frames still to come — in Text → Video too.** There the
+  stack is flattened *before* the first frame, so a stroke could never reach it. The drawing goes
+  up as a live layer instead, and a stack of stills or generated layers may now begin to exist
+  partway through a render: it joins as an overlay and is composited onto each frame as it is
+  loaded or painted, rather than being written in place of it. A clip still cannot join mid-render
+  — pulling its frames means stopping the render to decode it — and a live edit that fails is
+  logged and dropped rather than ending the render. **Needs a `run.bat` restart.**
+- **“Use settings” brings the drawing back.** A run stores its strokes as well as the two pictures
+  the stack reads, so taking an older run's settings puts that drawing on the canvas again — handy
+  after a clear. If the pictures have been swept out of `inputs/`, the strokes draw them again.
 - **The Shape card says which shape is on.** Its summary was all dials — `◐ · fill · repaint 0.00
   · blur 18` — and never the name, so a `gradient` preset left loaded sat there multiplying a ramp
   into the start of every frame with nothing on screen admitting it. The name comes first now.

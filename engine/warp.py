@@ -1428,7 +1428,10 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
         log(f"denoise {job.style} on frame 0, {style_next} after{' (untrusted pixels: full style)' if job.diff else ''}; "
             f"colour match {job.color_match}")
     for i, sp in enumerate(src_paths):
-        if stack and not t2v:                   # t2v composites later, over the frame it has painted
+        # t2v composites later, over the frame it has painted; so does an overlay stack that began
+        # mid-render -- it has no base of its own, and writing it over src/ would put the drawing on
+        # black in place of the frame.
+        if stack and not t2v and not stack.over:
             stack.write(i, live_stack)          # the stack as it stands, not as it was at the start
         if job.style_end >= 0:                  # a ramp: this frame's Denoise, and its Frame Lock
             style_now = denoise_at(i, len(src_paths) or 1)
@@ -1559,20 +1562,29 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
                            if job.style_mix_to >= 0 else f" at {job.style_mix:.2f}"))
         if upd and upd.get("layers") is not None:
             live_stack = layerlib.clean(upd.pop("layers"))
-            # Nothing was stacked when this started, and now something is. Every layer of it has to
-            # be generated -- noise, a solid -- because a file would need its frames pulled at this
-            # render's size first, and stopping mid-render to decode a clip is not a live edit. But
-            # a generated layer is drawn as it is composited, so there is nothing to wait for and
-            # the stack can simply begin to exist. Text -> Video only: elsewhere the bottom of the
-            # stack is the clip, and that one was never missing.
-            if stack is None and t2v and live_stack and layerlib.pair_index(live_stack) \
-                    and all(L["noise"] for L in live_stack):
-                stack = layerlib.FrameStack(job, out, extract_frames, log, over=True,
-                                            layers=live_stack)
+            # Nothing was stacked when this started, and now something is. A generated layer --
+            # noise, a solid -- is drawn as it is composited, so there is nothing to wait for; a
+            # STILL is one resize, which is a live edit too, and it is how a stroke made mid-render
+            # reaches the frames still to come, a drawing being two pictures. A clip is not: pulling
+            # its frames at this render's size means stopping the render to decode one.
+            #
+            # It goes on as an OVERLAY -- over=True, no base -- because the bottom of this render
+            # was never missing: in Text -> Video it is the frame being painted, and over a clip (or
+            # a flattened stack carried by the camera) it is the frame just loaded. Both are handed
+            # to the stack as `under` below.
+            if stack is None and live_stack and layerlib.pair_index(live_stack) \
+                    and all(L["noise"] or layerlib.still(L) for L in live_stack):
+                try:
+                    stack = layerlib.FrameStack(job, out, extract_frames, log, over=True,
+                                                layers=live_stack)
+                except Exception as err:       # a live edit must never be able to end a render
+                    log(f"live layers from frame {i + 1}: could not be brought in ({err})")
+                    stack = None
             if stack is None:
                 live_stack = None
                 log(f"live layers from frame {i + 1}: ignored — nothing was stacked when this "
-                    f"render started, and a layer with a file behind it cannot be brought in now")
+                    f"render started, and a layer with a CLIP behind it cannot be brought in now "
+                    f"(a still or a generated layer can)")
                 upd.pop("layers", None)
             else:
                 edits.append({"from_frame": i, "layers": live_stack})
@@ -1655,6 +1667,11 @@ def render(job: RenderJob, progress: Progress = lambda *a: None, cancelled: Call
             Image.fromarray(src_np).save(into(out / "src" / f"{i:06d}.jpg"), quality=90)   # the viewer's Source layer
         else:
             src_np = load_rgb(sp)
+            # An overlay stack that joined a render already going: the frame just loaded is what it
+            # goes over. (One that was there from the start is already in src/, written above.)
+            if stack and stack.over:
+                src_np = stack.lay(i, src_np, live_stack)
+                Image.fromarray(src_np).save(into(out / "src" / f"{i:06d}.jpg"), quality=90)
             src = to_tensor(src_np, device)
 
         amount = None                           # per-pixel strength, as a share of `strength`

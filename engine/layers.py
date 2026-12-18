@@ -152,6 +152,17 @@ def generated(L) -> bool:
     return bool(L.get("noise") or L.get("pulse"))
 
 
+STILL_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+
+
+def still(L) -> bool:
+    """Is this row a single picture on disk? A still costs one resize to bring in, where a clip
+    costs a decode -- which is the difference between a layer that can join a render already
+    running and one that cannot."""
+    p = L.get("path") or ""
+    return bool(p) and Path(p).suffix.lower() in STILL_SUFFIXES
+
+
 def draw_gen(L, width: int, height: int, i: int):
     """Frame `i` of a generated layer, as 0..1 greys (or h x w x 3 if it has a colour).
 
