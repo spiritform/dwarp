@@ -185,6 +185,15 @@ def build_app() -> FastAPI:
             raise HTTPException(404, detail="No such script")
         return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "max-age=86400"})
 
+    @app.get("/js/{name}")
+    def own_js(name: str):
+        """The page's own scripts (web/), which index.html is too long to hold as well. The paint
+        engine is one file of WebGL and it belongs in a file, not in another ten thousand lines."""
+        f = HERE / "web" / Path(name).name
+        if f.suffix != ".js" or not f.is_file():
+            raise HTTPException(404, detail="No such script")
+        return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
     @app.get("/vendor/mediapipe/{name:path}")
     def vendor_mediapipe(name: str):
         """MediaPipe Tasks Vision, bundled by install.bat so Motion Capture works offline.

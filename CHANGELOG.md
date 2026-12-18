@@ -4,6 +4,53 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Switching the canvas on adds a ControlNet edge, held at 60%.** A drawing is lines, and edge is
+  the net that reads lines — without one, a sketch at any denoise worth using is a suggestion the
+  model talks over. Held rather than full, so it follows what you drew without tracing it. One you
+  take away stays away until you switch the canvas off and on again.
+- **A real paint engine behind the canvas.** Drawing used to be a 2D canvas replaying a list of
+  strokes; it is now WebGL, working on one buffer held at render size, with the square you draw in
+  showing a scaled view of it. The new **paint** tool is a brush with bristles — each hair traces
+  its own streak for the length of the stroke, the load runs out as you drag so a long stroke goes
+  dry and streaky, and the colour picks up what it is pulled through and smears it forward. The
+  round **brush** mixes a little too; **pen**, **fill** and **erase** work as before. Undo and redo
+  now step whole states of the canvas, so a bucket fill and even **clear** undo like anything else.
+- **Styles under each tool.** The tools are icons now, with a second row under them for the
+  styles of whichever one is in hand, and each style brings its own dials — the numbers that
+  actually make it that style, not a layer over the top. **brush** has soft, marker and air;
+  **pen** has ink and liner; **erase** has soft and hard.
+- **Ways to paint that are different marks, not one mark at different settings.** A stamp can
+  now be stretched and turned, so a brush is not forced to be a row of circles: *dry* is the raked
+  one, each hair drawn out along the stroke so it streaks instead of laddering; *oil* is five fat
+  overlapping hairs, the ridges of thick paint without the comb; *knife* has no bristles at all
+  but a square-cornered bar held across the stroke, which is what a blade actually leaves;
+  *stipple* throws loose dabs in a disc.
+- **A smear tool, beside the brushes rather than among them.** Moving paint that is already down
+  is not painting, so it has its own place and no colour of its own. *smudge* pulls paint along
+  the stroke; *liquify* pushes it, hard in the middle of the brush and not at all at the rim, so
+  it warps rather than shoves; *blur* softens without moving anything. The Colour row now hides
+  for these and for the eraser, which never used it either.
+- **Ink in water.** *ink* lays almost nothing and then keeps stirring it: the wet layer blooms
+  outward and a curl-noise field — divergence free, so it stirs without pumping the ink away —
+  drags it into tendrils. Spreading alone only makes a blot bigger; the curl is what makes it
+  read as water. It stays live for the best part of ten seconds. *Billow* and *Bloom* are dials.
+- **The panel reads as a ladder of greys.** Behind the cards is darker and a card is lighter, in
+  three even steps of about thirteen — it used to step 7 then 14, so the cards sank into the
+  panel while the controls on them stayed perfectly legible, and the column read as one mass.
+  The style row under the tools is a step *down* rather than up, so it reads as nested.
+- **Watercolour that stays wet.** *water* lands in a layer of its own that goes on moving after
+  you lift: it creeps into the paper, runs downhill, gathers pigment at the drying edge into the
+  dark ring watercolour leaves, and after about three seconds dries into the paint for good. The
+  drawing saves itself again once it has stopped, so what the render sees is the settled paint
+  rather than the first wet instant. *Bleed* and *Run* are on dials.
+- **Pressure.** A dial in the Draw card for how much of your hand reaches the brush: press harder
+  and the mark goes wider and heavier, not just wider. A tablet's own reading is used where there
+  is one; on a mouse, which reports no real pressure, the stroke's speed stands in for it, so a
+  quick stroke lands light.
+  What a drawing *is* has not changed: the same paint-and-matte pair goes to the stack, so a
+  drawing still breaks down frame by frame exactly as it did.
+
+
 - **Less writing in the Draw card.** The line under it and the words under its Denoise slider are
   gone; the tools say what they are.
 - **ControlNet is off until you ask for it.** A render is plain img2img to begin with — depth and

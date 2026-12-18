@@ -6,9 +6,14 @@
 <title>DWARP</title>
 <style>
   :root {
+    /* The panel reads as a ladder of greys, evenly spaced, because an even ladder is what
+       lets you tell a surface from the thing sitting on it without drawing a line round either.
+       Behind the cards #121216, a card #1f1e24, a control on a card #2b2a31: three steps of
+       about thirteen. It used to go 7 then 14, so the cards sank into the panel while the
+       controls on them stayed perfectly legible, and the whole column read as one grey mass. */
     --bg: #0e0e10;
-    --panel: #16161a;
-    --panel-2: #1d1d22;
+    --panel: #121216;
+    --panel-2: #1f1e24;
     --line: #2a2a31;
     --text: #e8e6e3;
     --dim: #8b8993;
@@ -876,6 +881,8 @@
                    text-transform: uppercase; color: var(--faint); pointer-events: none; }
   /* a header wants air under it before a row of chips */
   .swatches { margin-top: 8px; }
+  /* a class that sets display beats the hidden attribute: an eraser and a smear have no colour */
+  .swatches[hidden], .sublabel[hidden] { display: none; }
   /* the brush, the eraser and the colours: one row of chips, the on one ringed */
   .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
   .swatches button { width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm); padding: 0;
@@ -883,9 +890,17 @@
   .swatches button.on { outline-color: var(--accent); }
   /* Draw's tools: four of them, the icon over the word, as a row of chips like everything else
      in the panel -- an eraser is a tool you pick up, not a colour you choose. */
-  #drawTool button { display: grid; justify-items: center; gap: 3px; padding: 6px 0 5px; line-height: 1;
-                     font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
-  #drawTool svg { width: 16px; height: 16px; }
+  #drawTool button { display: grid; place-items: center; padding: 8px 0; line-height: 0; }
+  #drawTool svg { width: 17px; height: 17px; }
+  /* The styles of the tool in hand: a row under the tools, smaller than they are, because it is a
+     choice inside a choice rather than another one beside it. The tools lost their words to make
+     room for these, which need words -- dry, oil and knife are not shapes. */
+  #drawStyle { margin-top: 2px; }
+  #drawStyle button { padding: 5px 0; font-size: 10px; letter-spacing: .02em; }
+  /* a step DOWN from the tools above them, not up: nested, not next */
+  .card-body #drawStyle button { background: #232229; color: var(--faint); }
+  .card-body #drawStyle button:hover { background: #2b2a31; color: var(--dim); }
+  .card-body #drawStyle button.on { background: #35343c; color: var(--text); }
   /* The colour you pick yourself: the wheel stays a wheel, with what you chose in the middle of it,
      so the chip says what it is before and after you have used it. */
   .swatches .pick { position: relative; display: block; width: 24px; height: 24px; cursor: pointer;
@@ -1647,18 +1662,27 @@
     <div class="card" data-card="draw">
     <div class="card-head"><span class="title">Draw</span><span class="sum" id="sum_draw"></span><span class="chev">▾</span></div>
     <div class="card-body">
-    <div class="seg" id="drawOn" style="grid-template-columns:1fr 1fr">
+    <!-- off / canvas, and clear beside them: emptying the canvas belongs with turning it on,
+         not at the bottom of the card under everything it might have to scroll past. -->
+    <div class="seg" id="drawOn">
       <button data-d="0">off</button>
       <button data-d="1">canvas</button>
+      <button data-a="clear" id="drawClear" hidden>clear</button>
     </div>
     <div id="drawTools" hidden>
       <!-- no header: four tools with their names on them say what they are -->
-      <div class="seg" id="drawTool" style="grid-template-columns:repeat(4,1fr);margin-top:6px"></div>
-      <div class="sublabel">Colour</div>
+      <div class="seg" id="drawTool" style="grid-template-columns:repeat(6,1fr);margin-top:6px"></div>
+      <div class="seg" id="drawStyle" hidden></div>
+      <div id="drawDials"></div>
+      <div class="sublabel" id="drawColLab">Colour</div>
       <div class="swatches" id="drawCols"></div>
       <div class="slider" id="drawSizeRow" style="margin-top:12px">
         <div class="slider-head"><b id="drawSizeName">Brush</b><span id="drawSizeV"></span></div>
         <input type="range" id="drawSize" min="2" max="240" step="1">
+      </div>
+      <div class="slider" id="drawPressRow" style="margin-top:12px">
+        <div class="slider-head"><b>Pressure</b><span id="drawPressV"></span></div>
+        <input type="range" id="drawPress" min="0" max="1" step="0.01">
       </div>
       <!-- The same dial as the Sampler's, not a second one: how far the model is allowed to leave
            what you painted is the question you ask while painting, and the Sampler card is half a
@@ -1666,10 +1690,6 @@
       <div class="slider" id="drawDenRow" style="margin-top:12px">
         <div class="slider-head"><b id="drawDenName">Denoise</b><span id="drawDenV"></span></div>
         <input type="range" id="drawDen" min="0" max="1" step="0.01">
-      </div>
-      <div class="seg" id="drawActs" style="grid-template-columns:1fr 1fr">
-        <button data-a="undo">undo</button>
-        <button data-a="clear">clear</button>
       </div>
     </div>
     </div></div>
@@ -1938,6 +1958,7 @@
 </footer>
 
 <script src="/vendor/anime.min.js"></script>
+<script src="/js/paint.js"></script>
 <div id="swatchPop"></div>
 <script>
 // ---------------------------------------------------------------- page intro
@@ -4164,24 +4185,43 @@ var DRAW_GROUND = '#d8d8d8';                   // the sheet a drawing starts on,
 // eraser fatter still. One slider that means a different number depending on what is in your hand
 // is how every drawing program does it, and it is the only way the readout stays honest.
 var DRAW_TOOLS = [
+  ['paint', 'paint', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7c3-2.4 6 2.4 9 0s6 2.4 9 0"/><path d="M3 12c3-2.4 6 2.4 9 0s6 2.4 9 0"/><path d="M3 17c3-2.4 6 2.4 9 0s6 2.4 9 0"/></svg>'],
   ['brush', 'brush', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 13.5c-2.2.9-2.4 4-5.5 5.2 1.2 2 5.3 1.9 6.4-1 .6-1.8-.1-3.4-.9-4.2z"/><path d="m11.5 11.5 8.5-8.5"/></svg>'],
   ['pen', 'pen', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 3.5-1L19 7.5 16.5 5 5 16.5z"/><path d="m15 6.5 2.5 2.5"/></svg>'],
   ['fill', 'fill', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5 17 11.5l-6 6a2 2 0 0 1-2.8 0L4 13.3a2 2 0 0 1 0-2.8z"/><path d="m7.5 6.5 4 4"/><path d="M20 14.5s2 2.4 2 3.6a2 2 0 0 1-4 0c0-1.2 2-3.6 2-3.6z"/></svg>'],
+  ['smear', 'smear', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-5-7.8"/><path d="M16 12a4 4 0 1 0-2.6 3.8"/></svg>'],
   ['erase', 'erase', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 15.5 8-8a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8l-5 5H8z"/><path d="M9 20h11"/></svg>'],
 ];
-var DRAW_SIZES = { brush: 28, pen: 6, erase: 48 };
+var DRAW_SIZES = { paint: 44, brush: 28, pen: 6, erase: 48, smear: 60 };
 function drawState() {
   const d = (state.draw ||= {});
-  d.size ??= 28; d.colour ??= DRAW_COLS[2]; d.strokes ||= []; d.path ??= ''; d.matte ??= '';
-  d.tool ??= (d.erase ? 'erase' : 'brush');    // the eraser used to be a flag beside the colours
-  d.lastPaint ??= (d.tool === 'pen' ? 'pen' : 'brush');
+  d.size ??= 44; d.colour ??= DRAW_COLS[2]; d.strokes ||= []; d.path ??= ''; d.matte ??= '';
+  d.tool ??= (d.erase ? 'erase' : 'paint');    // the eraser used to be a flag beside the colours
+  d.lastPaint ??= (d.tool === 'fill' || d.tool === 'erase' ? 'paint' : d.tool);
   d.custom ??= '#ff6ec7';
+  d.press ??= 0.7;                             // how much of the hand reaches the brush
+  d.style ||= {};                              // the style picked under each tool
+  d.dials ||= {};                              // and where that style's own dials have been put
   d.sizes ||= {};
   return d;
 }
 // Only where a stack means anything: Comfy flattens its own layers in the cloud and ADiff has no
 // stack at all.
 function drawOn() { return !!drawState().on && !isH3() && !adOn(); }
+// The style of the tool in hand, and the dials that style has been moved to. Remembered per tool
+// and per tool-and-style, so going away and coming back is where you left off. A style the engine
+// no longer offers falls back to the first one rather than drawing with nothing.
+function styleNow(tool) {
+  const d = drawState(), t = tool || d.tool;
+  const list = window.Paint ? Paint.styles(t) : [];
+  const want = (d.style || {})[t];
+  return list.some(s => s.k === want) ? want : (list[0] ? list[0].k : '');
+}
+function dialsNow(tool, style) {
+  const d = drawState(), t = tool || d.tool;
+  return (d.dials || {})[`${t}:${style || styleNow(t)}`] || {};
+}
+function dialRead(v, step) { return step >= 1 ? String(Math.round(v)) : (+v).toFixed(2); }
 // The box the strokes are written at -- the render's own, so a brush is the same width in the file
 // as it looked on the stage.
 function drawBox() {
@@ -4204,99 +4244,14 @@ function drawGround() {
   return { noise: true, nkind: 'solid', colour: DRAW_GROUND, level: 0.84, grain: 1, scale: 0,
            speed: 0, seed: 1, mode: 'normal', opacity: 1, blur: 0, matte: false };
 }
-// What a stroke was made with. Old strokes carry an erase flag and no tool, and they still draw.
-function strokeKind(S) { return S.k || (S.e ? 'erase' : 'brush'); }
-// One stroke, onto a canvas of any size: the points are a share of the frame, so the same stroke
-// draws at stage size for you and at render size for the file. The pen lays a hard line; the brush
-// a soft-edged one, and that softness is real alpha rather than a blur into black -- everything
-// below draws on a TRANSPARENT canvas and the matte is written from its alpha, so a soft edge
-// comes back as soft transparency instead of a dark fringe.
-function strokeOn(g, S, w, h) {
-  const k = strokeKind(S);
-  g.lineCap = g.lineJoin = 'round';
-  g.strokeStyle = g.fillStyle = k === 'erase' ? '#000' : (S.c || '#ffffff');
-  const lw = Math.max(1, S.w * Math.min(w, h) / 1000);
-  g.lineWidth = lw;
-  g.filter = k === 'brush' ? `blur(${Math.max(0.5, lw * 0.14).toFixed(2)}px)` : 'none';
-  const pts = S.pts;
-  if (pts.length === 1) {                      // a dot: a click is a mark, not nothing
-    g.beginPath(); g.arc(pts[0][0] * w, pts[0][1] * h, lw / 2, 0, 7); g.fill();
-  } else {
-    g.beginPath();
-    pts.forEach((pt, i) => i ? g.lineTo(pt[0] * w, pt[1] * h) : g.moveTo(pt[0] * w, pt[1] * h));
-    g.stroke();
-  }
-  g.filter = 'none';
-}
-function hexRGB(hex) {
-  const t = String(hex || '#ffffff').replace('#', '');
-  const f = t.length === 3 ? t.split('').map(c => c + c).join('') : (t + '000000').slice(0, 6);
-  return [parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16)];
-}
-// The bucket. Kept as {where, colour} in the same list as the strokes rather than as pixels, so it
-// undoes like a stroke, weighs nothing in the saved state, and comes out at render size as the
-// region it floods there -- not a stage-sized fill scaled up. Scanline flood over this canvas's own
-// pixels: the empty frame is alpha 0, so a black line is a wall like any other colour.
-function fillOn(g, S, w, h) {
-  const x0 = Math.min(w - 1, Math.max(0, Math.round(S.pts[0][0] * w)));
-  const y0 = Math.min(h - 1, Math.max(0, Math.round(S.pts[0][1] * h)));
-  const im = g.getImageData(0, 0, w, h), D = im.data, i0 = (y0 * w + x0) * 4;
-  const [R, G, B] = hexRGB(S.c);
-  const tr = D[i0], tg = D[i0 + 1], tb = D[i0 + 2], ta = D[i0 + 3], TOL = 42;
-  if (ta === 255 && tr === R && tg === G && tb === B) return;     // already that colour
-  const ok = i => {
-    const a = D[i + 3];
-    if (Math.abs(a - ta) > TOL) return false;
-    return a < 12 || (Math.abs(D[i] - tr) <= TOL && Math.abs(D[i + 1] - tg) <= TOL && Math.abs(D[i + 2] - tb) <= TOL);
-  };
-  const N = w * h, seen = new Uint8Array(N), stack = [y0 * w + x0];
-  while (stack.length) {
-    const p = stack.pop();
-    if (seen[p]) continue;
-    const row = (p / w | 0) * w;
-    let a = p, b = p;
-    while (a > row && !seen[a - 1] && ok((a - 1) * 4)) a--;
-    while (b < row + w - 1 && !seen[b + 1] && ok((b + 1) * 4)) b++;
-    for (let i = a; i <= b; i++) {
-      seen[i] = 1;
-      const q = i * 4;
-      D[q] = R; D[q + 1] = G; D[q + 2] = B; D[q + 3] = 255;
-      if (i - w >= 0 && !seen[i - w] && ok((i - w) * 4)) stack.push(i - w);
-      if (i + w < N && !seen[i + w] && ok((i + w) * 4)) stack.push(i + w);
-    }
-  }
-  g.putImageData(im, 0, 0);
-}
-// The drawing, played back onto any canvas at any size. One path for the stage and for the files,
-// so what you looked at is what gets written.
-function replayDraw(g, sts, w, h) {
-  sts.forEach(S => {
-    g.globalCompositeOperation = strokeKind(S) === 'erase' ? 'destination-out' : 'source-over';
-    if (strokeKind(S) === 'fill') fillOn(g, S, w, h); else strokeOn(g, S, w, h);
-  });
-  g.globalCompositeOperation = 'source-over';
-  g.filter = 'none';
-}
-// The pair the stack reads, at render size. The paint keeps its colours with the alpha thrown away
-// -- the matte is what says where the paint is, and a soft edge blended into black here would come
-// back doubled as a dark fringe -- and the matte is that alpha as grey.
-function drawPair(w, h) {
-  const cv = document.createElement('canvas');
-  cv.width = w; cv.height = h;
-  const g = cv.getContext('2d');
-  replayDraw(g, drawState().strokes, w, h);
-  const im = g.getImageData(0, 0, w, h), D = im.data;
-  const mv = document.createElement('canvas');
-  mv.width = w; mv.height = h;
-  const mg = mv.getContext('2d'), mi = mg.createImageData(w, h), M = mi.data;
-  for (let i = 0; i < D.length; i += 4) {
-    const a = D[i + 3];
-    M[i] = M[i + 1] = M[i + 2] = a; M[i + 3] = 255;
-    D[i + 3] = 255;
-  }
-  g.putImageData(im, 0, 0); mg.putImageData(mi, 0, 0);
-  return [cv, mv];
-}
+// Everything that used to live here -- strokeOn, fillOn, replayDraw, drawPair -- was a 2D canvas
+// replaying a list of strokes at whatever size it was handed. web/paint.js does that work on the
+// GPU now, against ONE buffer held at render size, which is what lets a brush have bristles that
+// rake, paint that runs out as it is dragged, and colour that picks up what it is pulled through.
+// The page keeps the stroke record (state.draw.strokes) because "use settings" may have to rebuild
+// a drawing whose files are gone, and it keeps the pair -- paint, and a matte that is its alpha --
+// because that is what the stack reads and what breaks a drawing down into frames.
+
 // Both squares at the biggest they fit, and the canvas laid exactly over the picture inside the
 // left one -- not over the pane, or a stroke at the edge would land outside the frame.
 function fitPaint() {
@@ -4306,7 +4261,10 @@ function fitPaint() {
   if (!(r.width > 1 && r.height > 1)) return;      // laid out as nothing: sizing off that is how it blew up
   const side = Math.max(40, Math.floor(Math.min(r.height - 24, (r.width - 44) / 2)));   // the biggest square that fits, twice
   [...row.children].forEach(pane => { pane.style.width = side + 'px'; pane.style.height = side + 'px'; });
-  const iw = im.naturalWidth || 1, ih = im.naturalHeight || 1, k = Math.min(side / iw, side / ih);
+  // With nothing loaded there is no picture to measure, and sizing off 1x1 put the canvas in a
+  // one-pixel corner. The frame's own shape is the honest answer there.
+  const box = drawBox();
+  const iw = im.naturalWidth || box[0], ih = im.naturalHeight || box[1], k = Math.min(side / iw, side / ih);
   const w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
   Object.assign(cv.style, { left: Math.round((side - w) / 2) + 'px', top: Math.round((side - h) / 2) + 'px',
                             width: w + 'px', height: h + 'px' });
@@ -4362,32 +4320,63 @@ function paneFromPlate(cv) {
 // hand is kept as a picture, because a repaint happens at pointer speed and the two things that are
 // not free -- a bucket reading the whole canvas back, and a soft brush's blur -- would both be paid
 // again on every move. The stroke you are drawing goes over that picture.
-var paintCache = { key: '', cv: null }, drawVer = 0;   // drawVer: bumped when the kept strokes change
+// The canvas, held open at RENDER size by the paint engine and shown scaled to whatever the pane
+// allows. Nothing is replayed to put it on screen -- the buffer IS the drawing -- so a repaint is
+// one blit and the brush can cost whatever it likes.
+var paintWarned = false, paintHooked = false;
 function paintCanvas() {
   const cv = $('cvPaint'); if (!cv) return;
   paintDrawPanes();
-  const [w, h] = fitPaint() || [0, 0];
-  if (!w) return;
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const g = cv.getContext('2d');
-  const sts = drawState().strokes, kept = sts.slice(0, -1);
-  const key = `${w}x${h}|${kept.length}|${drawVer}`;
-  if (kept.length && paintCache.key !== key) {
-    const c = paintCache.cv || (paintCache.cv = document.createElement('canvas'));
-    c.width = w; c.height = h;
-    replayDraw(c.getContext('2d'), kept, w, h);
-    paintCache.key = key;
+  if (!fitPaint()) return;
+  const [bw, bh] = drawBox();
+  if (!window.Paint || !Paint.open(cv, bw, bh)) {
+    if (!paintWarned) {
+      paintWarned = true;
+      setStatus('the canvas needs WebGL2 and this browser has not got it', 'bad');
+    }
+    return;
   }
-  g.clearRect(0, 0, w, h);
-  if (kept.length) g.drawImage(paintCache.cv, 0, 0);
-  replayDraw(g, sts.slice(-1), w, h);
+  // Watercolour keeps moving after the brush lifts, so the lift is not when the drawing is
+  // finished. The engine says when it has stopped, and that is when it gets saved.
+  if (!paintHooked) {
+    paintHooked = true;
+    Paint.onSettled(() => { drawState().strokes = Paint.log(); paintSums(); pushDraw(true); });
+  }
+  drawRestore();
+  Paint.present();
   armPaint(cv);
 }
-// Pointer: a drag is a stroke, a click is a dot. Thinned as it is collected, like the motion lines.
+// A drawing that was already saved, put back when the page reopens it. The two webps are the
+// truth -- they are the pixels that were written -- and the strokes are the fallback for when
+// those files have been cleaned away.
+var drawLoadedAt = '';
+function drawRestore() {
+  const d = drawState();
+  const key = `${d.path}|${d.matte}|${Paint.size().join('x')}`;
+  if (key === drawLoadedAt) return;
+  drawLoadedAt = key;
+  if (Paint.marks()) return;                   // there is already something on the canvas
+  const url = p => `/api/image/file?${qs({ path: p })}`;
+  if (d.path && d.matte) {
+    Paint.load(url(d.path), url(d.matte)).then(got => {
+      if (got) Paint.setLog(d.strokes || []);
+      else if ((d.strokes || []).length) Paint.replay(d.strokes);
+      paintSums();
+    });
+  } else if ((d.strokes || []).length) Paint.replay(d.strokes);
+}
+// Pointer: a drag is a stroke, a click is a mark. Spacing, thinning and the bristles are the
+// engine's business; all that happens here is where the pointer is, as a share of the frame.
+// Coalesced events matter for once: a pen reports far faster than the screen refreshes, and
+// those are the samples that make a curve a curve instead of a run of straight hops.
 function armPaint(cv) {
   if (cv._armed) return;
   cv._armed = true;
-  let live = null;
+  let drawing = false;
+  // A tablet reports pointerType 'pen' and a real reading. A mouse reports 0.5 the whole time it
+  // is held down, which is not pressure and must not be taken for any -- null is what sends the
+  // engine to its speed stand-in instead.
+  const pressOf = e => (e.pointerType && e.pointerType !== 'mouse' && e.pressure > 0) ? e.pressure : null;
   const at = e => {
     const r = cv.getBoundingClientRect();
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))),
@@ -4399,34 +4388,38 @@ function armPaint(cv) {
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     // A canvas cannot hold focus, so without this whatever you touched last still has it -- the
     // Brush dial, or the prompt box -- and the keys you press while drawing go there instead.
-    // Putting the brush down is leaving that control, the same as clicking a canvas anywhere else.
     const held = document.activeElement;
     if (held && held !== document.body && typeof held.blur === 'function') held.blur();
-    const d = drawState();
-    drawRedo = [];                             // a new mark: the undone ones are not coming back
+    const d = drawState(), p = at(e);
     if (d.tool === 'fill') {                   // the bucket is a click, not a drag
-      d.strokes.push({ k: 'fill', c: d.colour, pts: [at(e)] });
-      paintCanvas(); paintSums(); renderDraw(); save(); pushDraw();
+      Paint.fill(p[0], p[1], d.colour);
+      d.strokes = Paint.log();
+      paintSums(); save(); pushDraw();
       return;
     }
-    live = { k: d.tool, c: d.colour, w: d.size, e: d.tool === 'erase', pts: [at(e)] };
-    d.strokes.push(live);
-    paintCanvas();
+    drawing = true;
+    Paint.down(p[0], p[1], { tool: d.tool, style: styleNow(), dials: dialsNow(),
+                             colour: d.colour, size: d.size, dyn: d.press, press: pressOf(e) });
   });
   cv.addEventListener('pointermove', e => {
-    if (!live) return;
-    const pt = at(e), q = live.pts[live.pts.length - 1];
-    if (Math.hypot(pt[0] - q[0], pt[1] - q[1]) < 0.002) return;
-    live.pts.push(pt);
-    paintCanvas();
+    if (!drawing) return;
+    const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (pts && pts.length) pts.forEach(q => { const p = at(q); Paint.to(p[0], p[1], pressOf(q)); });
+    else { const p = at(e); Paint.to(p[0], p[1], pressOf(e)); }
   });
-  const done = () => { if (!live) return; live = null; paintSums(); save(); pushDraw(); };
+  const done = () => {
+    if (!drawing) return;
+    drawing = false;
+    Paint.up();
+    drawState().strokes = Paint.log();
+    paintSums(); save(); pushDraw();
+  };
   cv.addEventListener('pointerup', done);
   cv.addEventListener('pointercancel', done);
 }
 // Written as WebP, which is a quarter of the PNG and encodes in a blink -- this happens every time
 // you lift the brush, and a render that is running reads it on the next frame.
-var drawTimer = null, drawBusy = false, drawBin = [], drawRedo = [];   // what a clear, and what an undo, took away
+var drawTimer = null, drawBusy = false;
 function pushDraw(now) {
   clearTimeout(drawTimer);
   drawTimer = setTimeout(async () => {
@@ -4437,10 +4430,11 @@ function pushDraw(now) {
     }
     drawBusy = true;
     try {
-      const [w, h] = drawBox();
+      const made = window.Paint && Paint.pair();
+      if (!made) throw new Error('the canvas is not open');
       const put = (cv, tag) => new Promise(res => cv.toBlob(res, 'image/webp', 0.92))
         .then(b => api(`/api/upload?${qs({ filename: `draw-${tag}.webp` })}`, { method: 'POST', body: b }));
-      const [paintCv, matteCv] = drawPair(w, h);
+      const [paintCv, matteCv] = made;
       const [paint, matte] = await Promise.all([put(paintCv, 'paint'), put(matteCv, 'matte')]);
       d.path = paint.path; d.matte = matte.path;
       pushLayers();                                      // LIVE: onto the frames still to come
@@ -4455,15 +4449,39 @@ function pushDraw(now) {
 function renderDraw() {
   const on = drawOn(), d = drawState();
   $('drawBox').hidden = isH3() || adOn();
-  [...$('drawOn').children].forEach(b => b.classList.toggle('on', (b.dataset.d === '1') === !!d.on));
+  [...$('drawOn').children].forEach(b =>
+    b.classList.toggle('on', b.dataset.d != null && (b.dataset.d === '1') === !!d.on));
+  $('drawClear').hidden = !d.on;
+  $('drawOn').style.gridTemplateColumns = d.on ? '1fr 1fr 1fr' : '1fr 1fr';
   $('drawTools').hidden = !d.on;
   $('drawTool').innerHTML = DRAW_TOOLS.map(([k, label, icon]) =>
-    `<button data-t="${k}" class="${d.tool === k ? 'on' : ''}">${icon}<span>${label}</span></button>`).join('');
+    `<button data-t="${k}" class="${d.tool === k ? 'on' : ''}">${icon}</button>`).join('');
+  // The styles of that tool, and whatever dials the chosen one brings with it. A dial is one of
+  // the engine's own parameters, so there is nothing here to keep in step with anything.
+  const sl = window.Paint ? Paint.styles(d.tool) : [], sk = styleNow();
+  const sbar = $('drawStyle');
+  sbar.hidden = sl.length < 2;
+  sbar.style.gridTemplateColumns = `repeat(${sl.length <= 3 ? Math.max(2, sl.length) : 3},1fr)`;
+  sbar.innerHTML = sl.map(st =>
+    `<button data-s="${st.k}" class="${st.k === sk ? 'on' : ''}">${st.label}</button>`).join('');
+  const picked = sl.filter(st => st.k === sk)[0];
+  const set = dialsNow(d.tool, sk), base = window.Paint ? Paint.spec(d.tool, sk) : {};
+  $('drawDials').innerHTML = (picked ? picked.dials : []).map(([k, label, min, max, step]) => {
+    const v = set[k] != null ? set[k] : base[k];
+    return `<div class="slider" style="margin-top:10px"><div class="slider-head"><b>${label}</b>`
+         + `<span data-dv="${k}">${dialRead(v, step)}</span></div>`
+         + `<input type="range" data-dial="${k}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`;
+  }).join('');
+  // An eraser takes paint away and a smear only moves what is there: neither has a colour, and
+  // a row of swatches that does nothing is a row of swatches you try.
+  const noCol = d.tool === 'erase' || d.tool === 'smear';
+  $('drawColLab').hidden = noCol;
   const own = !DRAW_COLS.includes(d.colour);            // a colour of your own: the wheel holds it
   $('drawCols').innerHTML = DRAW_COLS.map(c =>
     `<button data-c="${c}" class="${d.colour === c ? 'on' : ''}" style="background:${c}"></button>`).join('')
     + `<label class="pick ${own ? 'on' : ''}"><i style="background:${own ? d.colour : d.custom}"></i>`
     + `<input type="color" id="drawCustom" value="${own ? d.colour : d.custom}"></label>`;
+  $('drawCols').hidden = noCol;
   $('drawSizeRow').hidden = d.tool === 'fill';          // a bucket has no width
   $('drawSizeName').textContent = d.tool === 'erase' ? 'Eraser' : d.tool === 'pen' ? 'Pen' : 'Brush';
   $('drawDen').value = state.style;                    // the Sampler's dial, mirrored here
@@ -4471,6 +4489,9 @@ function renderDraw() {
   $('drawDenName').textContent = rampOn() ? 'Denoise start' : 'Denoise';
   $('drawSize').value = d.size;
   $('drawSizeV').textContent = `${d.size}px`;
+  $('drawPressRow').hidden = d.tool === 'fill';        // a bucket has no hand in it
+  $('drawPress').value = d.press;
+  $('drawPressV').textContent = (+d.press).toFixed(2);
 }
 // Drawing is a conversation -- draw, look, draw again -- and a 20-step model at CFG 5 makes every
 // turn of it a wait. So switching the canvas on reaches for an LCM checkpoint and sets the dials
@@ -4489,7 +4510,21 @@ function drawFastModel() {
   renderControls(); save();
   setStatus(`drawing with \u26a1 ${shortName(lcm.path)} \u00b7 ${state.steps} steps, CFG ${state.cfg}`, 'done');
 }
+// A drawing is lines, and edge is the net that reads lines. Without one, a sketch at any denoise
+// worth using is a suggestion the model talks over; held at 60% it follows what you drew without
+// tracing it. Added when the canvas is switched ON, and only if there is no edge row already -- one
+// you took away stays away until you switch the canvas off and on again.
+function drawEdgeNet() {
+  if (isH3() || adOn()) return;
+  if (!cnChips().includes('edge')) return;             // this mode has no edge net to offer
+  const rows = cnRows();
+  if (rows.some(r => r.pass === 'edge')) return;
+  rows.push({ pass: 'edge', src: '', drawn: false, loop: false, hold: 0.6 });
+  saveRows(); renderControls(); paintSums();
+  setStatus('drawing with ControlNet edge \u00b7 60% hold', 'done');
+}
 $('drawOn').onclick = e => {
+  if (e.target.dataset.a) return void drawAct(e.target.dataset.a);
   const v = e.target.dataset.d; if (v == null) return;
   drawState().on = v === '1';
   // Nothing loaded and nothing in the stack: the drawing would be strokes on black. A solid is
@@ -4501,11 +4536,27 @@ $('drawOn').onclick = e => {
     const sheet = layers()[layers().length - 1];
     if (sheet && sheet.noise) { sheet.colour = DRAW_GROUND; renderLayers(); }
   }
-  if (drawState().on) drawFastModel();      // a canvas wants a model that answers in a second
+  if (drawState().on) { drawFastModel(); drawEdgeNet(); }   // a model that answers in a second,
+                                            // and a net that reads what you drew
   needPlate();
   if (drawState().on) { view = 'draw'; } else if (view === 'draw') { view = viewRun ? 'out' : 'src'; }
   setControlTabs(); renderDraw(); paintSums(); save();
 };
+$('drawStyle').onclick = e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  const d = drawState();
+  (d.style ||= {})[d.tool] = b.dataset.s;
+  renderDraw(); save();
+};
+$('drawDials').addEventListener('input', e => {
+  const k = e.target.dataset.dial; if (!k) return;
+  const d = drawState(), key = `${d.tool}:${styleNow()}`;
+  d.dials ||= {};
+  (d.dials[key] ||= {})[k] = +e.target.value;
+  const out = $('drawDials').querySelector(`[data-dv="${k}"]`);
+  if (out) out.textContent = dialRead(+e.target.value, +e.target.step);
+  save();
+});
 $('drawTool').onclick = e => {
   const b = e.target.closest('[data-t]'); if (!b) return;
   const d = drawState(), k = b.dataset.t;
@@ -4541,23 +4592,23 @@ $('drawSize').oninput = e => {
   d.size = +e.target.value; d.sizes[d.tool] = d.size;
   $('drawSizeV').textContent = `${e.target.value}px`; save();
 };
+$('drawPress').oninput = e => {
+  drawState().press = +e.target.value;
+  $('drawPressV').textContent = (+e.target.value).toFixed(2); save();
+};
+// Undo, redo and clear are whole states of the buffer now, not strokes popped off a list --
+// which is what makes a bucket fill and a clear undo like everything else. The engine keeps the
+// stroke record in step with the pixels, so the page just reads it back afterwards.
+// Only clear has a button; undo and redo are ctrl+Z and ctrl+shift+Z, where a drawing hand has
+// them already, and a button for each was two thirds of a row of the card.
 function drawAct(a) {
-  const d = drawState();
-  // Clear is one press away from a drawing you spent a while on, so it is undoable: the strokes
-  // are kept aside, and undo on an empty canvas puts them back rather than doing nothing.
-  if (a === 'clear') { if (d.strokes.length) { drawBin = d.strokes; drawRedo = []; } d.strokes = []; }
-  else if (a === 'redo') {
-    if (drawRedo.length) d.strokes.push(drawRedo.pop());
-    else if (!d.strokes.length && drawBin.length) { d.strokes = drawBin; drawBin = []; }
-    else return;
-  }
-  else if (d.strokes.length) drawRedo.push(d.strokes.pop());
-  else if (drawBin.length) { d.strokes = drawBin; drawBin = []; }
-  else return;
-  drawVer++;                                   // the kept strokes changed: the picture of them is stale
-  paintCanvas(); renderDraw(); paintSums(); pushDraw(true);
+  if (!window.Paint || !Paint.ready()) return;
+  if (a === 'clear') Paint.clear();
+  else if (a === 'redo') { if (!Paint.redo()) return; }
+  else if (!Paint.undo()) return;
+  drawState().strokes = Paint.log();
+  renderDraw(); paintSums(); pushDraw(true); save();
 }
-$('drawActs').onclick = e => { if (e.target.dataset.a) drawAct(e.target.dataset.a); };
 // Is the cursor somewhere that has words in it? Only there does ctrl+Z belong to the browser --
 // a slider or a switch has no undo of its own, and a range input KEEPS FOCUS after you drag it, so
 // asking "is this an INPUT" meant one touch of the Brush or Denoise dial turned the shortcut off
@@ -12352,7 +12403,8 @@ function startNew() {
   // remembers, and the flatten that was made for a stack which no longer exists.
   viewRun = null; frames = []; frameIdx = 0; t2vFrame = 0; clipFrame = 0; runTiming = null;
   live = null; job = null; view = 'src';
-  drawBin = []; drawRedo = []; drawLive = null; drawOutAt = ''; drawVer++; paintCache.key = '';
+  drawOutAt = ''; drawLoadedAt = '';
+  if (window.Paint && Paint.ready()) Paint.clear();
   PLATE = null; PLATE_KEY = ''; PLATE_WANT = ''; PLATE_ERR = '';
   document.querySelectorAll('.run.on').forEach(el => el.classList.remove('on'));
   save();
