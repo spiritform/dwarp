@@ -4,6 +4,24 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-17
 
+- **Draw gets tools.** A row of four at the top of the card — a **brush** with a soft edge, a
+  **pen** with a hard one, a **paint bucket** and an **eraser** — instead of the eraser sitting
+  among the colours as if it were one. Each tool keeps its own width, so the pen opens fine and
+  the eraser fat, and the slider's number never lies about what is in your hand. Under them the
+  eight colours plus **one you pick yourself**: a colour wheel chip that holds whatever you chose.
+  The bucket is a click, and it is kept as *where you clicked* rather than as pixels — so it
+  undoes like a stroke, weighs nothing, and floods the region again at render size instead of
+  being a stage-sized fill blown up. The brush's softness is real transparency: the drawing is
+  played back onto one transparent canvas now, and the matte is written from its alpha, which is
+  what stops a soft edge coming back with a dark fringe around it.
+- **Denoise is on the Draw card too.** Under the brush size — the same dial as the Sampler's, not
+  a second one, so dragging either moves both and a render already going picks it up. How far the
+  model is allowed to leave what you painted is the question you ask while painting, and the
+  Sampler is half a panel away by then.
+- **The OUT square shows the render.** In Draw, a finished frame painted into the stage the right
+  square mirrors — but the mirror ran a moment before the frame arrived, so the first render of a
+  session left it black.
+
 - **Download frames.** Beside mp4 and gif, a run's frames as PNGs in a zip — for an edit
   timeline, a retouch, or anything that wants pictures rather than a video. A run is one mp4 on
   disk now, so the server unpacks it first (the same second the stage pays to scrub it) and the
