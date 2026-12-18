@@ -18,6 +18,15 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   a second one, so dragging either moves both and a render already going picks it up. How far the
   model is allowed to leave what you painted is the question you ask while painting, and the
   Sampler is half a panel away by then.
+- **The OUT square holds the render.** It showed what you were painting *on*: the browser writes
+  its composite of the layer stack into the stage's own image, and in Draw that happens on every
+  stroke, so the square meant for what came back was mirroring the plate. It reads the run
+  directly now and keeps the last frame until **Frame**, **Preview** or **Render** puts a new one
+  there — and hovering it brings up the download button the stage has.
+- **A swept run's source frame comes back again.** ffmpeg was being asked to write a file called
+  `000000.tmp` — the name is deliberate, so a render extracting into the same folder cannot pick
+  up a half-written frame, but with no extension ffmpeg could not choose a format and every
+  request failed. Needs a `run.bat` restart.
 - **The OUT square shows the render.** In Draw, a finished frame painted into the stage the right
   square mirrors — but the mirror ran a moment before the frame arrived, so the first render of a
   session left it black.

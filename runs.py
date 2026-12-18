@@ -661,10 +661,14 @@ def rebuild_init(run_id: str, frame: int) -> Path | None:
     # glob("*.jpg"), and a half-written .tmp.jpg would be picked up and then vanish under the rename,
     # failing the render with "No such file …000001.tmp.jpg". .tmp doesn't match the glob (nor the
     # int(stem) that init_frames does), so the two threads no longer collide over this folder.
+    # ...which leaves ffmpeg with no extension to guess a muxer from ("Unable to choose an output
+    # format for ...000000.tmp"), so the format is named here instead. Without it every request for
+    # a swept run's source frame failed, and the stage asks again on every repaint: a console full
+    # of red and never a frame.
     tmp = dest.with_suffix(".tmp")
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", vf, "-frames:v", "1",
-                        "-q:v", "2", str(tmp)], check=True)
+                        "-q:v", "2", "-f", "image2", "-c:v", "mjpeg", str(tmp)], check=True)
         os.replace(tmp, dest)
     except (OSError, subprocess.CalledProcessError):
         Path(tmp).unlink(missing_ok=True)

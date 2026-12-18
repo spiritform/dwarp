@@ -862,6 +862,13 @@
   .twoup .pane { position: relative; background: #101014; border-radius: var(--radius); overflow: hidden; }
   .twoup .pane img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .twoup canvas.paint { position: absolute; cursor: crosshair; touch-action: none; }
+  /* the same download button the stage has, on the square that holds the render */
+  .twoup .pane .save { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: grid;
+                       place-items: center; background: rgba(0,0,0,.6); border: 0; border-radius: var(--radius-sm);
+                       color: #e8e6e3; cursor: pointer; opacity: 0; transition: opacity .15s; }
+  .twoup .pane:hover .save { opacity: 1; }
+  .twoup .pane .save:hover { background: rgba(0,0,0,.85); color: #fff; }
+  .twoup .pane .save[hidden] { display: none; }
   .twoup .pane b { position: absolute; left: 8px; top: 6px; font-size: 10px; font-weight: 500; letter-spacing: .08em;
                    text-transform: uppercase; color: var(--faint); pointer-events: none; }
   /* a header wants air under it before a row of chips */
@@ -1801,7 +1808,8 @@
     </div>
     <div class="twoup" id="drawStage" hidden>
       <div class="pane" id="panePaint"><img id="drawSrc" alt=""><canvas class="paint" id="cvPaint"></canvas><b>draw</b></div>
-      <div class="pane"><img id="drawOut" alt=""><b>out</b></div>
+      <div class="pane"><img id="drawOut" alt=""><b>out</b>
+        <button class="save" id="drawSave" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg></button></div>
     </div>
     <div class="stage" id="stage">
       <div class="wordmark"><svg class="logo" viewBox="0 -730 3670 730" role="img" aria-label="DWARP"><path d="M375 0H15V-720H375Q450 -720 515 -692Q580 -664 630 -614Q679 -565 707 -500Q735 -435 735 -360Q735 -285 707 -220Q679 -155 630 -106Q580 -56 515 -28Q450 0 375 0ZM975 0H745V-720H1465V0H1235Q1199 0 1170 -18Q1140 -35 1122 -64Q1105 -94 1105 -130Q1105 -94 1088 -64Q1070 -35 1040 -18Q1011 0 975 0ZM2195 0H1475V-370Q1475 -445 1503 -510Q1531 -575 1580 -624Q1630 -674 1695 -702Q1760 -730 1835 -730Q1910 -730 1975 -702Q2040 -674 2090 -624Q2139 -575 2167 -510Q2195 -445 2195 -370ZM2925 0H2205V-720H2665Q2737 -720 2796 -685Q2855 -650 2890 -591Q2925 -532 2925 -460Q2925 -390 2892 -332Q2859 -275 2804 -240Q2859 -200 2892 -137Q2925 -74 2925 0ZM3535 0H2935V-720H3395Q3467 -720 3526 -685Q3585 -650 3620 -591Q3655 -532 3655 -460Q3655 -391 3622 -334Q3589 -276 3535 -241Z"/></svg></div>
@@ -4286,12 +4294,30 @@ function paintDrawPanes() {
   // whatever the ordinary stage is showing.
   let left = (plateLive() && cv && cv.width ? paneFromPlate(cv) : '')
           || (clip ? out && out.src : src && src.src) || '';
-  const right = (out && out.src) || '';
+  // The right square is the RUN, read from the run itself rather than mirrored off the stage
+  // image. #imgOut is where the browser writes its composite of the stack, and in Draw that
+  // happens on every stroke -- so mirroring it put the picture you are painting ON into the square
+  // that is meant to hold what came back. Read this way it simply keeps the last frame rendered
+  // until Frame, Preview or Render puts a new one there.
+  const n = frames.length ? frames[Math.min(frameIdx, frames.length - 1)] : null;
+  const right = viewRun && n != null ? img(viewRun, 'output', n) : '';
   if (left && $('drawSrc').src !== left) $('drawSrc').src = left;
-  if (right && $('drawOut').src !== right) $('drawOut').src = right;
+  if (right && right !== drawOutAt) { drawOutAt = right; $('drawOut').src = right; }
+  $('drawSave').hidden = !drawOutAt;
   // Nothing rendered yet: say which button makes something appear here, rather than a black square.
-  $('drawStage').children[1].querySelector('b').textContent = right ? 'out' : 'out \u00b7 press Frame';
+  $('drawStage').children[1].querySelector('b').textContent = drawOutAt ? 'out' : 'out \u00b7 press Frame';
 }
+// What the right square is showing, so the same URL is not set on it again on every stroke.
+var drawOutAt = '';
+// Hover the render and you can have it: the stage's own download button, on that square.
+$('drawSave').onclick = () => {
+  const n = frames.length ? frames[Math.min(frameIdx, frames.length - 1)] : null;
+  if (!viewRun || n == null) return;
+  const a = document.createElement('a');
+  a.href = img(viewRun, 'output', n);
+  a.download = `dwarp_run${viewRun}_output_${String(n).padStart(6, '0')}.png`;
+  a.click();
+};
 // The composite as a picture for the left square. Kept until the composite changes, because
 // reading a canvas back is not free and the brush asks for a repaint on every move.
 var paneAt = '', paneUrl = '';
@@ -5979,8 +6005,11 @@ function paintPlate(soft) {
   // Except while it is playing: encoding a JPEG and decoding it again, every frame, is not a frame
   // rate. Then the canvas itself is on the stage, and this hands back to the image on the way out.
   if (playing === 'live') return;
+  // ...and not in Draw either. There the stage image belongs to the RUN -- the left square takes
+  // the composite straight off this canvas -- so writing the plate into it is what used to drop
+  // the drawing's own background into the OUT square on every stroke.
+  if (view === 'draw') return paintDrawPanes();   // the left square stands on this: show the new one
   $('imgOut').src = cv.toDataURL('image/jpeg', 0.92);
-  if (view === 'draw') paintDrawPanes();   // the left square stands on this: show the new one
 }
 // The panel is topmost-first, so a new layer goes on at the front. `under` puts it on the end
 // instead: the bottom of the stack, which is where a solid belongs -- added on top at full
