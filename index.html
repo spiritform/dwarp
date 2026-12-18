@@ -261,7 +261,7 @@
                       background: #25242b; border-radius: var(--radius); padding: 6px; cursor: pointer;
                       display: flex; flex-direction: column; gap: 4px; }
   #styleRef .deck:hover { background: #2d2c33; }
-  #styleRef .tile { display: block; position: relative; width: 100%; aspect-ratio: 4 / 3;
+  #styleRef .tile { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9;
                       border-radius: var(--radius-sm); overflow: hidden; background: #1b1a20;
                       display: grid; place-items: center; color: var(--faint); }
   #styleRef .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -863,6 +863,7 @@
            align-items: center; justify-content: center; gap: 16px; padding: 12px; }
   .twoup .pane { position: relative; background: #101014; border-radius: var(--radius); overflow: hidden; }
   .twoup .pane img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .twoup .pane img[hidden] { display: none; }        /* a class sets display, so hidden has to say so */
   .twoup canvas.paint { position: absolute; cursor: crosshair; touch-action: none; }
   /* the same download button the stage has, on the square that holds the render */
   .twoup .pane .save { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: grid;
@@ -4330,8 +4331,10 @@ function paintDrawPanes() {
   if (left && $('drawSrc').src !== left) $('drawSrc').src = left;
   if (right && right !== drawOutAt) { drawOutAt = right; $('drawOut').src = right; }
   $('drawSave').hidden = !drawOutAt;
-  // Nothing rendered yet: say which button makes something appear here, rather than a black square.
-  $('drawStage').children[1].querySelector('b').textContent = drawOutAt ? 'out' : 'out \u00b7 press Frame';
+  // An <img> with nothing in it is not nothing: the browser draws the thin box a broken picture
+  // gets. With no render yet the square is simply empty.
+  $('drawOut').hidden = !drawOutAt;
+  $('drawSrc').hidden = !$('drawSrc').getAttribute('src');
 }
 // What the right square is showing, so the same URL is not set on it again on every stroke.
 var drawOutAt = '';
@@ -4473,6 +4476,23 @@ function renderDraw() {
         state.clip ? 'over the clip' : 'the picture itself'}`
     : `draw on the left of the stage \u00b7 ${w}\u00d7${h}`;
 }
+// Drawing is a conversation -- draw, look, draw again -- and a 20-step model at CFG 5 makes every
+// turn of it a wait. So switching the canvas on reaches for an LCM checkpoint and sets the dials
+// that belong to it (6 steps, CFG 1.5, the LCM sampler on a trailing schedule, which is what
+// applyModelDefaults already knows). Only when what you have is NOT already a fast model: a model
+// you chose yourself is never overruled, and neither is Comfy's or AnimateDiff's.
+function drawFastModel() {
+  if (isH3() || adOn()) return;
+  if (!CKPT_READY) return void needCkpts();    // the list has not been fetched yet: no guessing
+  if (isFast(checkpointPath())) return;
+  const mine = CHECKPOINTS.filter(c => c.family === state.mode);
+  const lcm = mine.find(c => /lcm/i.test(c.path.split('/').pop())) || mine.find(c => isFast(c.path));
+  if (!lcm) return;
+  state.ckpt[state.mode] = lcm.path;
+  applyModelDefaults();
+  renderControls(); save();
+  setStatus(`drawing with \u26a1 ${shortName(lcm.path)} \u00b7 ${state.steps} steps, CFG ${state.cfg}`, 'done');
+}
 $('drawOn').onclick = e => {
   const v = e.target.dataset.d; if (v == null) return;
   drawState().on = v === '1';
@@ -4485,6 +4505,7 @@ $('drawOn').onclick = e => {
     const sheet = layers()[layers().length - 1];
     if (sheet && sheet.noise) { sheet.colour = DRAW_GROUND; renderLayers(); }
   }
+  if (drawState().on) drawFastModel();      // a canvas wants a model that answers in a second
   needPlate();
   if (drawState().on) { view = 'draw'; } else if (view === 'draw') { view = viewRun ? 'out' : 'src'; }
   setControlTabs(); renderDraw(); paintSums(); save();

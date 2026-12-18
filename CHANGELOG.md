@@ -4,6 +4,13 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Switching the canvas on picks a fast model.** Drawing is a conversation — draw, look, draw
+  again — and a 20-step model at CFG 5 makes every turn of it a wait. Turning on **canvas** now
+  reaches for an LCM checkpoint in the current family and sets the dials that go with it (6 steps,
+  CFG 1.5, LCM sampler, trailing). Only if what you have is not already a fast model: a model you
+  picked yourself is never overruled.
+- **The empty OUT square is empty.** It carried the thin box a browser draws around a broken
+  picture, and the label no longer reads `out · press Frame`.
 - **“Size / Duration” is just **Settings** now** — one line in the card head instead of two — and a
   fresh page opens at **768, 1:1, 24fps**.
 - **Starting new left the Length as `NaN`.** The reset keeps only the keys the state literal
