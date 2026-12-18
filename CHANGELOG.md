@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Less writing in the Draw card.** The line under it and the words under its Denoise slider are
+  gone; the tools say what they are.
+- **ControlNet is off until you ask for it.** A render is plain img2img to begin with — depth and
+  edge were on by default, which is a strong hand on the picture and easy to mistake for the
+  model's own. Add a net in **Guidance** with **+ NEW** when you want one. A session you have
+  already set keeps what it has; starting new (the wordmark) opens with none.
 - **Switching the canvas on picks a fast model.** Drawing is a conversation — draw, look, draw
   again — and a 20-step model at CFG 5 makes every turn of it a wait. Turning on **canvas** now
   reaches for an LCM checkpoint in the current family and sets the dials that go with it (6 steps,

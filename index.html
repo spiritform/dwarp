@@ -1666,13 +1666,11 @@
       <div class="slider" id="drawDenRow" style="margin-top:12px">
         <div class="slider-head"><b id="drawDenName">Denoise</b><span id="drawDenV"></span></div>
         <input type="range" id="drawDen" min="0" max="1" step="0.01">
-        <div class="ends"><span>keep the drawing</span><span>repaint</span></div>
       </div>
       <div class="seg" id="drawActs" style="grid-template-columns:1fr 1fr">
         <button data-a="undo">undo</button>
         <button data-a="clear">clear</button>
       </div>
-      <div class="adnote" id="drawNote" style="margin:8px 0 0"></div>
     </div>
     </div></div>
   </section>
@@ -2056,7 +2054,10 @@ let state = {
 
   mode: 'sd15',
   ckpt: { sd15: '', sdxl: '' },        // '' = the look's own checkpoint (sd15) / mode default (sdxl)
-  cn: { sd15: 'both', sdxl: 'both' },  // the lit chips per mode, "+"-joined or 'off' -- see cnOn
+  // The lit chips per mode, "+"-joined or 'off' -- see cnOn. OFF to begin with: a render is
+  // img2img and nothing else until you ask for a net, because depth and edge are a strong hand on
+  // the picture and having them on by default made that hand look like the model's own.
+  cn: { sd15: 'off', sdxl: 'off' },
   colourRef: null,                         // a picture to take the colour from; null = the render's own frame 1
   colourMatch: 0.5,                        // what the engine has always used, now where you can see it
   dd: { src: 'off', invert: true, black: 0, white: 255, gamma: 1, contrast: 1.5, blur: 4, amount: 1 },   // DepthDiff mask
@@ -4470,11 +4471,6 @@ function renderDraw() {
   $('drawDenName').textContent = rampOn() ? 'Denoise start' : 'Denoise';
   $('drawSize').value = d.size;
   $('drawSizeV').textContent = `${d.size}px`;
-  const [w, h] = on ? drawBox() : [0, 0];
-  $('drawNote').textContent = !on ? ''
-    : d.strokes.length ? `${d.strokes.length} stroke${d.strokes.length > 1 ? 's' : ''} \u00b7 ${w}\u00d7${h} \u00b7 ${
-        state.clip ? 'over the clip' : 'the picture itself'}`
-    : `draw on the left of the stage \u00b7 ${w}\u00d7${h}`;
 }
 // Drawing is a conversation -- draw, look, draw again -- and a 20-step model at CFG 5 makes every
 // turn of it a wait. So switching the canvas on reaches for an LCM checkpoint and sets the dials
@@ -7105,11 +7101,11 @@ function cnRows() {
 // Everything made before the list: state.cn's "depth+pose" string, plus the two clips the pose and
 // the detectors read. One conversion, then the rows are the truth.
 function legacyRows() {
-  // ?? 'both': a mode with no legacy entry (state.cn only seeds sd15/sdxl, so sd2 and the rest are
-  // missing) would pass undefined to cnOn, whose no-argument branch reads back from cnRows -- which
-  // calls legacyRows again, looping until the stack overflows. 'both' is the same default cnOn gives
-  // a null, so a missing entry converts to depth+edge instead of recursing.
-  const rows = cnOn(state.cn?.[state.mode] ?? 'both').map(pass => ({ pass, src: '', drawn: false }));
+  // ?? 'off': a mode with no entry (state.cn only seeds sd15/sdxl, so sd2 and the rest are missing)
+  // would pass undefined to cnOn, whose no-argument branch reads back from cnRows -- which calls
+  // legacyRows again, looping until the stack overflows. Any named value stops that, and off is
+  // what a mode starts as now: a net is something you add, not something you have to notice.
+  const rows = cnOn(state.cn?.[state.mode] ?? 'off').map(pass => ({ pass, src: '', drawn: false }));
   const mark = state.poseClip || '', clip = state.guideClip || '';
   for (const r of rows) {
     if (r.pass === 'pose' && mark) { r.src = mark; r.drawn = true; }
@@ -12865,7 +12861,7 @@ function paintEnhanceSafe() { if (!$('enh').hidden) paintEnhance(); }
 // there reads as NaN in the Settings card.
 function fillState() {
   state.ckpt ||= { sd15: '', sdxl: '' }; state.spf ||= {};
-  state.cn = { sd15: 'both', sdxl: 'both', ...(state.cn || {}) };
+  state.cn = { sd15: 'off', sdxl: 'off', ...(state.cn || {}) };   // a save of your own still rules
   state.dd = { src: 'off', invert: true, black: 0, white: 255, gamma: 1, contrast: 1.5, blur: 4, amount: 1, ...(state.dd || {}) };
   // An older save has no colour match in it, and the engine's own default was 0.5 all along: a
   // panel that opened showing 0 would be telling you the opposite of what every render had done.
