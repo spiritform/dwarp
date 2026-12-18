@@ -150,6 +150,48 @@ between hits and a pulse layer costs the render nothing while it waits. **Any la
 in its header — so a video or a picture can arrive on the music, and **◐** turns the beat over: full at rest, punched
 out on the hit, which is multiply's neutral where the light one is screen's.
 
+## Draw: paint into the frame
+
+Switch **Draw** to *canvas* and the stage splits in two: the frame you are on, with a canvas over it, and
+beside it whatever came back from the model. Paint on the left, press **Frame**, and the render starts from
+what you painted. It is the shortest loop in DWARP — draw, look, draw again — and the thing it is for is
+putting something in a shot that was never in the footage.
+
+**It is a real paint engine, not a line tool.** The canvas is WebGL: one buffer held at the *render's* size,
+with the square you draw in showing a scaled view of it, so what you looked at is exactly what the model gets.
+A stamp can be stretched and turned, which is what lets a brush be something other than a row of circles.
+
+| tool | styles |
+| --- | --- |
+| **paint** | **dry** — bristles, each hair drawn out along the stroke so it streaks; the load runs out hair by hair as you drag. **oil** — fat overlapping hairs, the ridges of thick paint. **water** — watercolour that stays wet (below). **ink** — ink in water (below). **knife** — a palette knife: a square-cornered blade that carries little paint and moves a lot of it. **stipple** — loose dabs thrown in a disc |
+| **brush** | soft, marker, air |
+| **pen** | fine, liner |
+| **smear** | **smudge** pulls paint along the stroke, **liquify** warps it — hard in the middle of the brush, not at all at the rim — and **blur** softens without moving anything. None of them lays a colour, so the Colour row hides |
+| **fill** · **erase** | a bucket, and a soft or hard eraser |
+
+**Paint mixes.** A brush picks up the colour it is dragged through and carries it forward, read from behind the
+stamp, which is what makes a smear a smear rather than a tint.
+
+**Two of them stay wet.** **water** and **ink** land in a layer of their own that goes on moving after you
+lift. Watercolour creeps into the paper, runs downhill and dries with the dark ring at its edge; ink blooms and
+is stirred by a curl-noise field — divergence free, so it stirs without pumping the ink away — which is the
+difference between a blot spreading and ink billowing. After a few seconds it dries into the paint for good,
+and *the drawing saves itself again then*, so what the render sees is the settled paint rather than the first
+wet instant.
+
+**Pressure** is a dial: with a tablet it reads the real thing and the mark goes wider *and* heavier; with a
+mouse, which reports no pressure, the stroke's speed stands in for it, so a quick stroke lands light.
+
+Switching the canvas on sets two things up for you, because a drawing wants both: it reaches for an **LCM
+checkpoint** if you are not already on a fast model (6 steps, CFG 1.5 — a 20-step model at CFG 5 makes every
+turn of the loop a wait), and it adds a **ControlNet edge at 60% hold**, because a drawing is lines and edge is
+the net that reads lines. Held rather than full, so the picture follows what you drew without tracing it.
+
+The drawing is a **layer** — paint plus a matte of its own alpha — injected at the top of the stack, so it
+composites into the frame like anything else and breaks down frame by frame the same way. **Strokes reach a
+render that is already running**, like Live and the dials do. **Ctrl+Z** undoes, and because undo steps whole
+states of the canvas, a bucket fill and even **clear** undo like anything else.
+
 ## Sound
 
 DWARP paints silent PNGs, so sound is something it carries rather than makes — with one exception, [H3](#h3--pika-flex--a-clip-with-sound), which generates its own soundtrack in the same pass as the picture.
@@ -282,6 +324,7 @@ empty field. A render needs an active Comfy subscription.
 - **Live**: while a Preview or Render runs, type a prompt and press Enter — the video morphs into it from the frame being rendered, saved as a keyframe
 - **[DepthDiff](#depthdiff)**: the source's luma or depth decides where the style repaints, per pixel, with a live preview of the map
 - **[Layers](#layers-a-stack-of-sources)**: a stack of sources composited into the frame the model paints — another video, a picture, generated noise, a drawn matte — with blend modes, opacity, blur and luma mattes with their own levels. It previews live in the browser and keeps following the dials while the render runs
+- **[Draw](#draw-paint-into-the-frame)**: a WebGL paint canvas over the frame — bristle brushes that streak and run dry, a palette knife, stipple, smudge / liquify / blur, and watercolour and ink that stay wet and keep moving after you lift. Tablet pressure, and strokes that reach a render already running
 - **[Pulse](#pulse-a-layer-that-moves-on-a-beat)**: a layer that moves on a beat — static, light, rings, big hard-edged squares and polygons, or thick fractal noise, paced by the clip's own soundtrack, by a BPM you type (with a metronome) or by a track you load. Any layer can take the beat
 - **[Sound](#sound)**: a render comes out with the clip's audio on it, and the frames on the stage play with that audio under them — in sync, and while the render is still going
 - **[Shape](#shape-a-latent-mask-of-your-own)**: your own mask picture or video as a latent mask — cut-outs, growing shapes, wipes and transitions, with levels, blur, opacity and in / out
