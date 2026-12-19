@@ -68,6 +68,8 @@ def warm() -> None:
 
 
 INPUTS = HERE / "inputs"
+# Hints the preview can compute. "tile" is deliberately absent: its hint is the frame.
+HINT_KINDS = {"depth", "softedge", "hed", "canny", "lineart", "scribble", "openpose"}
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".gif"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}          # Image -> Video's picture
 # A gif is a video here -- dropped on Source it is a clip, and it is listed above as one -- but it
@@ -711,17 +713,23 @@ def build_app() -> FastAPI:
             if out.returncode != 0 or not out.stdout:
                 raise HTTPException(422, detail="Could not read that frame")
             data = out.stdout
-        if kind != "depth":
+        # luma is the frame itself, and so is tile -- that net has no preprocessor, the frame IS
+        # its hint. Everything else is run through the same annotator the render uses, so what
+        # the Guidance card shows is the hint rather than an impression of it.
+        if kind not in HINT_KINDS:
             return StreamingResponse(iter([data]), media_type="image/jpeg", headers={"Cache-Control": "max-age=600"})
-        if kind == "depth":
-            import io
-            import numpy as np
-            from PIL import Image
-            from engine.warp import depth_map
-            buf = io.BytesIO()
-            depth_map(np.asarray(Image.open(io.BytesIO(data)).convert("RGB")), depth_model).convert("RGB").save(buf, "PNG")
-            data = buf.getvalue()
-        return StreamingResponse(iter([data]), media_type="image/png", headers={"Cache-Control": "max-age=600"})
+        import io
+        import numpy as np
+        from PIL import Image
+        from engine.warp import control_hint
+        buf = io.BytesIO()
+        try:
+            control_hint(np.asarray(Image.open(io.BytesIO(data)).convert("RGB")), kind,
+                         depth_model).convert("RGB").save(buf, "PNG")
+        except Exception as err:                 # a preview is never worth failing a panel over
+            raise HTTPException(422, detail=f"Could not make a {kind} hint: {err}")
+        return StreamingResponse(iter([buf.getvalue()]), media_type="image/png",
+                                 headers={"Cache-Control": "max-age=600"})
 
     @app.post("/api/draw/record")
     async def draw_record(request: Request, speed: float = 4.0, fps: int = 24):

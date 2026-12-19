@@ -1233,9 +1233,16 @@ class DiffDiffusion:
         return kw
 
 
+def control_hint(img: np.ndarray, kind: str, depth_model: str = "midas") -> Image.Image:
+    """One control hint for one RGB frame, with the cached annotator -- what the Guidance card
+    shows so a pass can be judged before it is rendered. Same annotator the render uses, so the
+    preview is the hint and not an impression of it."""
+    return _CACHE.setdefault("ann", Annotators(torch.device("cuda")))(kind, img, depth_model)
+
+
 def depth_map(img: np.ndarray, depth_model: str = "midas") -> Image.Image:
-    """The depth hint for one RGB frame, with the cached annotator (DepthDiff preview)."""
-    return _CACHE.setdefault("ann", Annotators(torch.device("cuda")))("depth", img, depth_model)
+    """The depth hint for one RGB frame (DepthDiff preview)."""
+    return control_hint(img, "depth", depth_model)
 
 
 def free_models():

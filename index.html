@@ -7413,13 +7413,26 @@ function poseThumb(p) {
 // (srcClip) as the job asks it, so the card cannot disagree with what the render will be handed.
 // Only Text -> Video painting from the prompt alone has no frame to show -- there is nothing
 // underneath until the render makes it, and the placeholder is what that looks like.
+// The engine's own name for a pass. "edge" is softedge on SD 1.5 and SDXL but hed on SD 2.1,
+// because that is what each family's net was trained on, and the preview has to ask for the one
+// the render will actually use.
+function cnKind(pass) {
+  const c = Object.values(modeCfg().controlnets || {}).find(x => CN_CHIP[x.kind] === pass);
+  return c ? c.kind : pass;
+}
+// The picture on a Guidance row: the hint as the net will see it, not the frame it came from --
+// a pass you cannot see is a pass you set by guesswork. Three exceptions, all of them honest:
+// a drawn clip is already the hint, pose has markers of its own, and tile has no preprocessor at
+// all, so for tile the frame IS the picture.
+// Not while a render is running: making a hint loads an annotator onto the same GPU, and a
+// preview is not worth the VRAM out from under a job.
 function guideThumb(r) {
   const path = r.src || srcClip()?.path || '';
   if (!path) return '';
-  return r.pass === 'depth' && !r.drawn && !live
-    ? `/api/diff/base?${qs({ path, frame: 0, width: 320, height: 180, fit: 'fill',
-                             kind: 'depth', ...depthQ('depth') })}`
-    : poseThumb(path);
+  if (r.drawn || live || job || r.pass === 'pose' || r.pass === 'tile') return poseThumb(path);
+  const kind = cnKind(r.pass);
+  return `/api/diff/base?${qs({ path, frame: 0, width: 320, height: 180, fit: 'fill',
+                                kind, ...(kind === 'depth' ? depthQ('depth') : {}) })}`;
 }
 const FRAMEICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 2-2 3 4"/></svg>';
 function renderGuideSrc() {

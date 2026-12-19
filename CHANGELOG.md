@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **A Guidance row shows the hint, not the frame.** Depth has always previewed its map; every
+  pass does now — canny its outlines, lineart its lines, scribble its strokes — computed through
+  the same annotator the render uses, so what you are looking at is the hint rather than an
+  impression of it. A pass you cannot see is a pass you set by guesswork. Tile still shows the
+  frame, because for tile the frame genuinely is the hint. Not while a render is running: making
+  a hint loads an annotator onto the same GPU, and a thumbnail is not worth taking VRAM from a job.
 - **Four more ControlNets: tile, canny, lineart and scribble.** The **Guidance** list was depth,
   edge and pose; it is now seven, loosest grip last. **tile** has no preprocessor at all — the net
   reads the frame as it is, which is what makes it hold a picture to itself so tightly, and it is
