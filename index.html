@@ -68,6 +68,16 @@
   .label em { font-style: normal; color: var(--faint); text-transform: none; letter-spacing: 0; }
   /* a collapsible card: header = title · live summary · chevron; click it to fold the card to that line */
   .card { background: var(--panel-2); border-radius: var(--radius); transition: background .12s; }
+  /* Dragging a card by its header. The one in your hand is STUCK to the pointer -- solid, lifted
+     off the column and over everything else -- while the cards it displaces slide out of its way
+     and whichever one it is over lights up. A see-through card that teleported between slots told
+     you the answer; this one feels like carrying something. */
+  aside > section.dragging { position: relative; z-index: 6; }
+  aside > section.dragging .card { background: #2b2a31; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
+  aside > section.over > .card, aside > section.over #clipBox > .card { background: #26252c; }
+  /* the header is the handle, so a pen or a finger on it must drag and not scroll the panel */
+  .card-head { touch-action: none; }
+  body.cardsorting, body.cardsorting .card-head { cursor: grabbing; }
   /* No hover lift on a card. It said "you are here", which you already knew from the pointer, and it
      cost the only thing that mattered: with the card at #222227 the rows and slots sitting on it at
      #25242b stopped reading as controls at all. The panel is flat; the fills do the talking. */
@@ -895,6 +905,9 @@
   /* The styles of the tool in hand: a row under the tools, smaller than they are, because it is a
      choice inside a choice rather than another one beside it. The tools lost their words to make
      room for these, which need words -- dry, oil and knife are not shapes. */
+  /* recording is a live state, not a chosen one, so it takes the accent rather than the fill
+     every other pressed thing in the panel takes */
+  .card-body #drawRec.on { background: rgba(255,106,61,.22); color: var(--accent-2); }
   #drawStyle { margin-top: 2px; }
   #drawStyle button { padding: 5px 0; font-size: 10px; letter-spacing: .02em; }
   /* a step DOWN from the tools above them, not up: nested, not next */
@@ -1393,7 +1406,7 @@
 
 <aside>
 
-  <section>
+  <section id="inputSec">
     <div id="clipBox"></div>
     <div id="vidRole" class="roles" hidden></div>
     <input type="file" id="fileInput" accept="video/*,image/*" hidden>
@@ -1542,7 +1555,7 @@
   </section>
 
 
-  <section>
+  <section id="samplerSec">
     <div class="card" data-card="render">
     <div class="card-head"><span class="title">Sampler</span><span class="sum" id="sum_render"></span><span class="chev">▾</span></div>
     <div class="card-body">
@@ -1612,7 +1625,7 @@
     </div></div>
   </section>
 
-  <section>
+  <section id="styleSec">
     <div class="card" data-card="style">
     <div class="card-head"><span class="title">Style</span><span class="sum" id="sum_style"></span><span class="chev">▾</span></div>
     <div class="card-body">
@@ -1671,7 +1684,7 @@
     </div>
     <div id="drawTools" hidden>
       <!-- no header: four tools with their names on them say what they are -->
-      <div class="seg" id="drawTool" style="grid-template-columns:repeat(6,1fr);margin-top:6px"></div>
+      <div class="seg" id="drawTool" style="grid-template-columns:repeat(7,1fr);margin-top:6px"></div>
       <div class="seg" id="drawStyle" hidden></div>
       <div id="drawDials"></div>
       <div class="sublabel" id="drawColLab">Colour</div>
@@ -1690,6 +1703,13 @@
       <div class="slider" id="drawDenRow" style="margin-top:12px">
         <div class="slider-head"><b id="drawDenName">Denoise</b><span id="drawDenV"></span></div>
         <input type="range" id="drawDen" min="0" max="1" step="0.01">
+      </div>
+      <!-- Record the drawing happening, and the recording becomes the clip. Not a second kind of
+           render: a timelapse of your hand is footage, and footage is what DWARP already eats. -->
+      <div class="sublabel" style="margin-top:12px">Timelapse</div>
+      <div class="seg" id="drawRecSpeed" style="grid-template-columns:repeat(4,1fr);margin-top:8px"></div>
+      <div class="seg" id="drawRecRow" style="grid-template-columns:1fr;margin-top:6px">
+        <button id="drawRec">record</button>
       </div>
     </div>
     </div></div>
@@ -2288,7 +2308,7 @@ function renderT2V() {
     state.image = null; syncMode(); renderClip(); renderControls(); if (!viewRun) clearStage(); save();
   });
   $('clipBox').querySelector('.sizeSlot').appendChild($('size'));
-  applyCards(); paintT2V(); renderH3();
+  applyCards(); applyCardOrder(); paintT2V(); renderH3();
 }
 function paintT2V() {
   if (!state.t2v || !$('t2vLen')) return;
@@ -4188,6 +4208,7 @@ var DRAW_TOOLS = [
   ['paint', 'paint', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7c3-2.4 6 2.4 9 0s6 2.4 9 0"/><path d="M3 12c3-2.4 6 2.4 9 0s6 2.4 9 0"/><path d="M3 17c3-2.4 6 2.4 9 0s6 2.4 9 0"/></svg>'],
   ['brush', 'brush', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 13.5c-2.2.9-2.4 4-5.5 5.2 1.2 2 5.3 1.9 6.4-1 .6-1.8-.1-3.4-.9-4.2z"/><path d="m11.5 11.5 8.5-8.5"/></svg>'],
   ['pen', 'pen', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 3.5-1L19 7.5 16.5 5 5 16.5z"/><path d="m15 6.5 2.5 2.5"/></svg>'],
+  ['pick', 'pick', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3z"/></svg>'],
   ['fill', 'fill', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5 17 11.5l-6 6a2 2 0 0 1-2.8 0L4 13.3a2 2 0 0 1 0-2.8z"/><path d="m7.5 6.5 4 4"/><path d="M20 14.5s2 2.4 2 3.6a2 2 0 0 1-4 0c0-1.2 2-3.6 2-3.6z"/></svg>'],
   ['smear', 'smear', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-5-7.8"/><path d="M16 12a4 4 0 1 0-2.6 3.8"/></svg>'],
   ['erase', 'erase', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 15.5 8-8a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8l-5 5H8z"/><path d="M9 20h11"/></svg>'],
@@ -4200,6 +4221,7 @@ function drawState() {
   d.lastPaint ??= (d.tool === 'fill' || d.tool === 'erase' ? 'paint' : d.tool);
   d.custom ??= '#ff6ec7';
   d.press ??= 0.7;                             // how much of the hand reaches the brush
+  d.recSpeed ??= 4;                            // how far a timelapse is wound forward
   d.style ||= {};                              // the style picked under each tool
   d.dials ||= {};                              // and where that style's own dials have been put
   d.sizes ||= {};
@@ -4365,6 +4387,109 @@ function drawRestore() {
     });
   } else if ((d.strokes || []).length) Paint.replay(d.strokes);
 }
+// ------------------------------------------------------------------ recording the drawing
+// A drawing session, captured as it happens and handed back as a clip. This is the answer to
+// "watch me paint and render that": nothing downstream is new, because the recording goes in
+// through the same door as any dropped video -- trim, FPS on twos, prompt travel, the warp.
+// What is captured is what you SEE -- the ground with the paint over it -- composited into a
+// canvas of its own at render size, because captureStream can only follow one canvas and the
+// pane you look at is two stacked elements.
+var rec = null, recTick = 0;
+function recSpeed() { return drawState().recSpeed || 4; }
+function drawRecord() {
+  if (rec) return stopRecord();
+  if (!window.Paint || !Paint.ready()) return;
+  if (typeof MediaRecorder === 'undefined') return setStatus('this browser cannot record video', 'bad');
+  const [w, h] = Paint.size();
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  let stream;
+  try { stream = cv.captureStream(T2V_FPS); }
+  catch (err) { return setStatus('this canvas cannot be recorded', 'bad'); }
+  const want = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mime = want.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  let mr;
+  try { mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 16e6 } : undefined); }
+  catch (err) { return setStatus('could not start recording: ' + err.message, 'bad'); }
+  const chunks = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = () => recSave(chunks, mime);
+  rec = { mr, g, w, h, t0: Date.now(), loop: 0 };
+  // Painted every frame whether or not the hand is moving: a canvas that is not redrawn gives
+  // captureStream nothing, and a pause would come out as a cut rather than as a pause.
+  const paint = () => {
+    if (!rec) return;
+    rec.loop = requestAnimationFrame(paint);
+    const im = $('drawSrc');
+    g.fillStyle = DRAW_GROUND;
+    g.fillRect(0, 0, w, h);
+    if (im && im.naturalWidth && !im.hidden) g.drawImage(im, 0, 0, w, h);
+    Paint.present();                       // the buffer is gone once composited: draw, then take
+    try { g.drawImage($('cvPaint'), 0, 0, w, h); } catch (err) {}
+  };
+  paint();
+  mr.start(1000);
+  recTick = setInterval(paintRecBtn, 500);
+  renderDraw();
+  setStatus('recording the canvas \u2014 press stop when the drawing is done', 'done');
+}
+function stopRecord() {
+  if (!rec) return;
+  cancelAnimationFrame(rec.loop);
+  clearInterval(recTick); recTick = 0;
+  const mr = rec.mr;
+  rec = null;                              // before stop(): onstop fires later and must see none
+  try { mr.stop(); } catch (err) {}
+  renderDraw();
+  setStatus('writing the recording\u2026');
+}
+async function recSave(chunks, mime) {
+  const blob = new Blob(chunks, { type: mime || 'video/webm' });
+  if (blob.size < 2000) return setStatus('nothing was recorded', 'bad');
+  try {
+    const r = await api(`/api/draw/record?${qs({ speed: recSpeed(), fps: T2V_FPS })}`,
+                        { method: 'POST', body: blob });
+    await setClipPath(r.path, r.name);
+    // The drawing is the footage now. Left switched on it would also be painted over every frame
+    // of it, which is the same marks twice -- so the canvas steps back and the strokes are kept.
+    drawState().on = false;
+    if (view === 'draw') view = 'src';
+    setControlTabs(); renderDraw(); paintSums(); save();
+    setStatus(`the drawing is the clip \u00b7 ${r.name} \u00b7 ${recSpeed()}\u00d7`, 'done');
+  } catch (e) {
+    setStatus('could not save the recording: ' + e.message, 'bad');
+  }
+}
+function paintRecBtn() {
+  const b = $('drawRec'); if (!b) return;
+  if (!rec) { b.textContent = 'record'; b.classList.remove('on'); return; }
+  const s = Math.floor((Date.now() - rec.t0) / 1000);
+  b.textContent = `stop \u00b7 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  b.classList.add('on');
+}
+// The colour under the pointer, as you see it: the ground, with whatever paint is on top of it.
+// Sampling the paint buffer alone would give nothing wherever you have not painted, which is
+// exactly where you most want to pick a colour from -- the footage.
+function pickColour(nx, ny) {
+  const [w, h] = Paint.size();
+  const sx = Math.min(w - 1, Math.max(0, Math.round(nx * w)));
+  const sy = Math.min(h - 1, Math.max(0, Math.round(ny * h)));
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = DRAW_GROUND; g.fillRect(0, 0, 1, 1);
+  const im = $('drawSrc');
+  if (im && im.naturalWidth) {
+    const kx = im.naturalWidth / w, ky = im.naturalHeight / h;
+    g.drawImage(im, sx * kx, sy * ky, 1, 1, 0, 0, 1, 1);
+  }
+  // present() first: the drawing buffer is thrown away once the browser has composited it, so
+  // it has to be read in the same breath as it is drawn.
+  Paint.present();
+  try { g.drawImage($('cvPaint'), sx, sy, 1, 1, 0, 0, 1, 1); } catch (err) {}
+  const d = g.getImageData(0, 0, 1, 1).data;
+  return '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+}
 // Pointer: a drag is a stroke, a click is a mark. Spacing, thinning and the bristles are the
 // engine's business; all that happens here is where the pointer is, as a share of the frame.
 // Coalesced events matter for once: a pen reports far faster than the screen refreshes, and
@@ -4391,6 +4516,13 @@ function armPaint(cv) {
     const held = document.activeElement;
     if (held && held !== document.body && typeof held.blur === 'function') held.blur();
     const d = drawState(), p = at(e);
+    if (d.tool === 'pick') {                   // take the colour and give the brush back
+      d.colour = pickColour(p[0], p[1]);
+      d.tool = d.lastPaint || 'paint';
+      d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
+      renderDraw(); save();
+      return;
+    }
     if (d.tool === 'fill') {                   // the bucket is a click, not a drag
       Paint.fill(p[0], p[1], d.colour);
       d.strokes = Paint.log();
@@ -4482,14 +4614,17 @@ function renderDraw() {
     + `<label class="pick ${own ? 'on' : ''}"><i style="background:${own ? d.colour : d.custom}"></i>`
     + `<input type="color" id="drawCustom" value="${own ? d.colour : d.custom}"></label>`;
   $('drawCols').hidden = noCol;
-  $('drawSizeRow').hidden = d.tool === 'fill';          // a bucket has no width
+  $('drawSizeRow').hidden = d.tool === 'fill' || d.tool === 'pick';   // neither has a width
   $('drawSizeName').textContent = d.tool === 'erase' ? 'Eraser' : d.tool === 'pen' ? 'Pen' : 'Brush';
   $('drawDen').value = state.style;                    // the Sampler's dial, mirrored here
   $('drawDenV').textContent = (+state.style).toFixed(2);
   $('drawDenName').textContent = rampOn() ? 'Denoise start' : 'Denoise';
   $('drawSize').value = d.size;
   $('drawSizeV').textContent = `${d.size}px`;
-  $('drawPressRow').hidden = d.tool === 'fill';        // a bucket has no hand in it
+  $('drawPressRow').hidden = d.tool === 'fill' || d.tool === 'pick';
+  $('drawRecSpeed').innerHTML = [1, 2, 4, 8].map(v =>
+    `<button data-rs="${v}" class="${recSpeed() === v ? 'on' : ''}">${v}\u00d7</button>`).join('');
+  paintRecBtn();
   $('drawPress').value = d.press;
   $('drawPressV').textContent = (+d.press).toFixed(2);
 }
@@ -4563,8 +4698,8 @@ $('drawTool').onclick = e => {
   if (k === d.tool) return;
   d.sizes[d.tool] = d.size;                             // each tool remembers its own width
   d.tool = k;
-  if (k === 'brush' || k === 'pen') d.lastPaint = k;
-  if (k !== 'fill') d.size = d.sizes[k] ?? DRAW_SIZES[k] ?? d.size;
+  if (k === 'paint' || k === 'brush' || k === 'pen') d.lastPaint = k;
+  if (k !== 'fill' && k !== 'pick') d.size = d.sizes[k] ?? DRAW_SIZES[k] ?? d.size;
   renderDraw(); save();
 };
 $('drawCols').onclick = e => {
@@ -4591,6 +4726,11 @@ $('drawSize').oninput = e => {
   const d = drawState();
   d.size = +e.target.value; d.sizes[d.tool] = d.size;
   $('drawSizeV').textContent = `${e.target.value}px`; save();
+};
+$('drawRec').onclick = drawRecord;
+$('drawRecSpeed').onclick = e => {
+  const v = e.target.dataset.rs; if (!v) return;
+  drawState().recSpeed = +v; renderDraw(); save();
 };
 $('drawPress').oninput = e => {
   drawState().press = +e.target.value;
@@ -7390,6 +7530,7 @@ function applyCards() {
 }
 addEventListener('click', e => {
   const head = e.target.closest('.card-head'); if (!head || e.target.closest('a, button')) return;   // its links act, not fold
+  if (cardDragged) { cardDragged = false; return; }   // that was a drag, and a drag is not a fold
   const k = head.parentElement.dataset.card; if (!k) return;
   state.collapsed = { ...(state.collapsed || {}), [k]: !state.collapsed?.[k] };
   applyCards(); save();
@@ -7399,6 +7540,145 @@ $('cam3d').onclick = e => { const b = e.target.closest('button'); if (!b) return
   $(id).oninput = e => { state.cam[k] = +e.target.value; paintCam(); save(); pushCamera(); };
   $(id).ondblclick = () => { state.cam[k] = 0; paintCam(); save(); pushCamera(); };   // back at rest
 });
+// ------------------------------------------------------------------ the order of the panel
+// Which card sits where is yours. The panel is a column of <section>s and the order is theirs, so
+// putting Prompt directly above Draw is a matter of moving one element -- what is saved is the
+// list of their ids, and anything the saved list has never heard of (a card added in a later
+// version) keeps its place in the markup rather than being dropped off the end.
+// #sizeHome is not a card: it is where the Size control is parked while the source card redraws,
+// so it stays pinned at the bottom and nothing may be dropped after it.
+function cardSecs() {
+  return [...document.querySelectorAll('aside > section')];
+}
+function applyCardOrder() {
+  const want = state.cardOrder;
+  if (!Array.isArray(want) || !want.length) return;
+  const aside = document.querySelector('aside'), home = $('sizeHome');
+  const have = new Map(cardSecs().map(el => [el.id, el]));
+  // The saved order first, then anything it does not mention, in the order the markup has it.
+  const rest = cardSecs().filter(el => !want.includes(el.id));
+  [...want.map(id => have.get(id)).filter(Boolean), ...rest]
+    .forEach(el => aside.insertBefore(el, home));
+}
+function saveCardOrder() {
+  state.cardOrder = cardSecs().map(el => el.id).filter(Boolean);
+  save();
+}
+// Pointer rather than HTML5 drag: a card is tall, the panel scrolls, and the drag image a browser
+// makes of a 300px card is a ghost of the whole thing. The card you have hold of is pinned to the
+// pointer, the cards it displaces SLIDE out of its way, and the one you are over lights up -- a
+// column that only reordered itself underneath you told you the answer but never felt like
+// carrying anything.
+var cardDragged = false;
+(function () {
+  const aside = document.querySelector('aside');
+  let sec = null, grab = 0, moved = false, scroller = 0, lastY = 0;
+
+  const others = () => cardSecs().filter(el => el !== sec && el !== $('sizeHome') && !el.hidden);
+  // Pin it to the hand: wherever the pointer is, the card sits where it was held. Its own
+  // transform is cleared first so the top read back is the one layout actually gave it.
+  const follow = y => {
+    sec.style.transform = '';
+    sec.style.transform = `translateY(${y - grab - sec.getBoundingClientRect().top}px)`;
+  };
+  // FLIP: measure, reorder, then start each moved card from where it used to be and let it
+  // travel. Without this they teleport, and teleporting is what makes a list feel like a list
+  // instead of like a thing you are holding.
+  const slide = reorder => {
+    const els = others();
+    const was = els.map(el => [el, el.getBoundingClientRect().top]);
+    reorder();
+    for (const [el, top] of was) {
+      const d = top - el.getBoundingClientRect().top;
+      if (!d) continue;
+      el.style.transition = 'none';
+      el.style.transform = `translateY(${d}px)`;
+      requestAnimationFrame(() => {
+        el.style.transition = 'transform .16s ease';
+        el.style.transform = '';
+      });
+    }
+  };
+  const settle = el => { el.style.transition = ''; el.style.transform = ''; };
+
+  const over = y => {
+    let hit = null;
+    for (const el of others()) {
+      const r = el.getBoundingClientRect();
+      if (y >= r.top && y <= r.bottom) { hit = el; break; }
+    }
+    for (const el of others()) el.classList.toggle('over', el === hit);
+    return hit;
+  };
+
+  const place = y => {
+    const hit = over(y);
+    if (!hit) return;
+    const r = hit.getBoundingClientRect(), mid = r.top + r.height / 2;
+    const after = sec.compareDocumentPosition(hit) & Node.DOCUMENT_POSITION_FOLLOWING;
+    if (after && y > mid) slide(() => hit.after(sec));
+    else if (!after && y < mid) slide(() => hit.before(sec));
+  };
+
+  // A column of eleven cards is taller than the panel, so a drag has to be able to reach past
+  // the edge of it. Near the top or the bottom the panel creeps, and the card keeps up.
+  const creep = () => {
+    scroller = 0;
+    if (!sec) return;
+    const r = aside.getBoundingClientRect(), EDGE = 48;
+    let d = 0;
+    if (lastY < r.top + EDGE) d = -Math.min(14, (r.top + EDGE - lastY) / 3);
+    else if (lastY > r.bottom - EDGE) d = Math.min(14, (lastY - (r.bottom - EDGE)) / 3);
+    if (d) {
+      const before = aside.scrollTop;
+      aside.scrollTop += d;
+      if (aside.scrollTop !== before) { place(lastY); follow(lastY); }
+    }
+    scroller = requestAnimationFrame(creep);
+  };
+
+  aside.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const head = e.target.closest('.card-head');
+    if (!head || e.target.closest('a, button, input, select, textarea')) return;
+    sec = head.closest('aside > section');
+    if (!sec) return;
+    grab = e.clientY - sec.getBoundingClientRect().top;
+    lastY = e.clientY; moved = false;
+  });
+  addEventListener('pointermove', e => {
+    if (!sec) return;
+    lastY = e.clientY;
+    if (!moved) {
+      // A few pixels of slack, or every click on a header would be a one-pixel drag and no card
+      // would ever fold again.
+      if (Math.abs(e.clientY - (grab + sec.getBoundingClientRect().top)) < 5) return;
+      moved = true;
+      sec.classList.add('dragging');
+      document.body.classList.add('cardsorting');
+      if (!scroller) scroller = requestAnimationFrame(creep);
+    }
+    e.preventDefault();
+    // ORDER MATTERS. place() can move the card in the DOM, which moves the slot its transform is
+    // measured from -- so following first and reordering second left the card jumping by a whole
+    // card's height on every swap, and the pointer sliding across it until the next event.
+    place(e.clientY);
+    follow(e.clientY);
+  }, { passive: false });
+  const drop = () => {
+    if (!sec) return;
+    if (scroller) { cancelAnimationFrame(scroller); scroller = 0; }
+    others().forEach(el => { el.classList.remove('over'); settle(el); });
+    sec.classList.remove('dragging');
+    settle(sec);
+    document.body.classList.remove('cardsorting');
+    if (moved) { cardDragged = true; saveCardOrder(); }
+    sec = null; moved = false;
+  };
+  addEventListener('pointerup', drop);
+  addEventListener('pointercancel', drop);
+})();
+
 // Size lives inside the source card, so it's moved out before anything redraws that card (or it's lost)
 function parkSize() { const el = $('size'); if (el && el.parentNode !== $('sizeHome')) $('sizeHome').appendChild(el); }
 function renderClip() {

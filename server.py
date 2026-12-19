@@ -723,6 +723,37 @@ def build_app() -> FastAPI:
             data = buf.getvalue()
         return StreamingResponse(iter([data]), media_type="image/png", headers={"Cache-Control": "max-age=600"})
 
+    @app.post("/api/draw/record")
+    async def draw_record(request: Request, speed: float = 4.0, fps: int = 24):
+        """A drawing session, recorded in the browser as webm, written out as an mp4 to be used
+        as a clip like any other footage. Sped up on the way, because the point of it is a
+        timelapse: in real time most of the frames are a hand not moving."""
+        raw = INPUTS / f"draw-session-{uuid.uuid4().hex[:6]}.webm"
+        size = 0
+        with open(raw, "wb") as fh:
+            async for chunk in request.stream():
+                fh.write(chunk)
+                size += len(chunk)
+        if size == 0:
+            raw.unlink(missing_ok=True)
+            raise HTTPException(422, detail="Nothing was recorded")
+        speed = max(1.0, min(32.0, float(speed)))
+        fps = max(1, min(60, int(fps)))
+        out = raw.with_suffix(".mp4")
+        # setpts BEFORE fps: the speed-up rewrites the timestamps and the fps filter then lays
+        # them on an even grid. The other way round would resample first and stretch after, which
+        # is how you get a clip whose frame count has nothing to do with its length.
+        vf = (f"setpts=PTS/{speed:g}," if speed != 1 else "") + f"fps={fps}"
+        done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf", vf, "-an",
+                               "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+                               "-pix_fmt", "yuv420p", str(out)], capture_output=True)
+        raw.unlink(missing_ok=True)
+        if done.returncode != 0 or not out.is_file():
+            out.unlink(missing_ok=True)
+            detail = done.stderr.decode(errors="ignore").strip()[-200:] or "ffmpeg could not read it"
+            raise HTTPException(422, detail=f"Could not write that recording: {detail}")
+        return {"path": str(out), "name": out.name}
+
     # -------------------------------------------------------------- training a word
     @app.post("/api/train", status_code=202)
     async def train_embedding(request: Request):

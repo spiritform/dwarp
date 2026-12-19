@@ -4,6 +4,21 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Record the drawing, and the recording is the clip.** *record* in the Draw card captures the
+  canvas as you paint — the frame with your strokes over it, exactly what you are looking at —
+  and hands it back as an mp4 in `inputs/`, loaded as the source. Nothing downstream is new: it
+  goes in through the same door as any dropped video, so trim, FPS on twos, prompt travel and
+  the warp all work on it, and optical flow has real motion to follow instead of guessing
+  between unrelated frames. **1× / 2× / 4× / 8×** winds it forward, because in real time most of
+  the frames are a hand not moving. The canvas switches off when the clip arrives — left on, the
+  same marks would be painted over footage that already has them.
+- **The panel is yours to order.** Drag a card by its header and the column rearranges under your
+  hand — put Prompt directly above Draw if that is the pair you are working. The order is
+  remembered, and a card added in a later version keeps its place in the markup rather than
+  falling off the end of a saved list.
+- **An eyedropper.** *pick* takes the colour under the pointer from what you can actually see —
+  the frame with your paint over it, not the paint alone, which is empty exactly where you most
+  want to sample from. It hands the brush straight back afterwards.
 - **Switching the canvas on adds a ControlNet edge, held at 60%.** A drawing is lines, and edge is
   the net that reads lines — without one, a sketch at any denoise worth using is a suggestion the
   model talks over. Held rather than full, so it follows what you drew without tracing it. One you

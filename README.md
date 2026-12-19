@@ -187,6 +187,13 @@ checkpoint** if you are not already on a fast model (6 steps, CFG 1.5 — a 20-s
 turn of the loop a wait), and it adds a **ControlNet edge at 60% hold**, because a drawing is lines and edge is
 the net that reads lines. Held rather than full, so the picture follows what you drew without tracing it.
 
+**Record it, and the recording is the clip.** **record** captures the canvas as you paint — the frame
+with your strokes over it — and writes it to `inputs/` as an mp4, loaded as the source. It is not a
+second kind of render: a timelapse of your hand is footage, and footage is what DWARP already eats, so
+trim, FPS on twos, prompt travel and the warp all apply, and optical flow has real motion to follow
+instead of guessing between unrelated frames. **1× to 8×** winds it forward, since in real time most of
+the frames are a hand not moving.
+
 The drawing is a **layer** — paint plus a matte of its own alpha — injected at the top of the stack, so it
 composites into the frame like anything else and breaks down frame by frame the same way. **Strokes reach a
 render that is already running**, like Live and the dials do. **Ctrl+Z** undoes, and because undo steps whole
