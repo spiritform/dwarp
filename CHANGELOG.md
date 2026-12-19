@@ -4,6 +4,11 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **auto crossfade says what it is waiting for.** Pressing it with no render running *arms* the
+  cross rather than performing it — the fader is walked against the render's own frame counter,
+  and off-air there are no frames to walk. But the button lit up and still read "auto crossfade",
+  so it looked switched on and broken. It now reads **crossfades on render** while armed, and
+  **crossfading…** while it is actually moving.
 - **A pass you have set gets a tab on the stage, before you render.** The control tabs came only
   from what a run had already written, so setting depth or canny and then looking for it found
   nothing — you had to render to see what the net would be given. A pass that is set but that no

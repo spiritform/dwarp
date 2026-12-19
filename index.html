@@ -2471,8 +2471,9 @@ function paintFader(x) {
   });
 }
 // Start the fader moving to a deck. It never jumps: the whole point of a crossfade is the journey,
-// and the journey is the same length either way -- walked against the render's frames while one is
-// running, and against the clock when none is, so you can set one up and watch what it will do.
+// and the journey is walked against the RENDER'S frames. Off-air there are no frames to walk, so
+// the cross is armed and waits for one -- it does not creep along on a wall clock, and the button
+// says "crossfades on render" rather than sitting there lit and apparently stuck.
 // A cross that has a target but no cue is ARMED: it has not started, and the render will start it.
 function armed(d) { return d.to >= 0 && !d.cue; }
 function cueDeck(to) {
@@ -2562,7 +2563,8 @@ function renderStyleRef() {
   box.querySelectorAll('.num').forEach(el => paintNum(el, gainOf(el.dataset.deck)));
   $('deckMix').value = d.x;
   paintFader(d.x);
-  $('deckGo').textContent = d.to >= 0 && !armed(d) ? 'crossfading\u2026' : 'auto crossfade';
+  $('deckGo').textContent = d.to < 0 ? 'auto crossfade'
+                          : armed(d) ? 'crossfades on render' : 'crossfading\u2026';
   $('deckGo').classList.toggle('on', d.to >= 0);
   // Nothing to cross to with one record on: the row stands down rather than offering a dead button
   $('deckBar').hidden = !(deckL() && deckR());
