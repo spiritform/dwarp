@@ -68,6 +68,10 @@
   //             bristle brush wants to follow; a blade does not -- a held knife meets the paint
   //             at the attitude your wrist is at, and the same attitude all the way round a curve
   //   tilt      that angle, in degrees
+  // A dial is [key, label, min, max, step] and may carry a sixth number, the CURVE of its travel.
+  // Above 1 the low end gets more of the slider: for anything whose effect is all spent in the
+  // first fifth of its range -- a bleed, a blur -- that is the difference between a dial and a
+  // switch. The value is unchanged by it; only how far the thumb moves to reach it.
   //   bite      how hard pressure drives the load. The alpha laid is flow * pressure^bite, so 1 is
   //             proportional and higher means a light hand stays light while a leaning one piles
   //             it on -- the whole RANGE of the stroke, not its top end, which is always flow
@@ -112,10 +116,10 @@
       // got. The wetness is untouched (bleed, run, rim, the drying), and Load takes it back down
       // to a wash. Light pressure is still a wash either way -- that is what pressure is for.
       { k: 'water', label: 'water',
-        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.26, mix: 0.22, drag: 0.35,
+        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.16, mix: 0.22, drag: 0.35,
                grain: 0.18, spacing: 0.060, speedW: 0.10,
-               wet: 1, spread: 1.7, dryRate: 0.984, run: 0.35, rim: 0.55 },
-        dials: [['spread', 'Bleed', 0, 4, 0.05], ['run', 'Drip', 0, 2.5, 0.05],
+               wet: 1, spread: 1.1, dryRate: 0.984, run: 0.25, rim: 0.55 },
+        dials: [['spread', 'Bleed', 0, 4, 0.05, 2], ['run', 'Drip', 0, 2.5, 0.05],
                 ['flow', 'Load', 0.05, 1, 0.01]] },
       // Ink in water. Almost nothing is laid down and what is goes on being stirred: it blooms
       // outward, and a curl-noise field drags it into the tendrils that make it read as water
@@ -124,10 +128,10 @@
       // light pass is still a breath of ink in water and a leaning one goes down black and thick.
       // Both ends had been crushed into the same thin wash by a flow of 0.16.
       { k: 'ink', label: 'ink',
-        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.50, mix: 0.20, drag: 0.25,
+        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.30, mix: 0.20, drag: 0.25,
                grain: 0.10, spacing: 0.080, speedW: 0.05, bite: 1.5,
                wet: 1, spread: 2.4, dryRate: 0.995, run: 0.05, rim: 0.10, curl: 3.2, swirl: 1 },
-        dials: [['curl', 'Billow', 0, 8, 0.1], ['spread', 'Bloom', 0, 5, 0.05],
+        dials: [['curl', 'Billow', 0, 8, 0.1], ['spread', 'Bloom', 0, 5, 0.05, 2],
                 ['flow', 'Load', 0.05, 1, 0.01]] },
       // A palette knife: a hard straight blade that carries very little paint and moves a lot.
       // HELD, not steered. Turning the blade to follow the stroke is what a bristle brush does,
@@ -181,10 +185,10 @@
       // stays where it is and its colour runs off the bottom of it. This is how you get a drip in
       // the colour of a stroke you made an hour ago.
       { k: 'drip', label: 'drip',
-        set: { hard: 0.10, flow: 0.85, mix: 1, smudge: 1, drag: 0, warp: 0, soften: 0,
+        set: { hard: 0.10, flow: 0.50, mix: 1, smudge: 1, drag: 0, warp: 0, soften: 0,
                grain: 0, spacing: 0.090, speedW: 0,
-               wet: 1, spread: 0.9, dryRate: 0.992, run: 1.10, rim: 0.15 },
-        dials: [['run', 'Drip', 0, 2.5, 0.05], ['spread', 'Bleed', 0, 3, 0.05]] },
+               wet: 1, spread: 0.9, dryRate: 0.992, run: 1.60, rim: 0.15 },
+        dials: [['run', 'Drip', 0, 2.5, 0.05], ['spread', 'Bleed', 0, 3, 0.05, 2]] },
       { k: 'blur', label: 'blur',
         set: { hard: 0.10, flow: 0.50, drag: 0, warp: 0, soften: 2.5, spacing: 0.120 },
         dials: [['soften', 'Amount', 0.5, 10, 0.1], ['flow', 'Strength', 0.05, 1, 0.01]] },
@@ -328,6 +332,7 @@ uniform float u_rim;
 uniform float u_curl;
 uniform float u_swirl;
 uniform float u_time;
+uniform float u_wet;
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
@@ -347,33 +352,55 @@ vec2 curlAt(vec2 p) {
 void main() {
   vec2 t = u_texel * u_spread;
   vec2 cell = floor(gl_FragCoord.xy * 0.5);
-  // The buffer counts rows UP, so gathering from ABOVE in the picture is +y here: that is what
-  // carries paint downhill.
-  vec2 w = vec2(hash(cell) - 0.5, (hash(cell + 7.3) - 0.5) * 0.5 + u_run) * t * 2.0;
+  vec2 w = vec2(hash(cell) - 0.5, (hash(cell + 7.3) - 0.5) * 0.5) * t * 2.0;
   if (u_curl > 0.0) {
     vec2 f = gl_FragCoord.xy * u_swirl * 0.016 + vec2(u_time * 0.05, u_time * 0.03);
     w += (curlAt(f) + curlAt(f * 2.7) * 0.5) * t * u_curl * 3.0;
   }
-  // GRAVITY. Run used to be a nudge on one of five taps, with the other four an even cross -- so
-  // however far you pushed it the blot stayed a blot, just a lopsided one. A drip is two things
-  // the cross cannot be: it only goes DOWN (sideways creep and any climbing back up are squeezed
-  // out as it runs), and it is not a sheet -- neighbouring columns run at different speeds, and
-  // that difference IS the finger. So the pull is drawn per column, and the fast ones reach
-  // further up for their paint, which is what makes one run ahead of the next and tail off.
-  // At u_run 0 every weight falls back to the even cross this replaced.
-  float lane = hash(vec2(floor(gl_FragCoord.x / 3.0), 17.0));
-  float g = u_run * (0.25 + 1.5 * lane * lane);
-  float side = 0.15 / (1.0 + 4.0 * g);
-  float below = 0.15 / (1.0 + 8.0 * g);
-  float above = 0.60 - 2.0 * side - below;        // the weights still sum to one: paint is moved, not made
-  float reach = 1.0 + 5.0 * g;
+  // THE BLEED: even in every direction, because that is what a bleed is. Gravity used to be
+  // folded in here as a lean on these weights, and that was the mistake -- a weighted gather
+  // TRANSPORTS the whole field, so a blot under the brush did not run, it travelled, and left
+  // nothing where the brush was. It looked like paint falling in front of the canvas rather than
+  // running down it. Gravity is a separate thing below, and it is a flux, not a lean.
   vec4 c = texture(u_src, v_uv + w) * 0.40
-         + texture(u_src, v_uv + vec2(t.x, 0.0)) * side
-         + texture(u_src, v_uv - vec2(t.x, 0.0)) * side
-         + texture(u_src, v_uv + vec2(0.0, t.y * reach)) * above
-         + texture(u_src, v_uv - vec2(0.0, t.y)) * below;
+         + texture(u_src, v_uv + vec2(t.x, 0.0)) * 0.15
+         + texture(u_src, v_uv - vec2(t.x, 0.0)) * 0.15
+         + texture(u_src, v_uv + vec2(0.0, t.y)) * 0.15
+         + texture(u_src, v_uv - vec2(0.0, t.y)) * 0.15;
+  // GRAVITY -- watercolour on a canvas someone has tilted. Paper HOLDS paint: only what it cannot
+  // hold is free to go, and that is the whole difference between a run and a landslide. So this
+  // moves the excess over HOLD and nothing else, down two pixels a tick:
+  //   the source keeps its mark   it sheds only its surplus, and a stain stays where the brush was
+  //   a run leaves a trail        every pixel it crosses keeps HOLD's worth on the way past
+  //   it has to build first       below HOLD nothing moves at all, so paint pools under a brush
+  //                               held still and only goes once there is enough of it -- which is
+  //                               the "eventually" of a drip, with no timer anywhere
+  //   it is not a sheet           the rate is drawn per 6 px column, so neighbours run at
+  //                               different speeds and one gets ahead: that difference is a finger
+  //   it arrests as it dries      (u_wet) fastest as it lands, stopping as the water goes
+  // What leaves me is exactly what arrives below me -- same column, same rate -- so the paint is
+  // moved and never made. The buffer counts rows up, so +y is ABOVE in the picture.
+  if (u_run > 0.0) {
+    const float HOLD = 0.30;
+    vec4 up = texture(u_src, v_uv + u_texel * vec2(0.0, 2.0));
+    vec4 me = texture(u_src, v_uv);
+    float lane = hash(vec2(floor(gl_FragCoord.x / 6.0), 17.0));
+    float rate = min(0.45, u_run * (0.30 + 1.2 * lane * lane) * 0.06 * (0.2 + 0.8 * u_wet));
+    float gain = max(0.0, up.a - HOLD) * rate;
+    float shed = max(0.0, me.a - HOLD) * rate;
+    c += up * (gain / max(up.a, 0.002)) - me * (shed / max(me.a, 0.002));
+  }
   c *= u_dry;
-  if (u_rim > 0.0 && c.a > 0.004) c *= 1.0 + u_rim * (1.0 - smoothstep(0.0, 0.45, c.a));
+  // THE RIM: the dark edge watercolour leaves, where pigment piles up as the water evaporates
+  // inward. The buffer is premultiplied, so scaling all four channels together means "more
+  // pigment, the same colour" -- but only while nothing clips. Unclamped it did not darken a
+  // yellow, it turned it orange: red reached 1 and stopped there while green and alpha carried
+  // on, and the colour divided back out of a premultiplied pixel is rgb/a. So the boost is held
+  // to what keeps the pixel inside opaque, where every channel still rises together.
+  if (u_rim > 0.0 && c.a > 0.004) {
+    float k = 1.0 + u_rim * (1.0 - smoothstep(0.0, 0.45, c.a));
+    c *= min(k, 1.0 / max(c.a, 0.004));
+  }
   o_col = clamp(c, 0.0, 1.0);
 }`;
 
@@ -392,7 +419,7 @@ void main() { o_col = texture(u_src, v_uv); }`;
   var paintTex = null, paintFbo = null, underTex = null, underFbo = null;
   var progWet = null;
   var wetTex = null, wetFbo = null, wet2Tex = null, wet2Fbo = null;
-  var wetOn = false, wetLife = 0, wetB = null, raf = 0, wetAt = 0;
+  var wetOn = false, wetLife = 0, wetFull = 1, wetB = null, raf = 0, wetAt = 0;
   var inst = new Float32Array(0), instN = 0, instCap = 0;
   var undos = [], redos = [], SNAP_MAX = 14;    // whole-buffer snapshots, as textures
   var marks = 0;                                // has anything been drawn at all
@@ -547,12 +574,19 @@ void main() { o_col = texture(u_src, v_uv); }`;
     gl.uniform1f(u('u_flip'), 0);
     gl.uniform2f(u('u_texel'), 1 / W, 1 / H);
     gl.uniform1f(u('u_spread'), B.spread);
-    gl.uniform1f(u('u_dry'), B.dryRate);
+    // Drying takes the water, not the pigment. dryRate sets how LONG the paint stays live, and it
+    // was also deciding how much of it survived: at water's 0.984 over its own wet life a stroke
+    // was multiplied down to a TENTH of itself before it was ever baked into the picture. That is
+    // most of why a wet style could not be the colour you picked, and why a pool under the brush
+    // faded to nothing while its run was still going. The timing is unchanged; what is left when
+    // it has dried is now a fixed share, and the loads below are set against that share.
+    gl.uniform1f(u('u_dry'), Math.pow(0.35, 1 / Math.max(1, wetFull)));
     gl.uniform1f(u('u_run'), B.run);
     gl.uniform1f(u('u_rim'), B.rim);
     gl.uniform1f(u('u_curl'), B.curl || 0);
     gl.uniform1f(u('u_swirl'), B.swirl || 1);
     gl.uniform1f(u('u_time'), (performance.now() - wetAt) / 1000);
+    gl.uniform1f(u('u_wet'), Math.max(0, Math.min(1, wetLife / (wetFull || 1))));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, wetTex);
     gl.uniform1i(u('u_src'), 0);
@@ -589,7 +623,10 @@ void main() { o_col = texture(u_src, v_uv); }`;
     // Long enough for a tenth of it to be left, worked out from the drying rate itself rather
     // than being a second number that can disagree with the first.
     var dr = Math.min(0.9995, Math.max(0.5, B.dryRate));
-    wetLife = Math.min(520, Math.max(40, Math.round(Math.log(0.1) / Math.log(dr))));
+    // Drip is how much water went down with the stroke, so it buys drying time as well as pull:
+    // a loaded brush is still moving long after a damp one has set.
+    wetLife = Math.min(900, Math.max(40, Math.round(Math.log(0.1) / Math.log(dr) * (1 + 0.8 * (B.run || 0)))));
+    wetFull = wetLife;
     if (!raf) raf = requestAnimationFrame(tick);
   }
 

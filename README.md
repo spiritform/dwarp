@@ -172,9 +172,12 @@ A stamp can be stretched and turned, which is what lets a brush be something oth
 **Paint mixes.** A brush picks up the colour it is dragged through and carries it forward, read from behind the
 stamp, which is what makes a smear a smear rather than a tint.
 
-**Gravity is real.** **Drip**, on water and on the smear tool's drip, gathers paint from above rather than
-nudging an even spread — and it does it column by column, at speeds that differ, so the wet edge breaks into
-fingers that run ahead of each other and tail off. Turned off it is the plain even bleed it always was.
+**Gravity is real — watercolour on a slanted canvas.** **Drip**, on water and on the smear tool's drip, is
+how much water went down with the stroke: it gathers paint from above rather than nudging an even spread,
+column by column at speeds that differ, so the wet edge breaks into fingers that run ahead of each other. A
+wetter stroke also stays live longer, and the run **arrests as it dries** — fastest the moment it lands,
+stopping as the water goes, which is where a run gets its tapered tail. Turned off it is the plain even
+bleed it always was.
 
 **Two of them stay wet.** **water** and **ink** land in a layer of their own that goes on moving after you
 lift. Watercolour creeps into the paper, runs downhill and dries with the dark ring at its edge; ink blooms and

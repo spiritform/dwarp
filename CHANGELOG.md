@@ -25,6 +25,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   showed another — and the render used the run's drawing while you looked at yours. The canvas is now made to
   match what you loaded (Ctrl+Z puts yours back), and a run whose files have been swept is drawn again from its
   strokes and written out afresh.
+- **Bloom and Bleed stop doing everything in the first centimetre.** They went from nothing to a
+  cloud inside the bottom fifth of their travel and then had four more units to give you nothing new
+  — a slider that behaves like a switch with a long tail. A dial can now declare the **curve** of its
+  travel, and those three take it: the thumb has further to move at the bottom and less at the top.
+  The number under the label is unchanged by this. It is still the engine's own parameter, and still
+  what gets stored; only the distance your hand moves to reach it is different.
 - **Ink is much thicker when you lean on it**, and the hand now decides how much arrives: alpha is
   `flow × pressure^bite`, a new engine parameter, and ink's **bite** of 1.5 keeps a light pass as a breath of
   ink in water while a firm one goes down black. Its load went from 0.16 to 0.50 — at 0.16, with Bloom
@@ -42,6 +48,42 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   direction, because the corner sweeps through paint the last stamp did not cover. It now keeps one **Angle**
   (a dial, 0–180°) for the whole stroke, so a curve comes out the way a calligraphy nib draws one — fat
   across the blade, thin along it. What it *drags* still follows your hand; that is the hand, not the blade.
+- **Watercolour's dark edge stopped changing colour.** The rim is pigment piling up at the perimeter
+  as the water evaporates inward, and it is meant to *darken* a colour, not replace it. The buffer is
+  premultiplied, so scaling every channel together should mean "more pigment, same colour" — but the
+  boost could push a channel past 1, and clipping catches them at different times. A yellow lost its
+  red first and came out orange. The boost is now held to what keeps the pixel inside opaque.
+- **Gravity is a flux now, not a lean on the bleed — and drying stopped eating the paint.** Two
+  deeper things, both of which made wet paint read as *falling in front of the canvas* rather than
+  running down it.
+  A weighted gather **transports the whole field**: biasing those five taps downward did not make a
+  blot run, it made it travel, so holding the brush in one place left no colour where the cursor was.
+  Gravity is separate from the bleed now and works the way paper does — it moves only the paint the
+  paper **cannot hold**. The source keeps its mark because it sheds only its surplus, a run leaves a
+  trail because every pixel it crosses keeps its share on the way past, and nothing moves at all
+  below the holding threshold, so paint pools under a held brush and goes only once there is enough
+  of it. That last part is the "eventually" of a drip, with no timer anywhere.
+  And **drying was taking the pigment with the water**: `dryRate` sets how long paint stays live, but
+  it was also multiplying it down to a *tenth* of itself before it was ever baked into the picture.
+  That is most of why no wet style could be the colour you picked. Drying now leaves a fixed share
+  behind, and water, ink and drip have their loads set against it.
+- **Only a bead runs, and Bleed is no longer secretly the drip's stride.** Two more things were making
+  paint *fall* instead of pooling under the brush. Every wet pixel was pulled down at the same rate
+  whatever was in it, so a thin stain slid as eagerly as a pool and holding the brush still sent the
+  whole mark travelling; gravity is now gated on how much paint is actually above each pixel, which
+  also gives the "eventually" for free — hold the brush, the paint builds past the bead, it goes, the
+  pool thins and it stops. And the downward step was measured in units of **Bleed**, so a wide bleed
+  threw paint a long way per tick and a Bleed of 0 could not drip at all however wet it was. Gravity
+  has its own stride now, in pixels. Water's Bleed also starts at 1.1 rather than 1.7.
+- **Drip is how wet the stroke is — watercolour on a slanted canvas.** The first pass at gravity was
+  calibrated as if every setting meant a downpour: at water's own default a column took half its paint
+  from four texels above, and the 3 px lanes made a comb, so it read as *rain* rather than as paint
+  sagging. Three things fixed it. The lanes are 6 px and the whole pull is halved, so the bottom of
+  the dial is a lean and only the top is a torrent. The run now **arrests as the paint dries** — a
+  slanted canvas slides fastest the moment it lands and stops as the water goes, which is where a run
+  gets its tapered tail; holding the pull constant for the whole wet life was most of the rain. And
+  Drip buys **drying time** as well as pull, because that is what it now means: how much water went
+  down with the stroke. A loaded brush is still moving long after a damp one has set.
 - **Run is now Drip, and it drips.** It was a nudge on one of five samples while the other four stayed an even
   cross, so however far you pushed it a blot stayed a blot — just a lopsided one. Gravity now squeezes out the
   sideways creep and any climbing back up, and the pull is drawn **per column**: neighbouring columns run at

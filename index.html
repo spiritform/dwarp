@@ -82,16 +82,20 @@
      cost the only thing that mattered: with the card at #222227 the rows and slots sitting on it at
      #25242b stopped reading as controls at all. The panel is flat; the fills do the talking. */
   .card-head { display: flex; align-items: center; gap: 7px; padding: 11px 12px; cursor: pointer; user-select: none; }
-  .card-head .title { color: #a9a7b1; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; }
+  /* The header reads at full strength all the time. It was two steps down (#a9a7b1 / #9a98a3)
+     and lifted to --text on hover, which made every card look asleep until the pointer was over
+     it -- and a card's name is the one thing in the panel you navigate by. Hover still answers,
+     one step ABOVE the resting colour rather than up to it. */
+  .card-head .title { color: var(--text); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; }
   .card-head .sum { margin-left: auto; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap;
                    min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; }   /* too long: … not past the card */
   /* The arrow leads the header rather than trailing it: a disclosure mark belongs where the
      eye starts, and a column of them down the left edge reads as a list of things that open.
      Moved with flex order rather than in the markup, so the clip card -- whose header is built
      at runtime -- gets it too without a second copy of the rule. */
-  .card-head .chev { order: -1; color: #9a98a3; font-size: 15px; line-height: 1;
+  .card-head .chev { order: -1; color: var(--text); font-size: 15px; line-height: 1;
                      transition: transform .15s; width: 12px; text-align: center; }
-  .card-head:hover .chev, .card-head:hover .title { color: var(--text); }
+  .card-head:hover .chev, .card-head:hover .title { color: #fff; }
   .card.collapsed .chev { transform: rotate(-90deg); }
   .card-body { padding: 0 12px 4px; }
   /* A card's bottom padding is 4px because nearly everything in one is a slider, and a slider
@@ -4275,6 +4279,19 @@ function dialsNow(tool, style) {
   return (d.dials || {})[`${t}:${style || styleNow(t)}`] || {};
 }
 function dialRead(v, step) { return step >= 1 ? String(Math.round(v)) : (+v).toFixed(2); }
+// A curved dial. Some of these are all spent in the first fifth of their range -- Bloom goes from
+// nothing to a cloud between 0 and 0.4 and then has four more to give you nothing new -- and a
+// slider like that is a switch with a long tail. The curve spreads the TRAVEL, not the value: the
+// number under the label is still the engine's own parameter and still what gets stored, the thumb
+// just has further to move at the bottom and less at the top.
+function dialVal(pos, min, max, curve, step) {
+  const v = min + (max - min) * Math.pow(Math.max(0, Math.min(1, pos)), curve);
+  return +(Math.round(v / step) * step).toFixed(4);
+}
+function dialPos(v, min, max, curve) {
+  const t = (v - min) / ((max - min) || 1);
+  return Math.pow(Math.max(0, Math.min(1, t)), 1 / curve).toFixed(4);
+}
 // The box the strokes are written at -- the render's own, so a brush is the same width in the file
 // as it looked on the stage.
 function drawBox() {
@@ -4745,11 +4762,16 @@ function renderDraw() {
     `<button data-s="${st.k}" class="${st.k === sk ? 'on' : ''}">${st.label}</button>`).join('');
   const picked = sl.filter(st => st.k === sk)[0];
   const set = dialsNow(d.tool, sk), base = window.Paint ? Paint.spec(d.tool, sk) : {};
-  $('drawDials').innerHTML = (picked ? picked.dials : []).map(([k, label, min, max, step]) => {
+  $('drawDials').innerHTML = (picked ? picked.dials : []).map(([k, label, min, max, step, curve]) => {
     const v = set[k] != null ? set[k] : base[k];
-    return `<div class="slider" style="margin-top:10px"><div class="slider-head"><b>${label}</b>`
-         + `<span data-dv="${k}">${dialRead(v, step)}</span></div>`
-         + `<input type="range" data-dial="${k}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`;
+    const head = `<div class="slider" style="margin-top:10px"><div class="slider-head"><b>${label}</b>`
+               + `<span data-dv="${k}">${dialRead(v, step)}</span></div>`;
+    // A curved one runs 0..1 and carries its real bounds along, because the track is a position
+    // and the value is worked out from it.
+    return head + (curve
+      ? `<input type="range" data-dial="${k}" data-curve="${curve}" data-min="${min}" data-max="${max}"`
+        + ` data-step="${step}" min="0" max="1" step="0.001" value="${dialPos(v, min, max, curve)}"></div>`
+      : `<input type="range" data-dial="${k}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`);
   }).join('');
   // An eraser takes paint away and a smear only moves what is there: neither has a colour, and
   // a row of swatches that does nothing is a row of swatches you try.
@@ -4840,10 +4862,14 @@ $('drawStyle').onclick = e => {
 $('drawDials').addEventListener('input', e => {
   const k = e.target.dataset.dial; if (!k) return;
   const d = drawState(), key = `${d.tool}:${styleNow()}`;
+  const curve = +e.target.dataset.curve || 0;
+  const step = curve ? +e.target.dataset.step : +e.target.step;
+  const v = curve ? dialVal(+e.target.value, +e.target.dataset.min, +e.target.dataset.max, curve, step)
+                  : +e.target.value;
   d.dials ||= {};
-  (d.dials[key] ||= {})[k] = +e.target.value;
+  (d.dials[key] ||= {})[k] = v;
   const out = $('drawDials').querySelector(`[data-dv="${k}"]`);
-  if (out) out.textContent = dialRead(+e.target.value, +e.target.step);
+  if (out) out.textContent = dialRead(v, step);
   save();
 });
 $('drawTool').onclick = e => {
