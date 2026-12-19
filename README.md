@@ -187,6 +187,17 @@ checkpoint** if you are not already on a fast model (6 steps, CFG 1.5 — a 20-s
 turn of the loop a wait), and it adds a **ControlNet edge at 60% hold**, because a drawing is lines and edge is
 the net that reads lines. Held rather than full, so the picture follows what you drew without tracing it.
 
+**Set Render to *on lift* and you stop pressing Frame.** One goes off by itself a beat after you put
+the brush down, so the canvas answers back while you work rather than when you ask. The beat is the
+drawing being saved — the two pictures a stroke is written as are what the stack is flattened from, so
+the render cannot go any earlier without answering the stroke before last. Paint through one and nothing
+stacks up: the ask is held and spent when that render lands, so you get one frame at the end of it
+instead of a queue. Recording a timelapse switches it off for the duration, and **manual** is the way
+back.
+
+**save**, next to **clear**, writes the drawing out as a PNG at the render's size — ground and paint composited,
+the picture the left square is showing. (The right square, the render, has had its own download on hover all along.)
+
 **Record it, and the recording is the clip.** **record** captures the canvas as you paint — the frame
 with your strokes over it — and writes it to `inputs/` as an mp4, loaded as the source. It is not a
 second kind of render: a timelapse of your hand is footage, and footage is what DWARP already eats, so

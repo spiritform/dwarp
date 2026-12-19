@@ -2,6 +2,22 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-19
+
+- **✕ can delete a run from disk.** A new switch in **Settings → Removing a run**. Left alone, ✕ does what it
+  always did — takes the run off the strip and leaves every file in `renders/`. Turned on, it deletes the run's
+  folder for good, and the card asks **delete?** instead of **remove?** so the two are never confused. The All
+  runs window can still do either, whichever way the switch is set.
+- **A drawing can be saved.** **save** sits beside **clear** in the Draw card and writes the canvas out as a PNG at
+  the render's size — the ground and your paint composited, which is what you are looking at. Built from the
+  paint buffer rather than from the square on screen, so it is the render's pixels and not the pane's blown up.
+
+- **Auto-render on lift.** The Draw card has a **Render** switch: *manual*, or **on lift**. Set to on
+  lift, a **Frame** fires by itself a beat after you stop painting — draw, look, draw again, without
+  reaching for a button. The beat is the drawing's own save, because the two pictures a stroke is
+  written as are what the render starts from. Painting through a render queues nothing: the ask waits
+  and is spent when that render lands. A timelapse recording switches it off while it records.
+
 ## 2026-12-18
 
 - **auto crossfade says what it is waiting for.** Pressing it with no render running *arms* the

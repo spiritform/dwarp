@@ -1692,6 +1692,7 @@
       <button data-d="0">off</button>
       <button data-d="1">canvas</button>
       <button data-a="clear" id="drawClear" hidden>clear</button>
+      <button data-a="save" id="drawKeep" hidden>save</button>
     </div>
     <div id="drawTools" hidden>
       <!-- no header: four tools with their names on them say what they are -->
@@ -1714,6 +1715,13 @@
       <div class="slider" id="drawDenRow" style="margin-top:12px">
         <div class="slider-head"><b id="drawDenName">Denoise</b><span id="drawDenV"></span></div>
         <input type="range" id="drawDen" min="0" max="1" step="0.01">
+      </div>
+      <!-- Paint and the frame follows. It sits with Denoise because this is only ever pressing
+           Frame for you, and Denoise is the dial that decides what that Frame does. -->
+      <div class="sublabel" style="margin-top:12px">Render</div>
+      <div class="seg" id="drawAuto" style="grid-template-columns:1fr 1fr;margin-top:8px">
+        <button data-auto="0">manual</button>
+        <button data-auto="1">on lift</button>
       </div>
       <!-- Record the drawing happening, and the recording becomes the clip. Not a second kind of
            render: a timelapse of your hand is footage, and footage is what DWARP already eats. -->
@@ -4235,6 +4243,7 @@ function drawState() {
   d.custom ??= '#ff6ec7';
   d.press ??= 0.7;                             // how much of the hand reaches the brush
   d.recSpeed ??= 4;                            // how far a timelapse is wound forward
+  d.auto ??= false;                            // a Frame of its own, a beat after the brush settles
   d.style ||= {};                              // the style picked under each tool
   d.dials ||= {};                              // and where that style's own dials have been put
   d.sizes ||= {};
@@ -4389,7 +4398,7 @@ function paintCanvas() {
   // finished. The engine says when it has stopped, and that is when it gets saved.
   if (!paintHooked) {
     paintHooked = true;
-    Paint.onSettled(() => { drawState().strokes = Paint.log(); paintSums(); pushDraw(true); });
+    Paint.onSettled(() => { drawState().strokes = Paint.log(); paintSums(); pushDraw(true, true); });
   }
   drawRestore();
   Paint.present();
@@ -4612,7 +4621,7 @@ function armPaint(cv) {
     if (d.tool === 'fill') {                   // the bucket is a click, not a drag
       Paint.fill(p[0], p[1], d.colour);
       d.strokes = Paint.log();
-      paintSums(); save(); pushDraw();
+      paintSums(); save(); pushDraw(false, true);
       return;
     }
     drawing = true;
@@ -4630,20 +4639,22 @@ function armPaint(cv) {
     drawing = false;
     Paint.up();
     drawState().strokes = Paint.log();
-    paintSums(); save(); pushDraw();
+    paintSums(); save(); pushDraw(false, true);
   };
   cv.addEventListener('pointerup', done);
   cv.addEventListener('pointercancel', done);
 }
 // Written as WebP, which is a quarter of the PNG and encodes in a blink -- this happens every time
 // you lift the brush, and a render that is running reads it on the next frame.
-var drawTimer = null, drawBusy = false;
-function pushDraw(now) {
+var drawTimer = null, drawBusy = false, autoWant = false;
+function pushDraw(now, mark) {
+  if (mark) autoWant = true;        // a stroke, not an undo or a run's settings being put back
   clearTimeout(drawTimer);
   drawTimer = setTimeout(async () => {
     if (drawBusy) return void pushDraw();                // one in flight: the next one is the one that counts
     const d = drawState();
     if (!d.strokes.length) {
+      autoWant = false;                                  // a canvas cleared is nothing to answer
       d.path = d.matte = ''; pushLayers(); needPlate(); save(); return;
     }
     drawBusy = true;
@@ -4657,6 +4668,7 @@ function pushDraw(now) {
       d.path = paint.path; d.matte = matte.path;
       pushLayers();                                      // LIVE: onto the frames still to come
       needPlate(); save();
+      if (autoWant) { autoWant = false; autoFrame(); }    // the drawing is on disk: now it can render
     } catch (err) {
       setStatus('could not save the drawing: ' + err.message, 'bad');
     } finally {
@@ -4664,14 +4676,32 @@ function pushDraw(now) {
     }
   }, now ? 0 : 300);
 }
+// ------------------------------------------------------------------ auto-render on lift
+// With Render set to "on lift" a Frame goes off by itself a beat after you stop painting. The beat
+// is not a timer of its own: it is pushDraw's own 300 ms of quiet plus the two webps being written,
+// and it has to be that way round -- the files are what the stack is flattened from, so firing any
+// earlier would answer the stroke before last. Nothing is queued while something is already
+// running; the ask is remembered and spent when that job lands, so painting through a render gets
+// you one frame at the end of it rather than a pile of them.
+var autoPend = false;
+function autoFrame() {
+  const d = drawState();
+  if (!d.auto || !drawOn() || rec) return;               // not while a timelapse is being recorded
+  if (!state.clip && !state.t2v) return;                 // nothing to render from: say nothing
+  if (state.i2v && !state.image) return;
+  if (rendering()) { autoPend = true; return; }
+  autoPend = false;
+  startJob('frame');
+}
 function renderDraw() {
   const on = drawOn(), d = drawState();
   $('drawBox').hidden = isH3() || adOn();
   [...$('drawOn').children].forEach(b =>
     b.classList.toggle('on', b.dataset.d != null && (b.dataset.d === '1') === !!d.on));
-  $('drawClear').hidden = !d.on;
-  $('drawOn').style.gridTemplateColumns = d.on ? '1fr 1fr 1fr' : '1fr 1fr';
+  $('drawClear').hidden = $('drawKeep').hidden = !d.on;
+  $('drawOn').style.gridTemplateColumns = d.on ? '1fr 1fr 1fr 1fr' : '1fr 1fr';
   $('drawTools').hidden = !d.on;
+  [...$('drawAuto').children].forEach(b => b.classList.toggle('on', (b.dataset.auto === '1') === !!d.auto));
   $('drawTool').innerHTML = DRAW_TOOLS.map(([k, label, icon]) =>
     `<button data-t="${k}" class="${d.tool === k ? 'on' : ''}">${icon}</button>`).join('');
   // The styles of that tool, and whatever dials the chosen one brings with it. A dial is one of
@@ -4823,6 +4853,11 @@ $('drawRecSpeed').onclick = e => {
   const v = e.target.dataset.rs; if (!v) return;
   drawState().recSpeed = +v; renderDraw(); save();
 };
+$('drawAuto').onclick = e => {
+  const v = e.target.dataset.auto; if (v == null) return;
+  drawState().auto = v === '1';
+  renderDraw(); paintSums(); save();
+};
 $('drawPress').oninput = e => {
   drawState().press = +e.target.value;
   $('drawPressV').textContent = (+e.target.value).toFixed(2); save();
@@ -4834,11 +4869,45 @@ $('drawPress').oninput = e => {
 // them already, and a button for each was two thirds of a row of the card.
 function drawAct(a) {
   if (!window.Paint || !Paint.ready()) return;
+  if (a === 'save') return void saveDrawing();
   if (a === 'clear') Paint.clear();
   else if (a === 'redo') { if (!Paint.redo()) return; }
   else if (!Paint.undo()) return;
   drawState().strokes = Paint.log();
   renderDraw(); paintSums(); pushDraw(true); save();
+}
+// The drawing, kept as a picture -- the same thing the OUT square's download does for a render.
+// What comes out is what the left square shows, ground and paint together, which is why it is not
+// simply the paint layer: a drawing read on its own is strokes floating on nothing.
+// It is built from pair() rather than from the canvas on screen, because that canvas is a SCALED
+// view -- grabbing it would save the pane's pixels blown up to the render's size. pair() hands
+// back the buffer itself, paint and matte apart (the paint comes back opaque, with the alpha in
+// the matte), so the first thing to do is put the alpha back on.
+function saveDrawing() {
+  if (!window.Paint || !Paint.ready()) return;
+  const made = Paint.pair();
+  if (!made) return setStatus('the canvas is not open', 'bad');
+  const [pc, mc] = made, w = pc.width, h = pc.height;
+  const pg = pc.getContext('2d'), pi = pg.getImageData(0, 0, w, h);
+  const mi = mc.getContext('2d').getImageData(0, 0, w, h);
+  for (let i = 0; i < pi.data.length; i += 4) pi.data[i + 3] = mi.data[i];
+  pg.putImageData(pi, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const g = out.getContext('2d'), im = $('drawSrc');
+  g.fillStyle = DRAW_GROUND; g.fillRect(0, 0, w, h);          // the sheet, where nothing is loaded
+  if (im && im.naturalWidth && !im.hidden) g.drawImage(im, 0, 0, w, h);
+  g.drawImage(pc, 0, 0);
+  out.toBlob(b => {
+    if (!b) return setStatus('could not save the drawing', 'bad');
+    const d = new Date(), two = v => String(v).padStart(2, '0');
+    const name = `dwarp_draw_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}`
+               + `-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.png`;
+    const url = URL.createObjectURL(b), a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setStatus(`saved ${name} · ${w}×${h}`, 'done');
+  }, 'image/png');
 }
 // Is the cursor somewhere that has words in it? Only there does ctrl+Z belong to the browser --
 // a slider or a switch has no undo of its own, and a range input KEEPS FOCUS after you drag it, so
@@ -7572,7 +7641,8 @@ function paintSums() {
   const set = (k, t) => { const el = $('sum_' + k); if (el) el.textContent = t; };
   set('prompt', state.keys.length && !isH3() ? `${state.keys.length + 1} keyframes` : '');
   set('mocap', mocapTakes().length ? `${mocapTakes().length} take${mocapTakes().length > 1 ? 's' : ''}` : '');
-  set('draw', drawOn() ? (drawState().strokes.length ? `${drawState().strokes.length} strokes` : 'canvas') : '');
+  set('draw', drawOn() ? [drawState().strokes.length ? `${drawState().strokes.length} strokes` : 'canvas',
+                          drawState().auto && 'on lift'].filter(Boolean).join(' · ') : '');
   set('model', isH3()
     ? [wf().label, h3Refs().filter(Boolean).length && `${h3Refs().filter(Boolean).length} ref`,
        comfyFast() && 'fast', comfyWrite() && writerName().toLowerCase(),
@@ -10372,8 +10442,16 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        drawing is simply the top of your stack: the flatten sees it, <b>Frame</b>, <b>Preview</b> and
        <b>Render</b> all start from it, and “use settings” brings it back with the run.</p>
     <p><b>While it renders.</b> A stack edit already lands on the frames still to come, so a stroke
-       made during a render shows up a frame or two later — draw into a clip as it paints. Nothing is
-       re-rendered behind your back: with nothing running, draw and then press Frame or Preview.</p>
+       made during a render shows up a frame or two later — draw into a clip as it paints. With
+       nothing running, draw and then press Frame or Preview.</p>
+    <p><b>save</b>, beside <b>clear</b>, keeps the drawing as a PNG at the render's size — the ground and your paint
+       together, which is what the left square shows. It is the drawing it saves, not the render: the right square has
+       its own download on hover.</p>
+    <p><b>Render: on lift.</b> Set it and you stop pressing Frame: one goes off by itself a beat after
+       you put the brush down, so the canvas answers back while you work. The beat is the drawing
+       being saved, which is also what the render starts from. Paint while one is going and nothing
+       stacks up — the next frame fires once that one lands. Recording a timelapse turns it off for
+       the duration, and <b>manual</b> is the old way back.</p>
     <p>The paint sits still while the footage moves under it, like a sticker on the lens. Carrying it
        along the optical flow, so a stroke sticks to the thing you painted on, is the obvious next
        thing and is not built yet.</p>`],
@@ -10470,6 +10548,10 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
     </table>
     <p>Removing from the strip only <b>hides</b> a run: its frames and mp4 stay in the <b>renders</b> folder. The run
        that is rendering can't be removed; the others can, any time.</p>
+    <p>Unless you say otherwise: <b>Settings → Removing a run</b> has a switch that makes ✕ <b>delete from disk</b>
+       instead. The card then asks <b>delete?</b> rather than <b>remove?</b>, and what goes is gone — useful when a
+       drawing session leaves you fifty frames you will never open again. <b>All runs</b> below can always do either,
+       whichever way the switch is set.</p>
     <h4>All runs</h4>
     <p>The grid button next to the folder (bottom right) opens every run on disk, hidden ones too (tagged <b>hidden</b>),
        newest first, with each one's size and the total. The run on the stage is outlined.</p>
@@ -10757,6 +10839,13 @@ async function paintSettings() {
         window). Live edits don't apply while it renders.</div>
     </div>
     <div class="setrow">
+      <h4>Removing a run</h4>
+      <label><input type="checkbox" id="setRmDisk" ${state.rmDisk ? 'checked' : ''}> ✕ deletes it from disk</label>
+      <div class="note">Normally <b>✕</b> on a run only takes it off the strip — the frames, the mp4 and the settings
+        stay in <b>renders/</b>, and the Runs window puts it back. With this on it deletes the run's folder for good.
+        It still asks first, and the Runs window (the grid icon under the stage) can always do either.</div>
+    </div>
+    <div class="setrow">
       <h4>VRAM ceiling</h4>
       <div class="row"><input type="number" id="setVram" min="0" max="128" step="0.1" value="${(vramCeiling() || 0).toFixed(1)}">
         <span class="note" style="margin:0">GB${GPU_TOTAL ? ` \u00b7 this card has ${GPU_TOTAL.toFixed(1)}` : ''} \u00b7 0 turns it off</span></div>
@@ -10781,6 +10870,10 @@ async function paintSettings() {
   };
   $('setClose').onclick = () => toggleSettings(false);
   $('setMotionCtx').onchange = e => { state.ad.context = e.target.checked; save(); setStatus(`smooth long clips ${state.ad.context ? 'on' : 'off'}`, 'done'); };
+  $('setRmDisk').onchange = e => {
+    state.rmDisk = e.target.checked; save(); armDelete(null);   // the armed ✕ is now asking something else
+    setStatus(state.rmDisk ? '✕ deletes a run from disk' : '✕ takes a run off the strip — the files stay', 'done');
+  };
   $('setVram').onchange = e => {
     const v = Math.max(0, Math.min(128, +e.target.value || 0));
     state.vram = v; save(); e.target.value = v.toFixed(1);
@@ -11123,16 +11216,18 @@ async function startJob(kind) {
         state.spf[built.job.family] = +(per / (built.size / MODES[built.job.family].ref_size) ** 2 / stepsF).toFixed(2); save(); updateEst();
       }
       setStatus(`${name} done · ${total} frames`, 'done'); setButtons(false);
+      if (autoPend) { autoPend = false; setTimeout(autoFrame, 0); }   // the brush moved while this ran
       // done: show the result on Output, unless another run was picked meanwhile
       const watching = snap.run_id && viewRun === snap.run_id;
       if (watching && (view === 'src' || view === 'mask' || view === 'shape')) view = 'out';
       await refreshRuns(); if (watching) showRun(snap.run_id);
     } else if (snap.state === 'failed') {
-      es.close(); setStatus(`${name} failed`, 'bad'); setButtons(false);
+      es.close(); autoPend = false; setStatus(`${name} failed`, 'bad'); setButtons(false);
       showError(snap.error || 'render failed', (snap.traceback || '') + '\n' + (snap.logs || []).slice(-25).join('\n'));
       refreshRuns();
     } else if (snap.state === 'cancelled') {
-      es.close(); setStatus(`${name} cancelled at frame ${snap.frame}`); setButtons(false); refreshRuns();
+      es.close(); autoPend = false;                     // cancelling means stop, including the next one
+      setStatus(`${name} cancelled at frame ${snap.frame}`); setButtons(false); refreshRuns();
     } else setStatus(text, 'live');
   };
   es.onerror = () => { /* EventSource retries on its own; state arrives on reconnect */ };
@@ -12632,7 +12727,7 @@ function runCard(r) {
   const thumb = r.frames ? `<img src="${thumbSrc(r)}" alt="" loading="lazy">` : '';
   const stamp = `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   return `<div class="run ${r.id === armedId ? 'armed' : ''} ${r.id === viewRun ? 'on' : ''} ${selected.has(r.id) ? 'sel' : ''} ${doomedIds.includes(r.id) ? 'doomed' : ''} ${removingIds.includes(r.id) ? 'removing' : ''}" data-id="${r.id}">
-      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf live</span>` : `<span class="num">#${r.id}</span><span class="xq">remove?</span><button class="x">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
+      <div class="thumb">${thumb}${live ? `<span class="badge">\u25cf live</span>` : `<span class="num">#${r.id}</span><span class="xq">${state.rmDisk ? 'delete?' : 'remove?'}</span><button class="x">${r.id === armedId ? '✓' : '✕'}</button>`}</div>
       <b>${runLabel(r.label, r.id)}</b>
       <span>${[`${r.frames}f`, aspectLabel(r.width, r.height),
           r.width && r.height ? Math.max(r.width, r.height) : stamp].filter(Boolean).join(' \u00b7 ')}</span></div>`;
@@ -12738,7 +12833,11 @@ function armDelete(id) {
   document.querySelectorAll('.run').forEach(el => {
     const on = el.dataset.id === id, x = el.querySelector('.x');
     el.classList.toggle('armed', on);
-    if (x) { x.textContent = on ? '✓' : '✕'; x.title = on ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'; }
+    const q = el.querySelector('.xq');
+    if (q) q.textContent = state.rmDisk ? 'delete?' : 'remove?';   // Settings can flip under an open strip
+    if (x) { x.textContent = on ? '✓' : '✕';
+             x.title = state.rmDisk ? (on ? 'confirm: delete from disk' : 'delete from disk')
+                                    : (on ? 'confirm: remove from the list (files stay on disk)' : 'remove from the list'); }
   });
 }
 addEventListener('pointerdown', e => { if (armedId && !e.target.closest('.run .x')) armDelete(null); }, true);
@@ -12749,12 +12848,26 @@ async function deleteRuns(ids, { confirmed = false } = {}) {
   if (!ids.length) { setStatus('can\'t delete a run that is still rendering', 'bad'); return; }
   const names = ids.map(id => runLabel(runsCache.find(r => r.id === id)?.label, id));
   const what = ids.length === 1 ? `"${names[0]}"` : `${ids.length} runs`;
-  if (!confirmed && !await confirmInline(ids, `Remove ${what} from the list?`)) return;
+  // Two different acts behind the one ✕, chosen in Settings: off the strip (the default, and
+  // undoable from the Runs window) or off the disk. Both ask, and the question says which it is.
+  const wipe = !!state.rmDisk;
+  if (!confirmed && !await confirmInline(ids, wipe ? `Delete ${what} from disk?` : `Remove ${what} from the list?`)) return;
   const failed = [];
   // dim them at once: while a render is loading its model the server can take a while to answer
   removingIds = ids;
   document.querySelectorAll('.run').forEach(el => { if (ids.includes(el.dataset.id)) el.classList.add('removing'); });
-  for (const id of ids) {
+  let freed = 0;
+  if (wipe) {
+    // One call, because the server renames each folder into renders/.trash and empties the bin on a
+    // thread of its own: a hundred runs cost about what one does.
+    const res = await api('/api/runs/purge', { method: 'POST', headers: { 'content-type': 'application/json' },
+                                               body: JSON.stringify({ ids }) })
+      .catch(e => ({ deleted: [], failed: ids.map(id => ({ id, error: e.message })), freed: 0 }));
+    freed = res.freed || 0;
+    res.deleted.forEach(id => { runGen[id] = (runGen[id] || 0) + 1; selected.delete(id); });
+    res.failed.forEach(f => failed.push(`${f.id}: ${f.error}`));
+    if (RS.loaded) { const gone = new Set(res.deleted); RS.list = RS.list.filter(r => !gone.has(r.id)); }
+  } else for (const id of ids) {
     try { await api(`/api/runs/${id}`, { method: 'DELETE' }); runGen[id] = (runGen[id] || 0) + 1; selected.delete(id); }
     catch (e) { failed.push(`${id}: ${e.message}`); }
   }
@@ -12767,7 +12880,9 @@ async function deleteRuns(ids, { confirmed = false } = {}) {
     showRun(next.id); if (stripNav) document.querySelector(`#runs .run[data-id="${next.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   if (failed.length) showError(`couldn't remove ${failed.join('; ')}`);   // not the status line: a render overwrites it
-  else if (!job || ['completed', 'cancelled', 'failed'].includes(job.state)) setStatus(`removed ${what} — the files stay in renders/`, 'done');
+  else if (!job || ['completed', 'cancelled', 'failed'].includes(job.state))
+    setStatus(wipe ? `deleted ${what} from disk · ${fmtBytes(freed)} freed`
+                   : `removed ${what} — the files stay in renders/`, 'done');
 }
 // A stage image that isn't there yet (a frame still rendering) shows as the empty viewport, not the
 // browser's broken-image icon; it comes back the moment a frame loads. Load / error don't bubble: capture.
