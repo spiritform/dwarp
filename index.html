@@ -4454,6 +4454,18 @@ async function recSave(chunks, mime) {
     // The drawing is the footage now. Left switched on it would also be painted over every frame
     // of it, which is the same marks twice -- so the canvas steps back and the strokes are kept.
     drawState().on = false;
+    // And the sheet it was drawn on goes with it. It was added because there was nothing to draw
+    // on; there is now, and a solid left at the top of the stack hides the clip completely.
+    // Older sessions have no flag on it, so a lone generated solid in the drawing's own grey
+    // counts as one too.
+    const stack = layers();
+    const paper = stack.filter(L => L.sheet
+      || (L.noise && L.nkind === 'solid' && String(L.colour).toLowerCase() === DRAW_GROUND));
+    if (paper.length) {
+      state.layers = stack.filter(L => !paper.includes(L));
+      renderLayers();
+    }
+    needPlate();
     if (view === 'draw') view = 'src';
     setControlTabs(); renderDraw(); paintSums(); save();
     setStatus(`the drawing is the clip \u00b7 ${r.name} \u00b7 ${recSpeed()}\u00d7`, 'done');
@@ -4668,8 +4680,12 @@ $('drawOn').onclick = e => {
     makeNoise('solid');
     // A solid rests at black, because a solid is usually the floor of a stack. A sheet to draw on
     // is the other thing a solid can be, and that one is paper.
-    const sheet = layers()[layers().length - 1];
-    if (sheet && sheet.noise) { sheet.colour = DRAW_GROUND; renderLayers(); }
+    const sheet = layers()[0];
+    // Marked as the paper, so that when a recording of the drawing becomes the clip this layer
+    // can be taken away again -- left in the stack it sits ON TOP of the new footage, and the
+    // stage shows a blank sheet while the filmstrip, which reads the file itself, shows the
+    // drawing. That is the shape of it: the clip was never missing, it was covered.
+    if (sheet && sheet.noise) { sheet.colour = DRAW_GROUND; sheet.sheet = true; renderLayers(); }
   }
   if (drawState().on) { drawFastModel(); drawEdgeNet(); }   // a model that answers in a second,
                                             // and a net that reads what you drew
@@ -6381,11 +6397,13 @@ function makeNoise(kind, at = -1) {
     renderLayers(); paintSums(); save(); stageSource(); needPaint(); needPlate(); pushLayers();
   } else {
     // Noise arrives as a treatment -- overlay at a quarter, which is what it is nearly always
-    // for. A solid arrives as a surface: normal, opaque, at the bottom, because the only reason
-    // to put one in is to have something for the rest of the stack to sit on.
+    // for. A solid arrives opaque and normal, as a surface. Both go ON TOP, like everything else
+    // added to the stack: a solid used to drop to the bottom on the reasoning that it is a floor
+    // for the rest to stand on, but a layer that lands somewhere other than where you added it
+    // is a layer you have to go and look for -- and when a clip arrives under it, a floor at the
+    // bottom of the stack is still over the footage and hides it completely.
     addLayer({ path: '', name: row.name },
-             Object.assign({}, row, flat ? { mode: 'normal', opacity: 1 } : { mode: 'overlay', opacity: 0.25 }),
-             flat);
+             Object.assign({}, row, flat ? { mode: 'normal', opacity: 1 } : { mode: 'overlay', opacity: 0.25 }));
   }
   setStatus(`${p.label || p.id} \u00b7 generated as it is composited`, 'done');
 }

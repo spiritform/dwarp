@@ -4,6 +4,13 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **A layer you add goes on top.** Solids used to drop to the bottom of the stack instead, on the
+  reasoning that a solid is a floor for the rest to stand on — but a layer that lands somewhere
+  other than where you added it is a layer you have to go looking for, and a floor at the bottom
+  of the stack is still above the *source*, so footage loaded under one was hidden completely.
+  That is what put a blank sheet over a freshly recorded drawing: the clip was never missing, it
+  was covered. The sheet the canvas adds for you is also taken away again when a recording
+  becomes the clip.
 - **Record the drawing, and the recording is the clip.** *record* in the Draw card captures the
   canvas as you paint — the frame with your strokes over it, exactly what you are looking at —
   and hands it back as an mp4 in `inputs/`, loaded as the source. Nothing downstream is new: it
