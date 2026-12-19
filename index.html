@@ -94,6 +94,10 @@
   .card-head:hover .chev, .card-head:hover .title { color: var(--text); }
   .card.collapsed .chev { transform: rotate(-90deg); }
   .card-body { padding: 0 12px 4px; }
+  /* A card's bottom padding is 4px because nearly everything in one is a slider, and a slider
+     carries 10px of its own. The Look dropdown ends its card and carries none, so it sat on the
+     edge. */
+  #presets { margin-bottom: 8px; }
   .card.collapsed .card-body { display: none; }
   .card-body .ons { margin: 0 0 10px; }
   .card-body .slider { margin-bottom: 10px; }
@@ -7429,7 +7433,7 @@ function cnKind(pass) {
 function guideThumb(r) {
   const path = r.src || srcClip()?.path || '';
   if (!path) return '';
-  if (r.drawn || live || job || r.pass === 'pose' || r.pass === 'tile') return poseThumb(path);
+  if (r.drawn || live || rendering() || r.pass === 'pose' || r.pass === 'tile') return poseThumb(path);
   const kind = cnKind(r.pass);
   return `/api/diff/base?${qs({ path, frame: 0, width: 320, height: 180, fit: 'fill',
                                 kind, ...(kind === 'depth' ? depthQ('depth') : {}) })}`;
@@ -9404,7 +9408,7 @@ function renderSize() {
 }
 // Source and Diff are about the input: they scrub the whole clip, run or no run. Output / Split /
 // Depth / Edge are about a run and scrub its frames.
-function clipMode() { return !!state.clip && !state.t2v && (!viewRun || view === 'src' || view === 'mask'); }
+function clipMode() { return !!state.clip && !state.t2v && (!viewRun || view === 'src' || view === 'mask' || view.startsWith('hint_')); }
 // A single picture is the source, with no clip under it and no run on show: the Source tab and the
 // live Diff both read it at render size. There are two ways to have one, and they are the same
 // thing to everything downstream -- a picture dropped into Image -> Video, or a Text -> Video stack
@@ -11309,7 +11313,10 @@ function saveFrame() {
     const where = clipMode() ? `${clipName()}_${pad(clipFrame, 4)}` : picMode() ? 'image' : `run${viewRun}_${pad(frames[frameIdx], 6)}`;
     return $('cvMask').toBlob(b => { const u = URL.createObjectURL(b); grab(u, `dwarp_${where}_diff.png`); setTimeout(() => URL.revokeObjectURL(u), 5000); });
   }
-  if (clipMode()) return grab(clipFrameUrl('luma'), `dwarp_${clipName()}_source_${pad(clipFrame, 4)}.jpg`);
+  if (clipMode()) {
+    const k = view.startsWith('hint_') ? view.slice(5) : 'luma';
+    return grab(clipFrameUrl(k), `dwarp_${clipName()}_${k === 'luma' ? 'source' : k}_${pad(clipFrame, 4)}.jpg`);
+  }
   if (stackMode()) return $('cvPlate').toBlob(b => {     // composited here: the canvas is the file
     const u = URL.createObjectURL(b); grab(u, `dwarp_stack_${pad(t2vFrame, 4)}.png`);
     setTimeout(() => URL.revokeObjectURL(u), 5000);
@@ -11365,6 +11372,18 @@ function setControlTabs(layers = runLayers) {
   const hasSrc = state.t2v ? t2vSrc() : !!state.clip;
   const entries = dd ? (hasSrc && state.dd.src !== 'off' ? [['mask', 'Diff']] : [])
                      : (noRun ? [] : layers.filter(l => (l.id !== 'control_diff' || state.t2v) && l.id !== 'control_shape' && l.id !== 'control_qr').map(l => [l.id, l.label]));   // no live Diff without a clip
+  // A pass that is SET but that no run has written yet still has something to show: the hint,
+  // computed off the clip the way the Diff tab is. Without this you set depth or canny and have
+  // to render to find out what the net will actually see.
+  if (!dd && !isH3() && !adOn() && state.clip && !state.t2v) {
+    const shown = new Set(entries.map(([id]) => id));
+    for (const r of cnRows()) {
+      const k = cnKind(r.pass);
+      if (k === 'tile' || k === 'openpose' || r.drawn || r.src) continue;   // the frame itself; markers; a clip of its own
+      if (shown.has(`control_${k}`)) continue;                              // the run wrote this one
+      entries.push([`hint_${k}`, r.pass.charAt(0).toUpperCase() + r.pass.slice(1)]);
+    }
+  }
   if (state.shape && !adOn() && !isH3()) entries.push(['shape', 'Shape']);   // ADiff and H3 don't use the Shape: no tab for it
   if (drawOn()) entries.push(['draw', 'Draw']);    // the canvas: the stage splits and you paint on the left
   // While the camera is on it is an input like the clip, so it gets a tab beside Source rather
@@ -11376,7 +11395,7 @@ function setControlTabs(layers = runLayers) {
     $('view').querySelector('[data-v="src"]').insertAdjacentHTML('afterend', `<button data-v="${id}" data-ctl>${label}</button>`);
   $('view').querySelector('[data-v="out"]').hidden = noRun;
   $('view').querySelector('[data-v="split"]').hidden = noRun;
-  if (((view.startsWith('control_') || view === 'mask' || view === 'shape' || view === 'draw') && !controlTabs[view])
+  if (((view.startsWith('control_') || view.startsWith('hint_') || view === 'mask' || view === 'shape' || view === 'draw') && !controlTabs[view])
       || (view === 'cam' && !mocapStream) || (noRun && (view === 'out' || view === 'split')))
     view = noRun ? 'src' : 'out';
   [...$('view').children].forEach(b => b.classList.toggle('on', b.dataset.v === view));
@@ -11448,7 +11467,7 @@ function paintFrame() {
   const v = $('vidSrc');
   if (v && !v.hidden && playing !== 'clip' && playing !== 'out') { console.warn('DWARP: stage video was left over the still'); v.pause(); v.hidden = true; }
   if (clipMode()) {
-    $('imgOut').src = clipFrameUrl('luma');
+    $('imgOut').src = clipFrameUrl(view.startsWith('hint_') ? view.slice(5) : 'luma');
     scrubReadout(clipSec(clipFrame), clipFrame, state.clip.source.frames);
     // With a stack on, the composite done here beats the one the server has: its plate is a few
     // hundred milliseconds behind whatever slider was last moved, and this one never is.

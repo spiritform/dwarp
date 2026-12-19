@@ -4,6 +4,15 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **A pass you have set gets a tab on the stage, before you render.** The control tabs came only
+  from what a run had already written, so setting depth or canny and then looking for it found
+  nothing — you had to render to see what the net would be given. A pass that is set but that no
+  run has written now gets a live tab, computed off the clip and scrubbing it the way Source and
+  Diff do. Tile has none, because tile's hint is the frame and that is the Source tab.
+- **The hint previews in Guidance stopped after the first render.** They are skipped while a job
+  runs, but the test asked whether a job *existed* rather than whether one was *running*, and the
+  job snapshot is never cleared when a render finishes — so after your first render every preview
+  fell back to the raw frame for the rest of the session.
 - **A Guidance row shows the hint, not the frame.** Depth has always previewed its map; every
   pass does now — canny its outlines, lineart its lines, scribble its strokes — computed through
   the same annotator the render uses, so what you are looking at is the hint rather than an
