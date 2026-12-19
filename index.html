@@ -81,11 +81,16 @@
   /* No hover lift on a card. It said "you are here", which you already knew from the pointer, and it
      cost the only thing that mattered: with the card at #222227 the rows and slots sitting on it at
      #25242b stopped reading as controls at all. The panel is flat; the fills do the talking. */
-  .card-head { display: flex; align-items: center; gap: 8px; padding: 11px 12px; cursor: pointer; user-select: none; }
+  .card-head { display: flex; align-items: center; gap: 7px; padding: 11px 12px; cursor: pointer; user-select: none; }
   .card-head .title { color: #a9a7b1; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; }
   .card-head .sum { margin-left: auto; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap;
                    min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; }   /* too long: … not past the card */
-  .card-head .chev { color: var(--faint); font-size: 15px; line-height: 1; transition: transform .15s; width: 14px; text-align: center; }
+  /* The arrow leads the header rather than trailing it: a disclosure mark belongs where the
+     eye starts, and a column of them down the left edge reads as a list of things that open.
+     Moved with flex order rather than in the markup, so the clip card -- whose header is built
+     at runtime -- gets it too without a second copy of the rule. */
+  .card-head .chev { order: -1; color: #9a98a3; font-size: 15px; line-height: 1;
+                     transition: transform .15s; width: 12px; text-align: center; }
   .card-head:hover .chev, .card-head:hover .title { color: var(--text); }
   .card.collapsed .chev { transform: rotate(-90deg); }
   .card-body { padding: 0 12px 4px; }
@@ -880,6 +885,8 @@
   .twoup .pane img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .twoup .pane img[hidden] { display: none; }        /* a class sets display, so hidden has to say so */
   .twoup canvas.paint { position: absolute; cursor: crosshair; touch-action: none; }
+  /* with the dropper in hand the render is a place to take a colour from, and says so */
+  #drawStage.picking .pane img { cursor: crosshair; }
   /* the same download button the stage has, on the square that holds the render */
   .twoup .pane .save { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: grid;
                        place-items: center; background: rgba(0,0,0,.6); border: 0; border-radius: var(--radius-sm);
@@ -2308,7 +2315,7 @@ function renderT2V() {
     state.image = null; syncMode(); renderClip(); renderControls(); if (!viewRun) clearStage(); save();
   });
   $('clipBox').querySelector('.sizeSlot').appendChild($('size'));
-  applyCards(); applyCardOrder(); paintT2V(); renderH3();
+  applyCards(); paintT2V(); renderH3();
 }
 function paintT2V() {
   if (!state.t2v || !$('t2vLen')) return;
@@ -4309,8 +4316,8 @@ function paintDrawPanes() {
   // until Frame, Preview or Render puts a new one there.
   const n = frames.length ? frames[Math.min(frameIdx, frames.length - 1)] : null;
   const right = viewRun && n != null ? img(viewRun, 'output', n) : '';
-  if (left && $('drawSrc').src !== left) $('drawSrc').src = left;
-  if (right && right !== drawOutAt) { drawOutAt = right; $('drawOut').src = right; }
+  if (left && $('drawSrc').src !== left && left !== drawBad) $('drawSrc').src = left;
+  if (right && right !== drawOutAt && right !== drawBad) { drawOutAt = right; $('drawOut').src = right; }
   $('drawSave').hidden = !drawOutAt;
   // An <img> with nothing in it is not nothing: the browser draws the thin box a broken picture
   // gets. With no render yet the square is simply empty.
@@ -4319,6 +4326,20 @@ function paintDrawPanes() {
 }
 // What the right square is showing, so the same URL is not set on it again on every stroke.
 var drawOutAt = '';
+// A frame that will not load -- a run deleted out from under the stage, a frame number the run
+// never wrote -- used to leave the browser's broken-picture glyph sitting in the square. An empty
+// square is the honest answer. The URL that failed is remembered, or the next repaint would ask
+// for it again and the two would take turns forever.
+var drawBad = '';
+['drawSrc', 'drawOut'].forEach(id => {
+  $(id).addEventListener('error', () => {
+    const el = $(id);
+    drawBad = el.getAttribute('src') || '';
+    el.removeAttribute('src');
+    el.hidden = true;
+    if (id === 'drawOut') { drawOutAt = ''; $('drawSave').hidden = true; }
+  });
+});
 // Hover the render and you can have it: the stage's own download button, on that square.
 $('drawSave').onclick = () => {
   const n = frames.length ? frames[Math.min(frameIdx, frames.length - 1)] : null;
@@ -4394,7 +4415,7 @@ function drawRestore() {
 // What is captured is what you SEE -- the ground with the paint over it -- composited into a
 // canvas of its own at render size, because captureStream can only follow one canvas and the
 // pane you look at is two stacked elements.
-var rec = null, recTick = 0;
+var rec = null, recTick = 0, recLead = 0;   // recLead: real seconds before the first mark
 function recSpeed() { return drawState().recSpeed || 4; }
 function drawRecord() {
   if (rec) return stopRecord();
@@ -4415,12 +4436,15 @@ function drawRecord() {
   const chunks = [];
   mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   mr.onstop = () => recSave(chunks, mime);
-  rec = { mr, g, w, h, t0: Date.now(), loop: 0 };
+  // -1 until the first mark lands. If there is already a drawing on the canvas the recording
+  // starts on a real picture and there is nothing to skip.
+  rec = { mr, g, w, h, t0: Date.now(), loop: 0, first: Paint.marks() ? 0 : -1 };
   // Painted every frame whether or not the hand is moving: a canvas that is not redrawn gives
   // captureStream nothing, and a pause would come out as a cut rather than as a pause.
   const paint = () => {
     if (!rec) return;
     rec.loop = requestAnimationFrame(paint);
+    if (rec.first < 0 && Paint.marks()) rec.first = Date.now() - rec.t0;
     const im = $('drawSrc');
     g.fillStyle = DRAW_GROUND;
     g.fillRect(0, 0, w, h);
@@ -4439,6 +4463,7 @@ function stopRecord() {
   cancelAnimationFrame(rec.loop);
   clearInterval(recTick); recTick = 0;
   const mr = rec.mr;
+  recLead = rec.first > 0 ? rec.first / 1000 : 0;
   rec = null;                              // before stop(): onstop fires later and must see none
   try { mr.stop(); } catch (err) {}
   renderDraw();
@@ -4466,9 +4491,19 @@ async function recSave(chunks, mime) {
       renderLayers();
     }
     needPlate();
+    // Start the clip where the drawing does. A timelapse opens on an empty sheet, and frame 1 is
+    // the frame the whole render leans on -- colour is matched to it, Frame Lock holds later
+    // frames to it, and the warp carries it forward. Anchored to a blank sheet all three pull the
+    // render towards flat grey, which is a faded video from settings that are all correct.
+    // The trim, not the file: the blank opening is still there to drag back to if it is wanted.
+    const dur = state.clip && state.clip.source ? state.clip.source.duration : 0;
+    const lead = recLead / recSpeed();                 // real seconds, as the sped-up clip sees them
+    const skipped = dur > 0.3 && lead > 0.05;
+    if (skipped) { state.range = [Math.min(0.9, lead / dur), 1]; renderClip(); }
     if (view === 'draw') view = 'src';
     setControlTabs(); renderDraw(); paintSums(); save();
-    setStatus(`the drawing is the clip \u00b7 ${r.name} \u00b7 ${recSpeed()}\u00d7`, 'done');
+    setStatus(`the drawing is the clip \u00b7 ${r.name} \u00b7 ${recSpeed()}\u00d7`
+            + (skipped ? ` \u00b7 trimmed past ${lead.toFixed(1)}s of blank sheet` : ''), 'done');
   } catch (e) {
     setStatus('could not save the recording: ' + e.message, 'bad');
   }
@@ -4502,6 +4537,42 @@ function pickColour(nx, ny) {
   const d = g.getImageData(0, 0, 1, 1).data;
   return '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
 }
+// Having taken a colour, the dropper hands the brush back. Shared, because a colour can be
+// taken from either square and what happens next is the same.
+function usePicked(hex) {
+  if (!hex) return;
+  const d = drawState();
+  d.colour = hex;
+  d.tool = d.lastPaint || 'paint';
+  d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
+  renderDraw(); save();
+}
+// A colour off a picture element. The squares letterbox what they show (object-fit: contain), so
+// where you clicked in the pane is not where you clicked in the picture until the bars are taken
+// off -- and clicking a bar is clicking nothing.
+function pickFromImg(im, e) {
+  if (!im || !im.naturalWidth) return null;
+  const r = im.getBoundingClientRect();
+  const k = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight);
+  const dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+  const x = (e.clientX - r.left - (r.width - dw) / 2) / k;
+  const y = (e.clientY - r.top - (r.height - dh) / 2) / k;
+  if (!(x >= 0 && y >= 0 && x < im.naturalWidth && y < im.naturalHeight)) return null;
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  try { g.drawImage(im, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1); } catch (err) { return null; }
+  const d = g.getImageData(0, 0, 1, 1).data;
+  return '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+// The render is as good a place to take a colour from as the canvas -- better, often: it is where
+// the colour you want actually came out. The left square has the paint engine over it and goes
+// through pickColour; this is the right one, which is only a picture.
+$('drawOut').addEventListener('pointerdown', e => {
+  if (e.button || !drawOn() || drawState().tool !== 'pick') return;
+  if (e.target.closest('button')) return;
+  e.preventDefault();
+  usePicked(pickFromImg($('drawOut'), e));
+});
 // Pointer: a drag is a stroke, a click is a mark. Spacing, thinning and the bristles are the
 // engine's business; all that happens here is where the pointer is, as a share of the frame.
 // Coalesced events matter for once: a pen reports far faster than the screen refreshes, and
@@ -4529,10 +4600,7 @@ function armPaint(cv) {
     if (held && held !== document.body && typeof held.blur === 'function') held.blur();
     const d = drawState(), p = at(e);
     if (d.tool === 'pick') {                   // take the colour and give the brush back
-      d.colour = pickColour(p[0], p[1]);
-      d.tool = d.lastPaint || 'paint';
-      d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
-      renderDraw(); save();
+      usePicked(pickColour(p[0], p[1]));
       return;
     }
     if (d.tool === 'fill') {                   // the bucket is a click, not a drag
@@ -4634,6 +4702,7 @@ function renderDraw() {
   $('drawSize').value = d.size;
   $('drawSizeV').textContent = `${d.size}px`;
   $('drawPressRow').hidden = d.tool === 'fill' || d.tool === 'pick';
+  $('drawStage').classList.toggle('picking', on && d.tool === 'pick');
   $('drawRecSpeed').innerHTML = [1, 2, 4, 8].map(v =>
     `<button data-rs="${v}" class="${recSpeed() === v ? 'on' : ''}">${v}\u00d7</button>`).join('');
   paintRecBtn();
@@ -7571,6 +7640,7 @@ function cardSecs() {
 function applyCardOrder() {
   const want = state.cardOrder;
   if (!Array.isArray(want) || !want.length) return;
+  if (document.body.classList.contains('cardsorting')) return;   // not out from under your hand
   const aside = document.querySelector('aside'), home = $('sizeHome');
   const have = new Map(cardSecs().map(el => [el.id, el]));
   // The saved order first, then anything it does not mention, in the order the markup has it.
@@ -13268,6 +13338,7 @@ function fillState() {
       api('/api/info'), api('/presets.json')]);
   fillState();
   } catch (e) { setStatus('backend not reachable: ' + e.message, 'bad'); return; }
+  applyCardOrder();                      // the panel, in the order you left it
   // What is left is what the page needs before it can paint anything at all, and all of it answers
   // in milliseconds. The model folders — loras, embeddings, motion modules, checkpoints — are not
   // here any more: they are fetched by the controls that show them (see `need`), which in Comfy

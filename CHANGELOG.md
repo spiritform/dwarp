@@ -4,6 +4,21 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **A recording starts where the drawing does.** The in-point is set to the first stroke, so
+  frame 1 is a picture rather than an empty sheet. That matters more than it sounds: colour is
+  matched to frame 1, Frame Lock holds later frames to it, and the warp carries it forward — all
+  three anchored to a blank sheet pull a render toward flat grey, which is a faded video from
+  settings that are all correct. The trim, not the file: drag it back to zero whenever opening on
+  an empty page is the effect you want.
+- **The eyedropper works on the render too**, not just the canvas — often the more useful of the
+  two, since that is where the colour you want came out.
+- **A frame that will not load leaves the square empty** instead of the browser's broken-picture
+  glyph.
+- **The panel keeps the order you put it in.** It was being saved all along, but only restored in
+  Text → Video, so in clip mode the panel looked like it had forgotten. Restored at startup now,
+  in every mode.
+- **The fold arrow leads each card header** rather than trailing it, in a lighter grey — a
+  disclosure mark belongs where the eye starts.
 - **A layer you add goes on top.** Solids used to drop to the bottom of the stack instead, on the
   reasoning that a solid is a floor for the rest to stand on — but a layer that lands somewhere
   other than where you added it is a layer you have to go looking for, and a floor at the bottom
