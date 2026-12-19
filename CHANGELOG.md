@@ -4,6 +4,16 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-18
 
+- **Four more ControlNets: tile, canny, lineart and scribble.** The **Guidance** list was depth,
+  edge and pose; it is now seven, loosest grip last. **tile** has no preprocessor at all — the net
+  reads the frame as it is, which is what makes it hold a picture to itself so tightly, and it is
+  what you want when the composition should stay and only the surface should be repainted. It was
+  reachable only through Refine before. **canny** is hard thin outlines and grips harder than soft
+  edge; **lineart** lays the lines an inker would, following form rather than every change in
+  brightness; **scribble** is the loose end of the family, a few thick strokes that hold the
+  gesture of a shape and leave the model free with the rest — the one for painting over a rough
+  drawing. On SDXL none of them needs anything downloaded: the Union model you already have covers
+  all four. On SD 1.5 each is one file, fetched the first time you use it.
 - **A recording starts where the drawing does.** The in-point is set to the first stroke, so
   frame 1 is a picture rather than an empty sheet. That matters more than it sounds: colour is
   matched to frame 1, Frame Lock holds later frames to it, and the warp carries it forward — all

@@ -35,6 +35,12 @@ KNOWN: dict[str, tuple[str, str, int, str]] = {
                                                     722601100, "4003c1da17b0e4ba444e02140e1c0d83bb24b79e4dcfd613c3a554d38f0f89c7"),
     "control_v11f1e_sd15_tile_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11f1e_sd15_tile_fp16.safetensors",
                                                   722601104, "2f31868eedb243a77932e3c63907a6ba0a2058b6d65b5c27b89ee1b7f618ea33"),
+    "control_v11p_sd15_canny_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11p_sd15_canny_fp16.safetensors",
+                                                 722601100, "8932b66e15aae835b3490dbf989f56c253104cee08a88bf21283762f557c9f10"),
+    "control_v11p_sd15_lineart_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11p_sd15_lineart_fp16.safetensors",
+                                                   722601100, "10559106d1bb8196298b7a81565ede9279295d2b2df15165b9dbe189994def56"),
+    "control_v11p_sd15_scribble_fp16.safetensors": ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "control_v11p_sd15_scribble_fp16.safetensors",
+                                                    722601100, "99edfd25b54c18c0ab19fba8c5618f741aac1f8c3101e7fa62cce925ad87ae68"),
     # QR Code Monster
     "control_v1p_sd15_qrcode_monster_v2.safetensors": ("monster-labs/control_v1p_sd15_qrcode_monster", "v2/control_v1p_sd15_qrcode_monster_v2.safetensors",
                                                        722596344, "fc985da5850a03033c9e28032532f406ae04bd127178ae5bc6d3ec0502b25253"),

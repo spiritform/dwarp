@@ -38,7 +38,8 @@ from PIL import Image, ImageOps
 # ------------------------------------------------------------------ job description
 @dataclass
 class ControlSpec:
-    kind: str            # depth | softedge | hed | openpose | canny | lineart | tile (the frame itself: refine / upscale)
+    kind: str            # depth | softedge | hed | scribble | openpose | canny | lineart
+                         # | tile (the frame itself: refine / upscale)
     path: str            # ControlNet weights file
     weight: float = 1.0
     start: float = 0.0
@@ -562,6 +563,8 @@ class Annotators:
                 det = ca.PidiNetDetector.from_pretrained("lllyasviel/Annotators")
             elif kind == "hed":                  # the SD 2.1 edge ControlNet was trained on HED maps
                 det = ca.HEDdetector.from_pretrained("lllyasviel/Annotators")
+            elif kind == "scribble":             # the loose end of the edge family: pidinet, thresholded
+                det = ca.PidiNetDetector.from_pretrained("lllyasviel/Annotators")
             elif kind == "lineart":
                 det = ca.LineartDetector.from_pretrained("lllyasviel/Annotators")
             elif kind == "canny":
@@ -584,8 +587,12 @@ class Annotators:
         if kind == "canny":
             out = det(Image.fromarray(img), low_threshold=100, high_threshold=200,
                       detect_resolution=res, image_resolution=res)
-        elif kind in ("softedge", "hed"):
-            out = det(Image.fromarray(img), detect_resolution=res, image_resolution=res, safe=True)
+        elif kind in ("softedge", "hed", "scribble"):
+            # Same detector for soft edge and scribble; scribble=True thresholds it down to a few
+            # thick strokes, which is the whole difference between following an outline and
+            # following a gesture.
+            out = det(Image.fromarray(img), detect_resolution=res, image_resolution=res,
+                      safe=True, **({"scribble": True} if kind == "scribble" else {}))
         else:
             out = det(Image.fromarray(img), detect_resolution=res, image_resolution=res)
         return out.resize((w, h), Image.BICUBIC)
@@ -604,7 +611,8 @@ UNION_CONFIG = dict(
     in_channels=4, layers_per_block=2, mid_block_scale_factor=1, norm_eps=1e-5, norm_num_groups=32,
     projection_class_embeddings_input_dim=2816, resnet_time_scale_shift="default",
     transformer_layers_per_block=[1, 2, 10], use_linear_projection=True, num_control_type=8)
-UNION_MODE = {"openpose": 0, "depth": 1, "softedge": 2, "canny": 3, "lineart": 3, "tile": 6, "shape": 1}   # shape = a mask read as depth
+UNION_MODE = {"openpose": 0, "depth": 1, "softedge": 2, "scribble": 2, "canny": 3, "lineart": 3,
+              "tile": 6, "shape": 1}   # shape = a mask read as depth
 
 
 # SSD-1B (Segmind's distilled SDXL; SDXL Flash Mini is built on it): same channels and ControlNet

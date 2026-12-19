@@ -8992,8 +8992,13 @@ $('presets').onchange = e => { state.preset = e.target.value; renderControls(); 
 function modeCfg() { return MODES[state.mode] || MODES.sd15; }
 // Which chip a mode's net sits under. The edge net is softedge on SD 1.5 and SDXL and HED on SD 2.1
 // -- two files, one word on the row -- and openpose is "pose" because that is what it holds.
-const CN_CHIP = { depth: 'depth', softedge: 'edge', hed: 'edge', openpose: 'pose' };
-const CN_ORDER = ['depth', 'edge', 'pose'];
+// tile has no preprocessor at all: the net reads the frame as it is, which is why it holds a
+// picture to itself so tightly. SDXL gets it from the Union model it already has (mode 6).
+const CN_CHIP = { depth: 'depth', softedge: 'edge', hed: 'edge', openpose: 'pose', tile: 'tile',
+                  canny: 'canny', lineart: 'lineart', scribble: 'scribble' };
+// The order they are offered in, loosest grip last: depth holds the space, edge and its
+// cousins hold the outline, pose holds a figure, tile holds the frame itself.
+const CN_ORDER = ['depth', 'edge', 'canny', 'lineart', 'scribble', 'pose', 'tile'];
 function cnChips() {                       // the nets THIS mode has, in the row's order
   const have = new Set(Object.values(modeCfg().controlnets || {}).map(c => CN_CHIP[c.kind]).filter(Boolean));
   return CN_ORDER.filter(c => have.has(c));
