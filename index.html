@@ -1668,6 +1668,7 @@
         <div class="num bare" id="styleBlend" data-k="xf"><i></i></div>
       </div>
     </div>
+    <input type="file" id="drawFile" accept="image/*" hidden>
     <input type="file" id="styleFile" accept="image/*" hidden>
     <div class="sublabel" id="colourRefLabel">Colour</div>
     <div id="colourRef"></div>
@@ -1693,6 +1694,7 @@
       <button data-d="1">canvas</button>
       <button data-a="clear" id="drawClear" hidden>clear</button>
       <button data-a="save" id="drawKeep" hidden>save</button>
+      <button data-a="load" id="drawOpen" hidden>load</button>
     </div>
     <div id="drawTools" hidden>
       <!-- no header: four tools with their names on them say what they are -->
@@ -1705,9 +1707,15 @@
         <div class="slider-head"><b id="drawSizeName">Brush</b><span id="drawSizeV"></span></div>
         <input type="range" id="drawSize" min="2" max="240" step="1">
       </div>
+      <!-- Two hands, two dials. Pressure is the tablet's; Speed is what stands in for it when
+           there is no tablet, and neither one has anything to say about the other's stroke. -->
       <div class="slider" id="drawPressRow" style="margin-top:12px">
         <div class="slider-head"><b>Pressure</b><span id="drawPressV"></span></div>
         <input type="range" id="drawPress" min="0" max="1" step="0.01">
+      </div>
+      <div class="slider" id="drawSpeedRow" style="margin-top:12px">
+        <div class="slider-head"><b>Speed</b><span id="drawSpeedV"></span></div>
+        <input type="range" id="drawSpeed" min="0" max="1" step="0.01">
       </div>
       <!-- The same dial as the Sampler's, not a second one: how far the model is allowed to leave
            what you painted is the question you ask while painting, and the Sampler card is half a
@@ -4241,7 +4249,8 @@ function drawState() {
   d.tool ??= (d.erase ? 'erase' : 'paint');    // the eraser used to be a flag beside the colours
   d.lastPaint ??= (d.tool === 'fill' || d.tool === 'erase' ? 'paint' : d.tool);
   d.custom ??= '#ff6ec7';
-  d.press ??= 0.7;                             // how much of the hand reaches the brush
+  d.press ??= 0.7;                             // how much of a TABLET's hand reaches the brush
+  d.speed ??= 0.35;                            // and how much a quick stroke lightens a MOUSE's
   d.recSpeed ??= 4;                            // how far a timelapse is wound forward
   d.auto ??= false;                            // a Frame of its own, a beat after the brush settles
   d.style ||= {};                              // the style picked under each tool
@@ -4407,21 +4416,38 @@ function paintCanvas() {
 // A drawing that was already saved, put back when the page reopens it. The two webps are the
 // truth -- they are the pixels that were written -- and the strokes are the fallback for when
 // those files have been cleaned away.
-var drawLoadedAt = '';
-function drawRestore() {
+// `drawForce`: the drawing in state is a DIFFERENT one now -- a run's settings have been taken,
+// or a picture imported -- so it must land on the canvas whatever is on it. Set where the swap
+// happens and spent here, because the canvas may not be open at that moment.
+var drawLoadedAt = '', drawForce = false, drawReady = Promise.resolve();
+function drawRestore(force) {
   const d = drawState();
+  force = force || drawForce;
   const key = `${d.path}|${d.matte}|${Paint.size().join('x')}`;
-  if (key === drawLoadedAt) return;
-  drawLoadedAt = key;
-  if (Paint.marks()) return;                   // there is already something on the canvas
+  if (key === drawLoadedAt && !force) return drawReady;
+  // Something is on the canvas and nobody asked for it to go. The key is deliberately NOT
+  // remembered in that case: the drawing is still owed, and it goes on being owed until the
+  // canvas is empty or somebody insists.
+  if (!force && Paint.marks()) return drawReady;
+  drawLoadedAt = key; drawForce = false;
   const url = p => `/api/image/file?${qs({ path: p })}`;
   if (d.path && d.matte) {
-    Paint.load(url(d.path), url(d.matte)).then(got => {
+    drawReady = Paint.load(url(d.path), url(d.matte), force).then(got => {
       if (got) Paint.setLog(d.strokes || []);
-      else if ((d.strokes || []).length) Paint.replay(d.strokes);
+      else if ((d.strokes || []).length) { Paint.replay(d.strokes, force); pushDraw(true); }
+      else if (force) Paint.clear();
       paintSums();
     });
-  } else if ((d.strokes || []).length) Paint.replay(d.strokes);
+  } else if ((d.strokes || []).length) {
+    // The files have been swept but the strokes are in the run: drawn again, and written out
+    // again, or the stack would go on flattening a drawing that is not on disk any more.
+    Paint.replay(d.strokes, force); pushDraw(true); paintSums();
+    drawReady = Promise.resolve();
+  } else if (force && Paint.marks()) {
+    Paint.clear(); paintSums();                // that run had no drawing: nor have you, now
+    drawReady = Promise.resolve();
+  }
+  return drawReady;
 }
 // ------------------------------------------------------------------ recording the drawing
 // A drawing session, captured as it happens and handed back as a clip. This is the answer to
@@ -4626,7 +4652,8 @@ function armPaint(cv) {
     }
     drawing = true;
     Paint.down(p[0], p[1], { tool: d.tool, style: styleNow(), dials: dialsNow(),
-                             colour: d.colour, size: d.size, dyn: d.press, press: pressOf(e) });
+                             colour: d.colour, size: d.size, dyn: d.press, spd: d.speed,
+                             press: pressOf(e) });
   });
   cv.addEventListener('pointermove', e => {
     if (!drawing) return;
@@ -4653,7 +4680,9 @@ function pushDraw(now, mark) {
   drawTimer = setTimeout(async () => {
     if (drawBusy) return void pushDraw();                // one in flight: the next one is the one that counts
     const d = drawState();
-    if (!d.strokes.length) {
+    // Marks, not strokes: an imported picture is a drawing with nothing in the stroke record, and
+    // reading the record alone threw it away before it could be written out.
+    if (!(d.strokes.length || (window.Paint && Paint.marks()))) {
       autoWant = false;                                  // a canvas cleared is nothing to answer
       d.path = d.matte = ''; pushLayers(); needPlate(); save(); return;
     }
@@ -4698,8 +4727,10 @@ function renderDraw() {
   $('drawBox').hidden = isH3() || adOn();
   [...$('drawOn').children].forEach(b =>
     b.classList.toggle('on', b.dataset.d != null && (b.dataset.d === '1') === !!d.on));
-  $('drawClear').hidden = $('drawKeep').hidden = !d.on;
-  $('drawOn').style.gridTemplateColumns = d.on ? '1fr 1fr 1fr 1fr' : '1fr 1fr';
+  $('drawClear').hidden = $('drawKeep').hidden = $('drawOpen').hidden = !d.on;
+  // Five across is tight in a panel this narrow, so the columns are not equal: the word that needs
+  // the room gets it, and the two short actions give some back.
+  $('drawOn').style.gridTemplateColumns = d.on ? '.9fr 1.25fr 1fr .9fr .9fr' : '1fr 1fr';
   $('drawTools').hidden = !d.on;
   [...$('drawAuto').children].forEach(b => b.classList.toggle('on', (b.dataset.auto === '1') === !!d.auto));
   $('drawTool').innerHTML = DRAW_TOOLS.map(([k, label, icon]) =>
@@ -4737,12 +4768,14 @@ function renderDraw() {
   $('drawDenName').textContent = rampOn() ? 'Denoise start' : 'Denoise';
   $('drawSize').value = d.size;
   $('drawSizeV').textContent = `${d.size}px`;
-  $('drawPressRow').hidden = d.tool === 'fill' || d.tool === 'pick';
+  $('drawPressRow').hidden = $('drawSpeedRow').hidden = d.tool === 'fill' || d.tool === 'pick';
   $('drawStage').classList.toggle('picking', on && d.tool === 'pick');
   $('drawRecSpeed').innerHTML = [1, 2, 4, 8].map(v =>
     `<button data-rs="${v}" class="${recSpeed() === v ? 'on' : ''}">${v}\u00d7</button>`).join('');
   paintRecBtn();
   $('drawPress').value = d.press;
+  $('drawSpeed').value = d.speed;
+  $('drawSpeedV').textContent = (+d.speed).toFixed(2);
   $('drawPressV').textContent = (+d.press).toFixed(2);
 }
 // Drawing is a conversation -- draw, look, draw again -- and a 20-step model at CFG 5 makes every
@@ -4862,6 +4895,10 @@ $('drawPress').oninput = e => {
   drawState().press = +e.target.value;
   $('drawPressV').textContent = (+e.target.value).toFixed(2); save();
 };
+$('drawSpeed').oninput = e => {
+  drawState().speed = +e.target.value;
+  $('drawSpeedV').textContent = (+e.target.value).toFixed(2); save();
+};
 // Undo, redo and clear are whole states of the buffer now, not strokes popped off a list --
 // which is what makes a bucket fill and a clear undo like everything else. The engine keeps the
 // stroke record in step with the pixels, so the page just reads it back afterwards.
@@ -4869,6 +4906,7 @@ $('drawPress').oninput = e => {
 // them already, and a button for each was two thirds of a row of the card.
 function drawAct(a) {
   if (!window.Paint || !Paint.ready()) return;
+  if (a === 'load') { $('drawFile').value = ''; return void $('drawFile').click(); }
   if (a === 'save') return void saveDrawing();
   if (a === 'clear') Paint.clear();
   else if (a === 'redo') { if (!Paint.redo()) return; }
@@ -4909,6 +4947,56 @@ function saveDrawing() {
     setStatus(`saved ${name} · ${w}×${h}`, 'done');
   }, 'image/png');
 }
+// A picture onto the canvas: the other half of save, and the way back to a drawing you kept.
+// Any picture will do -- one of DWARP's own saves, a frame out of an edit, something drawn
+// elsewhere. It is laid in CONTAINED and centred at the render's size rather than stretched,
+// because a drawing that arrives distorted is not the drawing you saved.
+// Transparency is honoured: a cut-out comes in as a cut-out, and a flat picture comes in flat,
+// which is what a saved composite IS. What replaces the canvas is one ctrl+Z away.
+$('drawFile').onchange = async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f || !window.Paint || !Paint.ready()) return;
+  const src = URL.createObjectURL(f);
+  const im = new Image();
+  try {
+    await new Promise((res, rej) => { im.onload = res; im.onerror = () => rej(new Error('that file is not a picture')); im.src = src; });
+  } catch (err) { URL.revokeObjectURL(src); return setStatus(err.message, 'bad'); }
+  const [w, h] = Paint.size();
+  const fit = Math.min(w / im.naturalWidth, h / im.naturalHeight);
+  const iw = Math.round(im.naturalWidth * fit), ih = Math.round(im.naturalHeight * fit);
+  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+  const tg = tmp.getContext('2d');
+  tg.drawImage(im, Math.round((w - iw) / 2), Math.round((h - ih) / 2), iw, ih);
+  URL.revokeObjectURL(src);
+  // The engine takes a drawing as the pair it stores: colours in one picture, the alpha as grey
+  // in the other. Split it here and it comes in through the same door a saved drawing does.
+  const id = tg.getImageData(0, 0, w, h);
+  const pc = document.createElement('canvas'); pc.width = w; pc.height = h;
+  const mc = document.createElement('canvas'); mc.width = w; mc.height = h;
+  const pg = pc.getContext('2d'), mg = mc.getContext('2d');
+  const pi = pg.createImageData(w, h), mi = mg.createImageData(w, h);
+  for (let i = 0; i < id.data.length; i += 4) {
+    pi.data[i] = id.data[i]; pi.data[i + 1] = id.data[i + 1]; pi.data[i + 2] = id.data[i + 2];
+    pi.data[i + 3] = 255;
+    mi.data[i] = mi.data[i + 1] = mi.data[i + 2] = id.data[i + 3];
+    mi.data[i + 3] = 255;
+  }
+  pg.putImageData(pi, 0, 0); mg.putImageData(mi, 0, 0);
+  const blob = cv => new Promise(res => cv.toBlob(res, 'image/webp', 0.95));
+  const [pb, mb] = await Promise.all([blob(pc), blob(mc)]);
+  if (!pb || !mb) return setStatus('could not read that picture', 'bad');
+  const pu = URL.createObjectURL(pb), mu = URL.createObjectURL(mb);
+  const got = await Paint.load(pu, mu, true);
+  URL.revokeObjectURL(pu); URL.revokeObjectURL(mu);
+  if (!got) return setStatus('could not put that picture on the canvas', 'bad');
+  // The strokes are no longer what is on the canvas, and saying they are would have the engine
+  // rebuild the old drawing the day the webps are swept. An imported drawing lives in its files.
+  const d = drawState();
+  d.strokes = []; Paint.setLog([]);
+  drawLoadedAt = '';                           // what is on the canvas is not what state points at
+  renderDraw(); paintSums(); save(); pushDraw(true);
+  setStatus(`${f.name} is on the canvas · ctrl+Z puts yours back`, 'done');
+};
 // Is the cursor somewhere that has words in it? Only there does ctrl+Z belong to the browser --
 // a slider or a switch has no undo of its own, and a range input KEEPS FOCUS after you drag it, so
 // asking "is this an INPUT" meant one touch of the Brush or Denoise dial turned the shortcut off
@@ -7641,7 +7729,8 @@ function paintSums() {
   const set = (k, t) => { const el = $('sum_' + k); if (el) el.textContent = t; };
   set('prompt', state.keys.length && !isH3() ? `${state.keys.length + 1} keyframes` : '');
   set('mocap', mocapTakes().length ? `${mocapTakes().length} take${mocapTakes().length > 1 ? 's' : ''}` : '');
-  set('draw', drawOn() ? [drawState().strokes.length ? `${drawState().strokes.length} strokes` : 'canvas',
+  set('draw', drawOn() ? [drawState().strokes.length ? `${drawState().strokes.length} strokes`
+                            : (window.Paint && Paint.marks() ? 'a picture' : 'canvas'),
                           drawState().auto && 'on lift'].filter(Boolean).join(' · ') : '');
   set('model', isH3()
     ? [wf().label, h3Refs().filter(Boolean).length && `${h3Refs().filter(Boolean).length} ref`,
@@ -9598,7 +9687,9 @@ function clipFrameUrl(kind) {
   const [w, h] = renderSize();
   // A still on its own has one frame however far along the transport is; with a stack over it the
   // plate is a clip like any other and scrubs properly.
-  const at = stillClip() && !PLATE ? 0 : clipFrame;
+  // Which frame: the clip's playhead, or -- when the source IS the stack -- the stack's own, since
+  // clipFrame means nothing there and the hint would sit on frame 0 whatever you scrubbed to.
+  const at = stillClip() && !PLATE ? 0 : (stackSrc() ? t2vFrame : clipFrame);
   return `/api/diff/base?${qs({ path: sourcePath(), frame: at, width: w, height: h, kind, ...depthQ(kind) })}`;
 }
 function showClip() {
@@ -10446,7 +10537,13 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        nothing running, draw and then press Frame or Preview.</p>
     <p><b>save</b>, beside <b>clear</b>, keeps the drawing as a PNG at the render's size — the ground and your paint
        together, which is what the left square shows. It is the drawing it saves, not the render: the right square has
-       its own download on hover.</p>
+       its own download on hover. <b>load</b> is the way back: it puts any picture on the canvas — one of your own
+       saves, a frame out of an edit, something drawn elsewhere — fitted in whole, with its transparency kept.
+       Whatever was on the canvas is one <b>Ctrl+Z</b> away.</p>
+    <p><b>Taking an older run's settings brings its drawing back too</b>, over the one in your hand: the canvas is
+       part of what a run looked like, so it comes with the rest of the panel rather than being the one thing that
+       does not. Ctrl+Z again if you wanted to keep what you had. If that run's files have been swept out of
+       <b>inputs</b>, the strokes in the run draw it again.</p>
     <p><b>Render: on lift.</b> Set it and you stop pressing Frame: one goes off by itself a beat after
        you put the brush down, so the canvas answers back while you work. The beat is the drawing
        being saved, which is also what the render starts from. Paint while one is going and nothing
@@ -11290,6 +11387,12 @@ async function showRun(runId, { follow = false } = {}) {
   // no reason to take it away from you.
   const wasAtHead = !frames.length || frameIdx >= frames.length - 1;
   viewRun = runId; frames = newFrames; runTiming = desc.timing;
+  // A frame URL that failed is remembered so that a repaint does not ask for it on every stroke --
+  // but "failed" and "not written YET" look the same from here, and the run says it has a frame a
+  // moment before the file is readable. Remembered past that, the OUT square stayed empty for the
+  // rest of the session while the Output tab, which does not consult the list, showed it fine.
+  // A run reporting itself again is new news: the url is worth one more try.
+  drawBad = '';
   if (singleShape() != null) shapeFrame = runTiming.shape_start;
   // A picked run opens on its result -- and so does one being followed, however long ago the stage
   // claimed its id. `switched` alone was not enough: a job claims its run as soon as it is labelled,
@@ -11469,10 +11572,16 @@ function setControlTabs(layers = runLayers) {
   const hasSrc = state.t2v ? t2vSrc() : !!state.clip;
   const entries = dd ? (hasSrc && state.dd.src !== 'off' ? [['mask', 'Diff']] : [])
                      : (noRun ? [] : layers.filter(l => (l.id !== 'control_diff' || state.t2v) && l.id !== 'control_shape' && l.id !== 'control_qr').map(l => [l.id, l.label]));   // no live Diff without a clip
-  // A pass that is SET but that no run has written yet still has something to show: the hint,
-  // computed off the clip the way the Diff tab is. Without this you set depth or canny and have
-  // to render to find out what the net will actually see.
-  if (!dd && !isH3() && !adOn() && state.clip && !state.t2v) {
+  // A pass that is SET has something to show whether or not a run has written it: the hint,
+  // computed off the source the way the Diff tab is.
+  // THIS IS ALSO WHY A CONTROL TAB USED TO VANISH THE MOMENT A RENDER FINISHED. A run's hints are
+  // scaffolding, not output: runs.sweep() moves control/ to the bin as the render ends (one jpg
+  // per frame per net, several times the mp4). So the tab appeared while the run was writing and
+  // went as it finished. The live hint is what stands in its place, and it is better than what it
+  // replaces -- it follows the panel rather than being a record of one render's settings.
+  // The gate is `hasSrc`, not a clip: a Text -> Video stack is a source too, and drawing on a
+  // solid is exactly the case where there is no clip and every reason to see what the net reads.
+  if (!dd && !isH3() && !adOn() && hasSrc) {
     const shown = new Set(entries.map(([id]) => id));
     for (const r of cnRows()) {
       const k = cnKind(r.pass);
@@ -11546,6 +11655,13 @@ function paintFrame() {
     $('imgOut').src = shapeFrameUrl();
     scrubReadout(shapeFrame / (state.shape.fps || 24), shapeFrame, state.shape.frames || 1);
     shapeLook();
+    return;
+  }
+  // A hint tab with no clip under it: the clip branch below reads the same URL, so this is only
+  // the other way round the house -- Text -> Video, where the source is the flattened stack.
+  if (view.startsWith('hint_') && !clipMode()) {
+    $('imgOut').src = clipFrameUrl(view.slice(5));
+    if (stackSrc()) scrubReadout(t2vFrame / T2V_FPS, t2vFrame, laneFrames());
     return;
   }
   // Text -> Video: the stack itself, composited here. Before picMode, which would show the half of
@@ -12118,11 +12234,12 @@ async function useUi(ui, where) {
   // A drawing is kept twice over: as the two pictures the stack reads, and as the strokes that
   // made them. The pictures live in inputs/, which is a scratch folder and can be swept; the
   // strokes are in the run itself, so a drawing whose files have gone is simply drawn again.
-  var drawAgain = false;
+  // Clearing the paths is how the canvas is told to rebuild from the strokes instead (drawRestore
+  // does the drawing again and writes the pair out afresh).
   if (state.draw && (state.draw.strokes || []).length) {
     const here = state.draw.path && state.draw.matte
       && (await api(`/api/fs/exists?${qs({ path: state.draw.path })}`).catch(() => ({})))?.exists;
-    if (!here) { state.draw.path = state.draw.matte = ''; drawAgain = true; }
+    if (!here) state.draw.path = state.draw.matte = '';
   } else if (state.draw) {
     state.draw.path = state.draw.matte = '';        // no strokes is no drawing, whatever it points at
   }
@@ -12145,10 +12262,12 @@ async function useUi(ui, where) {
   }
   save(); renderClip(); renderControls(); renderShape(); shapeChanged();
   renderLayers(); paintSums();
+  // This run's drawing, not the one you happen to have in hand: the canvas is made to match, and
+  // what was on it becomes an undo step. drawRestore does the writing out when it had to rebuild
+  // from strokes, so there is nothing to save here.
+  drawForce = true;
   renderDraw(); setControlTabs(); if (view === 'draw') paintCanvas();
-  // Written before the flatten is asked for, so the plate has this run's drawing in it rather than
-  // whatever was on the canvas a moment ago.
-  if (drawAgain) pushDraw(true); else needPlate(true);
+  needPlate(true);
   if (made && fromRun) return useEnhanceRun(fromRun, ui, made, gone);
   setStatus(`using the settings of ${what}${gone}`, gone ? 'bad' : 'done');
 }

@@ -163,14 +163,18 @@ A stamp can be stretched and turned, which is what lets a brush be something oth
 
 | tool | styles |
 | --- | --- |
-| **paint** | **dry** — bristles, each hair drawn out along the stroke so it streaks; the load runs out hair by hair as you drag. **oil** — fat overlapping hairs, the ridges of thick paint. **water** — watercolour that stays wet (below). **ink** — ink in water (below). **knife** — a palette knife: a square-cornered blade that carries little paint and moves a lot of it. **stipple** — loose dabs thrown in a disc |
+| **paint** | **dry** — bristles, each hair drawn out along the stroke so it streaks; the load runs out hair by hair as you drag. **oil** — fat overlapping hairs, the ridges of thick paint. **water** — watercolour that stays wet (below). **ink** — ink in water (below). **knife** — a palette knife: a square-cornered blade that carries little paint and moves a lot of it, *held* at one **Angle** rather than steered, so a curve draws the way a calligraphy nib does. **stipple** — loose dabs thrown in a disc |
 | **brush** | soft, marker, air |
 | **pen** | fine, liner |
-| **smear** | **smudge** pulls paint along the stroke, **liquify** warps it — hard in the middle of the brush, not at all at the rim — and **blur** softens without moving anything. None of them lays a colour, so the Colour row hides |
+| **smear** | **smudge** pulls paint along the stroke, **liquify** warps it — hard in the middle of the brush, not at all at the rim — **drip** wets what is already there so its colour runs down the frame, and **blur** softens without moving anything. None of them lays a colour, so the Colour row hides |
 | **fill** · **erase** | a bucket, and a soft or hard eraser |
 
 **Paint mixes.** A brush picks up the colour it is dragged through and carries it forward, read from behind the
 stamp, which is what makes a smear a smear rather than a tint.
+
+**Gravity is real.** **Drip**, on water and on the smear tool's drip, gathers paint from above rather than
+nudging an even spread — and it does it column by column, at speeds that differ, so the wet edge breaks into
+fingers that run ahead of each other and tail off. Turned off it is the plain even bleed it always was.
 
 **Two of them stay wet.** **water** and **ink** land in a layer of their own that goes on moving after you
 lift. Watercolour creeps into the paper, runs downhill and dries with the dark ring at its edge; ink blooms and
@@ -179,8 +183,10 @@ difference between a blot spreading and ink billowing. After a few seconds it dr
 and *the drawing saves itself again then*, so what the render sees is the settled paint rather than the first
 wet instant.
 
-**Pressure** is a dial: with a tablet it reads the real thing and the mark goes wider *and* heavier; with a
-mouse, which reports no pressure, the stroke's speed stands in for it, so a quick stroke lands light.
+**Pressure** and **Speed** are a dial each, for the two hands. With a tablet, Pressure reads the real thing
+and the mark goes wider *and* heavier. With a mouse, which reports no pressure at all, the stroke's speed
+stands in for it and **Speed** says how much — a quick stroke lands light, or at 0 every stroke lands the
+same. Whichever you are holding, the other dial has nothing to say about it.
 
 Switching the canvas on sets two things up for you, because a drawing wants both: it reaches for an **LCM
 checkpoint** if you are not already on a fast model (6 steps, CFG 1.5 — a 20-step model at CFG 5 makes every
@@ -197,6 +203,9 @@ back.
 
 **save**, next to **clear**, writes the drawing out as a PNG at the render's size — ground and paint composited,
 the picture the left square is showing. (The right square, the render, has had its own download on hover all along.)
+**load** is the other half: any picture onto the canvas, fitted in whole and centred, transparency kept, with what
+was there a single **Ctrl+Z** behind it. And taking an older run's settings brings that run's drawing back with
+them — over whatever you have in hand, because the canvas is as much a part of a run as its Denoise is.
 
 **Record it, and the recording is the clip.** **record** captures the canvas as you paint — the frame
 with your strokes over it — and writes it to `inputs/` as an mp4, loaded as the source. It is not a

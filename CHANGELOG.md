@@ -4,6 +4,59 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-19
 
+- **Draw's OUT square stays empty no longer.** A frame URL that fails is remembered so a repaint
+  does not ask for it again on every stroke — but a run announces a frame a moment before the
+  file is readable, so the first ask could fail and then be remembered for the rest of the
+  session. The square sat empty while the Output tab, which never consulted that list, showed the
+  same frame perfectly. A run reporting itself again now clears the slate.
+- **The ControlNet tab stops disappearing when the render ends.** It showed while a run wrote its
+  hints and vanished the moment it finished, which looked like a UI bug for weeks. It was not: a
+  run's hints are scaffolding, and the sweep that strips a finished run of its second copy of the
+  clip takes `control/` with it — one jpg per frame per net, several times the size of the mp4.
+  The live hint tab now stands in for it, so the tab is simply always there, and it follows the
+  panel instead of being a record of one render's settings. It also works with **no clip at all**:
+  a Text → Video stack is a source too, which is the case — drawing on a solid — where you most
+  want to see what the net is reading.
+- **load, beside save: a picture onto the canvas.** Any picture — a drawing you saved, a frame out of an edit,
+  something made elsewhere — fitted in whole at the render's size with its transparency kept. What was on the
+  canvas becomes an undo step rather than simply going.
+- **Taking an older run's settings now brings its drawing back.** It always meant to, but it only worked on an
+  empty canvas: with anything in hand the old drawing was skipped, so the panel said one thing and the canvas
+  showed another — and the render used the run's drawing while you looked at yours. The canvas is now made to
+  match what you loaded (Ctrl+Z puts yours back), and a run whose files have been swept is drawn again from its
+  strokes and written out afresh.
+- **Ink is much thicker when you lean on it**, and the hand now decides how much arrives: alpha is
+  `flow × pressure^bite`, a new engine parameter, and ink's **bite** of 1.5 keeps a light pass as a breath of
+  ink in water while a firm one goes down black. Its load went from 0.16 to 0.50 — at 0.16, with Bloom
+  spreading that pigment over several times the area it was laid on, both ends of the stroke were crushed
+  into the same thin wash. Ink gains a **Load** dial too.
+- **Pressure and Speed are two dials now, because they are two hands.** A tablet reports real pressure; a
+  mouse reports none, so the stroke's *speed* stands in for it. One dial drove both, which meant turning a
+  tablet's pressure up also made a mouse fade, and a mouse user who wanted no variation had to give up pen
+  pressure to say so. **Pressure** is the tablet's and **Speed** is the mouse's, each idle while the other
+  hand is on the canvas. Speed starts at 0.35 rather than the 0.7 it inherited — at 0.7 a quick stroke was
+  landing near a third of full strength, which is a large part of why mark after mark came out washed out
+  whatever the style was set to.
+- **The knife is held, not steered.** Its blade turned to follow the stroke, which is right for a bristle
+  brush and wrong for a blade: a square-cornered bar that swivels throws a ragged flare at every change of
+  direction, because the corner sweeps through paint the last stamp did not cover. It now keeps one **Angle**
+  (a dial, 0–180°) for the whole stroke, so a curve comes out the way a calligraphy nib draws one — fat
+  across the blade, thin along it. What it *drags* still follows your hand; that is the hand, not the blade.
+- **Run is now Drip, and it drips.** It was a nudge on one of five samples while the other four stayed an even
+  cross, so however far you pushed it a blot stayed a blot — just a lopsided one. Gravity now squeezes out the
+  sideways creep and any climbing back up, and the pull is drawn **per column**: neighbouring columns run at
+  different speeds, and that difference is what makes a finger. At zero it is the even bleed it always was.
+- **drip: a smear tool that is water, not paint.** Drag it over something you painted earlier and it takes that
+  colour into the wet layer and lets it run down the frame, leaving the mark itself where it is. Over bare
+  canvas it does nothing, like the rest of the smear tools.
+- **Stipple and water land solid when you lean on them.** Neither could reach the colour you
+  picked. Stipple's dabs went down at a little over half strength, with a soft rim and a quarter
+  of the ground mixed back in, so black came out grey however hard you pressed. Watercolour was
+  worse: a tenth strength, with nearly *half* the ground mixed in, so overlapping strokes went
+  paler and muddier instead of deeper. Both now lay real pigment at full pressure — the wetness
+  is untouched, so water still bleeds, runs and dries with its ring — and both gain a **Load**
+  dial, the one the knife already had, for when you want a wash back. Light pressure is still
+  light: that is what pressure is for.
 - **✕ can delete a run from disk.** A new switch in **Settings → Removing a run**. Left alone, ✕ does what it
   always did — takes the run off the strip and leaves every file in `renders/`. Turned on, it deletes the run's
   folder for good, and the card asks **delete?** instead of **remove?** so the two are never confused. The All

@@ -64,12 +64,19 @@
   //   curl      how hard the wet layer is pushed along a curl-noise field. Spreading alone only
   //             makes a blot bigger; it is the curl that makes ink in water billow and trail
   //   swirl     the scale of that field: small is wide slow rolls, large is fine tendrils
+  //   fixed     1 = the stamp is HELD at one angle instead of turning to follow the stroke. A
+  //             bristle brush wants to follow; a blade does not -- a held knife meets the paint
+  //             at the attitude your wrist is at, and the same attitude all the way round a curve
+  //   tilt      that angle, in degrees
+  //   bite      how hard pressure drives the load. The alpha laid is flow * pressure^bite, so 1 is
+  //             proportional and higher means a light hand stays light while a leaning one piles
+  //             it on -- the whole RANGE of the stroke, not its top end, which is always flow
   var BASE = {
     size: 28, hard: 0.50, flow: 0.40, spacing: 0.06, speedW: 0.30, mix: 0, drag: 0,
     grain: 0, hairs: 0, spread: 0.95, jitter: 0, thirst: 0, wander: 0, scatter: 0, smudge: 0,
     lng: 1, square: 0, hairR: 0, hairL: 1,
     wet: 0, spread: 1.5, dryRate: 0.985, run: 0.3, rim: 0.45, warp: 0, soften: 0,
-    curl: 0, swirl: 1,
+    curl: 0, swirl: 1, fixed: 0, tilt: 45, bite: 1.2,
   };
   // What the tool is before a style says otherwise.
   var TOOLS = {
@@ -98,31 +105,51 @@
                grain: 0.10, hard: 0.55, mix: 0.62, drag: 1.10, wander: 0.10, jitter: 0.18,
                spacing: 0.030 },
         dials: [['mix', 'Mix', 0, 1, 0.01], ['drag', 'Smear', 0, 2.5, 0.05]] },
-      // The wet one. Almost no pigment goes down and what does keeps moving: it creeps into
-      // the paper, runs downhill and dries with the dark ring at its edge.
+      // The wet one: it creeps into the paper, runs downhill and dries with the dark ring at its
+      // edge. Loaded, though -- at full pressure it lays real pigment, the way ink does, rather
+      // than a wash it could never get past. What made it pale was not the water: flow 0.11 with
+      // nearly half the ground mixed back in, so the harder you pressed the more of the paper you
+      // got. The wetness is untouched (bleed, run, rim, the drying), and Load takes it back down
+      // to a wash. Light pressure is still a wash either way -- that is what pressure is for.
       { k: 'water', label: 'water',
-        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.11, mix: 0.45, drag: 0.35,
-               grain: 0.22, spacing: 0.060, speedW: 0.10,
+        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.26, mix: 0.22, drag: 0.35,
+               grain: 0.18, spacing: 0.060, speedW: 0.10,
                wet: 1, spread: 1.7, dryRate: 0.984, run: 0.35, rim: 0.55 },
-        dials: [['spread', 'Bleed', 0, 4, 0.05], ['run', 'Run', 0, 1.5, 0.05]] },
+        dials: [['spread', 'Bleed', 0, 4, 0.05], ['run', 'Drip', 0, 2.5, 0.05],
+                ['flow', 'Load', 0.05, 1, 0.01]] },
       // Ink in water. Almost nothing is laid down and what is goes on being stirred: it blooms
       // outward, and a curl-noise field drags it into the tendrils that make it read as water
       // rather than as a stain. It stays live for the best part of ten seconds.
+      // Loaded, with the hand deciding how much of it arrives: bite 2 squares the pressure, so a
+      // light pass is still a breath of ink in water and a leaning one goes down black and thick.
+      // Both ends had been crushed into the same thin wash by a flow of 0.16.
       { k: 'ink', label: 'ink',
-        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.16, mix: 0.20, drag: 0.25,
-               grain: 0.10, spacing: 0.080, speedW: 0.05,
+        set: { hairs: 0, lng: 1, square: 0, hard: 0.02, flow: 0.50, mix: 0.20, drag: 0.25,
+               grain: 0.10, spacing: 0.080, speedW: 0.05, bite: 1.5,
                wet: 1, spread: 2.4, dryRate: 0.995, run: 0.05, rim: 0.10, curl: 3.2, swirl: 1 },
-        dials: [['curl', 'Billow', 0, 8, 0.1], ['spread', 'Bloom', 0, 5, 0.05]] },
+        dials: [['curl', 'Billow', 0, 8, 0.1], ['spread', 'Bloom', 0, 5, 0.05],
+                ['flow', 'Load', 0.05, 1, 0.01]] },
       // A palette knife: a hard straight blade that carries very little paint and moves a lot.
+      // HELD, not steered. Turning the blade to follow the stroke is what a bristle brush does,
+      // and on a knife it is wrong twice over: a real one keeps the attitude your wrist is at, and
+      // a square-cornered bar that swivels throws a ragged flare at every change of direction --
+      // the corner sweeps through paint the last stamp did not cover. One angle, and a curve comes
+      // out the way a calligraphy nib draws one: fat across the blade, thin along it.
       { k: 'knife', label: 'knife',
         set: { hairs: 0, lng: 0.18, square: 0.95, hard: 0.92, flow: 0.22, mix: 0.88, drag: 1.70,
-               grain: 0.03, spacing: 0.060, speedW: 0.10 },
-        dials: [['drag', 'Smear', 0, 3, 0.05], ['flow', 'Load', 0, 1, 0.01]] },
+               grain: 0.03, spacing: 0.060, speedW: 0.10, fixed: 1, tilt: 45 },
+        dials: [['tilt', 'Angle', 0, 180, 1], ['drag', 'Smear', 0, 3, 0.05],
+                ['flow', 'Load', 0, 1, 0.01]] },
+      // Dabs thrown loose in a disc. A dab is a DAB: at full pressure it lands solid, because a
+      // preset that cannot reach the colour you picked is a preset with a ceiling -- flow 0.55
+      // against a soft rim and a quarter of the ground mixed in could only ever make grey. Load
+      // is the dial for wanting it lighter, the same one the knife has.
       { k: 'stipple', label: 'stipple',
-        set: { hairs: 14, spread: 1.00, hairL: 1, flow: 0.55, thirst: 0.00, grain: 0.35,
-               hard: 0.45, mix: 0.25, drag: 0.00, scatter: 1.00, jitter: 0.12, spacing: 0.55,
+        set: { hairs: 14, spread: 1.00, hairL: 1, flow: 1.00, thirst: 0.00, grain: 0.32,
+               hard: 0.72, mix: 0.08, drag: 0.00, scatter: 1.00, jitter: 0.12, spacing: 0.55,
                speedW: 0 },
-        dials: [['scatter', 'Scatter', 0.1, 2.5, 0.05], ['spacing', 'Gap', 0.1, 1.5, 0.05]] },
+        dials: [['scatter', 'Scatter', 0.1, 2.5, 0.05], ['spacing', 'Gap', 0.1, 1.5, 0.05],
+                ['flow', 'Load', 0.1, 1, 0.01]] },
     ],
     brush: [
       { k: 'soft', label: 'soft', set: { hard: 0.18, flow: 0.24, mix: 0.20, grain: 0.10, drag: 0.30 },
@@ -149,6 +176,15 @@
       { k: 'liquify', label: 'liquify',
         set: { hard: 0.04, flow: 1.00, drag: 2.60, warp: 1, spacing: 0.060 },
         dials: [['drag', 'Push', 0, 5, 0.05], ['flow', 'Strength', 0.05, 1, 0.01]] },
+      // Water, not paint. It takes its colour from whatever it is dragged over (mix 1) and lays
+      // nothing where there is nothing (smudge 1), into the WET layer -- so the mark you wetted
+      // stays where it is and its colour runs off the bottom of it. This is how you get a drip in
+      // the colour of a stroke you made an hour ago.
+      { k: 'drip', label: 'drip',
+        set: { hard: 0.10, flow: 0.85, mix: 1, smudge: 1, drag: 0, warp: 0, soften: 0,
+               grain: 0, spacing: 0.090, speedW: 0,
+               wet: 1, spread: 0.9, dryRate: 0.992, run: 1.10, rim: 0.15 },
+        dials: [['run', 'Drip', 0, 2.5, 0.05], ['spread', 'Bleed', 0, 3, 0.05]] },
       { k: 'blur', label: 'blur',
         set: { hard: 0.10, flow: 0.50, drag: 0, warp: 0, soften: 2.5, spacing: 0.120 },
         dials: [['soften', 'Amount', 0.5, 10, 0.1], ['flow', 'Strength', 0.05, 1, 0.01]] },
@@ -318,11 +354,24 @@ void main() {
     vec2 f = gl_FragCoord.xy * u_swirl * 0.016 + vec2(u_time * 0.05, u_time * 0.03);
     w += (curlAt(f) + curlAt(f * 2.7) * 0.5) * t * u_curl * 3.0;
   }
+  // GRAVITY. Run used to be a nudge on one of five taps, with the other four an even cross -- so
+  // however far you pushed it the blot stayed a blot, just a lopsided one. A drip is two things
+  // the cross cannot be: it only goes DOWN (sideways creep and any climbing back up are squeezed
+  // out as it runs), and it is not a sheet -- neighbouring columns run at different speeds, and
+  // that difference IS the finger. So the pull is drawn per column, and the fast ones reach
+  // further up for their paint, which is what makes one run ahead of the next and tail off.
+  // At u_run 0 every weight falls back to the even cross this replaced.
+  float lane = hash(vec2(floor(gl_FragCoord.x / 3.0), 17.0));
+  float g = u_run * (0.25 + 1.5 * lane * lane);
+  float side = 0.15 / (1.0 + 4.0 * g);
+  float below = 0.15 / (1.0 + 8.0 * g);
+  float above = 0.60 - 2.0 * side - below;        // the weights still sum to one: paint is moved, not made
+  float reach = 1.0 + 5.0 * g;
   vec4 c = texture(u_src, v_uv + w) * 0.40
-         + texture(u_src, v_uv + vec2(t.x, 0.0)) * 0.15
-         + texture(u_src, v_uv - vec2(t.x, 0.0)) * 0.15
-         + texture(u_src, v_uv + vec2(0.0, t.y)) * 0.15
-         + texture(u_src, v_uv - vec2(0.0, t.y)) * 0.15;
+         + texture(u_src, v_uv + vec2(t.x, 0.0)) * side
+         + texture(u_src, v_uv - vec2(t.x, 0.0)) * side
+         + texture(u_src, v_uv + vec2(0.0, t.y * reach)) * above
+         + texture(u_src, v_uv - vec2(0.0, t.y)) * below;
   c *= u_dry;
   if (u_rim > 0.0 && c.a > 0.004) c *= 1.0 + u_rim * (1.0 - smoothstep(0.0, 0.45, c.a));
   o_col = clamp(c, 0.0, 1.0);
@@ -661,6 +710,10 @@ void main() { o_col = texture(u_src, v_uv); }`;
   // scattering one is a handful of dabs thrown loose in a disc.
   function stamp(S, x, y, r, nx, ny, ang) {
     var B = S.brush, c = S.rgb0, a0 = B.flow * S.ramp * S.pA;
+    // Held at one attitude rather than steered by the travel. Only the stamp's FACING is fixed:
+    // what a knife drags is still dragged the way the hand goes, because that is the hand, not
+    // the blade.
+    if (B.fixed) ang = B.tilt * Math.PI / 180;
     if (!S.hairs) {
       // One stamp: round when lng is 1, a chisel bar held across the stroke when it is not.
       push(x, y, r, Math.max(0.5, r * B.lng), ang, c[0], c[1], c[2], a0, S.seed);
@@ -705,17 +758,23 @@ void main() { o_col = texture(u_src, v_uv); }`;
     var dl = Math.hypot(S.dx, S.dy) || 1;
     var nx = -S.dy / dl, ny = S.dx / dl;                 // across the stroke
     var ang = Math.atan2(S.dy, S.dx);                    // and the way it is going
-    // Pressure. A stylus reports its own; a mouse reports nothing useful (the spec says 0.5
-    // while a button is down), so there the stroke's SPEED stands in for it -- fast is light, the
-    // way a hand that hurries presses less. The dial says how much of that reaches the brush, and
-    // when it is the one reading speed it takes the brush's own speed response over rather than
-    // charging for it twice.
-    var inp = S.press != null ? S.press : 1 - 0.8 * Math.min(1, S.speed / 2.2);
-    var pr = 1 - S.dyn * (1 - inp);
-    var sw = (S.dyn > 0 && S.press == null) ? 0 : B.speedW;
+    // How hard the hand is pressing, and how much of that reaches the brush.
+    // A stylus reports its own pressure. A mouse reports nothing useful (the spec says 0.5 the
+    // whole time a button is down), so there the stroke's SPEED stands in for it -- fast is
+    // light, the way a hand that hurries presses less.
+    // They get a dial each, because they are not the same thing and one number could not be the
+    // amount of both: turning a tablet's pressure up should not also make a mouse fade, and a
+    // mouse user who wants no variation at all should not have to give up pen pressure to say so.
+    // Whichever hand is on the canvas, the other dial sits idle.
+    var pen = S.press != null;
+    var inp = pen ? S.press : 1 - 0.8 * Math.min(1, S.speed / 2.2);
+    var pr = 1 - (pen ? S.dyn : S.spd) * (1 - inp);
+    // When speed is already deciding the load, the brush's own speed response stands down rather
+    // than charging for the same thing twice.
+    var sw = (!pen && S.spd > 0) ? 0 : B.speedW;
     var r = Math.max(0.6, S.size * 0.5 * (sw ? 1 - sw * Math.min(1, S.speed / 2.2) : 1) * pr);
     S.lastR = r;
-    S.pA = Math.pow(Math.max(0.04, pr), 1.2);     // press harder, lay more paint -- not just a wider mark
+    S.pA = Math.pow(Math.max(0.04, pr), B.bite);  // press harder, lay more paint -- not just a wider mark
     var step = Math.max(0.6, r * Math.max(0.02, B.spacing) * 2);
     // A smear is sequential: each dab has to read what the one before it moved, so it goes to
     // the buffer on its own. Everything else batches the whole segment into one draw.
@@ -859,7 +918,7 @@ void main() { o_col = texture(u_src, v_uv); }`;
       if (!ok()) return;
       o = o || {};
       var kind = o.tool || 'paint', hex = o.colour, size = o.size;
-      var dyn = o.dyn, press = o.press;
+      var dyn = o.dyn, spd = o.spd, press = o.press;
       var B = spec(kind, o.style, o.dials);
       var seed = Math.random() * 1e6;
       var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -870,11 +929,12 @@ void main() { o_col = texture(u_src, v_uv); }`;
         x: nx * W, y: ny * H, t: performance.now(),
         speed: 0, carry: 0, len: 0, at: 0, ramp: 1, lastR: 1,
         dyn: Math.max(0, Math.min(1, dyn || 0)),
+        spd: Math.max(0, Math.min(1, spd || 0)),
         press: (press == null ? null : Math.max(0.02, Math.min(1, press))), pA: 1,
         dx: 1, dy: 0,
         rgb0: rgb(hex), seed: Math.random() * 1000,
         hairs: hairsFor(B, rnd), rnd: rnd,
-        rec: { k: kind, s: o.style || '', c: hex, w: size, d: dyn || 0, v: o.dials || null,
+        rec: { k: kind, s: o.style || '', c: hex, w: size, d: dyn || 0, sp: spd || 0, v: o.dials || null,
                pts: [[nx, ny, press == null ? null : +press.toFixed(3)]] },
       };
       cur.lastR = Math.max(0.6, cur.size * 0.5);
@@ -935,7 +995,7 @@ void main() { o_col = texture(u_src, v_uv); }`;
     // Put a drawing back: the paint and its matte, recombined into the premultiplied buffer. This
     // is how a session reopens -- truer than replaying strokes, because it is the pixels that were
     // written rather than a second attempt at making them.
-    load: function (paintUrl, matteUrl) {
+    load: function (paintUrl, matteUrl, step) {
       if (!ok()) return Promise.resolve(false);
       var get = function (u) {
         return new Promise(function (res, rej) {
@@ -946,6 +1006,9 @@ void main() { o_col = texture(u_src, v_uv); }`;
         });
       };
       return Promise.all([get(paintUrl), get(matteUrl)]).then(function (ims) {
+        // Asked for over a drawing in hand (a run's settings being taken, a picture imported):
+        // the canvas as it stands becomes an undo step rather than simply going.
+        if (step) snapshot();
         var c = document.createElement('canvas'); c.width = W; c.height = H;
         var g = c.getContext('2d');
         g.drawImage(ims[0], 0, 0, W, H);
@@ -971,18 +1034,19 @@ void main() { o_col = texture(u_src, v_uv); }`;
 
     // The fallback when the files are gone: the strokes, stamped again. Not pixel for pixel -- a
     // bristle is drawn fresh each time -- but the same drawing, made the same way.
-    replay: function (strokes) {
+    replay: function (strokes, step) {
       if (!ok() || !strokes || !strokes.length) return;
+      if (step) snapshot();                               // same bargain as load(), below
       bake();
       clearFbo(paintFbo);
-      drop(undos); drop(redos);
+      if (!step) { drop(undos); drop(redos); }
       marks = 0;
       strokes.forEach(function (S) {
         var pts = S.pts || [];
         if (!pts.length) return;
         if (S.k === 'fill') { if (flood(pts[0][0], pts[0][1], S.c)) marks++; return; }
         Paint.down(pts[0][0], pts[0][1], { tool: S.k, style: S.s, dials: S.v, colour: S.c,
-                                           size: S.w, dyn: S.d || 0, press: pts[0][2] });
+                                           size: S.w, dyn: S.d || 0, spd: S.sp || 0, press: pts[0][2] });
         for (var i = 1; i < pts.length; i++) Paint.to(pts[i][0], pts[i][1], pts[i][2]);
         Paint.up();
       });
