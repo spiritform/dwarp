@@ -58,13 +58,17 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   is one drawing and the row is where it sits rather than a copy of it. (Decided against once —
   the drawing was simpler as "always the top" until the day you want something over it.)
 - **The dropper says it is the dropper.** Holding alt changed nothing you could see, because the
-  canvas is a crosshair already. There is a ring-and-sight cursor for it now — drawn twice, black
-  and wide under white and thin, so it reads on a white sheet and on black paint alike — and a
-  swatch that follows the pointer holding the colour under it, filling the cursor's own ring — a
-  native cursor draws over the page, so the sight stays on top and the colour shows through the
-  middle, which is one mark rather than a mark and a badge beside it. It
-  reads a pixel at most once a frame, because that means flushing the WebGL buffer, but it
-  *follows* every event — a cursor that lags is worse than one a frame behind on its colour.
+  canvas is a crosshair already and stayed one. It still is a crosshair — that part was right —
+  with a small disc of the colour under the pointer sitting in the gap at its middle. The disc is
+  part of the **cursor**, not a div following it: a cursor is drawn by the system and a div by the
+  page, so the two drift apart by however far behind the page is. It reads a pixel at most once a
+  frame, because that means a 1x1 draw and a flush of the WebGL buffer, and the cursor itself is
+  rebuilt only when the colour in it changes, which over any one mark is hardly ever. Over the
+  right-hand square it reads the render instead of the paint.
+  Held alt also **borrows** the dropper rather than choosing it, so the card goes on showing the
+  tool you will have back — its styles, its dials, its size and pressure. Swapping all of that for
+  the dropper's one row and swapping it back is the panel jumping under your hand, and under the
+  scrollbar, for the sake of a key you are holding down.
 - **Hold Alt for the dropper.** Let go and your brush is back, whichever one it was — the eraser
   and the smear tools included. Taking a colour while you hold it does not hand the brush back
   early, in case you want two. (Two small things it has to get right: alt on its own moves focus to

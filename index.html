@@ -909,21 +909,15 @@
   .twoup .pane img[hidden] { display: none; }        /* a class sets display, so hidden has to say so */
   .twoup canvas.paint { position: absolute; cursor: crosshair; touch-action: none; }
   /* With the dropper in hand both squares are a place to take a colour from, and they say so.
-     A plain crosshair would not: the canvas is ALREADY a crosshair, so holding alt would change
-     nothing on screen and you would be guessing whether it had taken. A ring with a sight in it
-     is the dropper's own shape, and it is drawn twice -- black and wide underneath, white and
-     thin over it -- because it has to read on a white sheet and on black paint alike. */
-  /* The ring follows the pointer and holds what is under it. Two rings outside the colour, dark
-     then light, so it reads on paint of any shade -- the same trick as the cursor below. */
-  /* It fills the cursor's own ring rather than sitting beside it as a second thing to look at.
-     A native cursor always draws over the page, so the sight and its two outlines stay on top of
-     this and the colour shows through the middle: one mark, not a mark and a badge. */
-  #pickRing { position: absolute; z-index: 5; width: 13px; height: 13px; border-radius: 50%;
-              margin: -6.5px 0 0 -6.5px; pointer-events: none; background: #888; }
-  #pickRing[hidden] { display: none; }
-  #drawStage.picking .pane img, #drawStage.picking canvas.paint {
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cg fill='none' stroke='black' stroke-width='3.4' opacity='.55'%3E%3Ccircle cx='13' cy='13' r='7.5'/%3E%3Cpath d='M13 0.5v4M13 21.5v4M0.5 13h4M21.5 13h4'/%3E%3C/g%3E%3Cg fill='none' stroke='white' stroke-width='1.5'%3E%3Ccircle cx='13' cy='13' r='7.5'/%3E%3Cpath d='M13 0.5v4M13 21.5v4M0.5 13h4M21.5 13h4'/%3E%3C/g%3E%3C/svg%3E") 13 13, crosshair;
-  }
+     It is the crosshair the canvas already had -- drawn here so the colour can go in it, white
+     under black so it reads on paint of any shade -- with a disc of what is under the pointer in
+     the gap at its middle, and the arms pulled back to leave it room. That is the whole change:
+     a crosshair, and the colour.
+     The disc is part of the CURSOR rather than a div following it, because a cursor is drawn by
+     the system and a div by the page, so the two drift apart by whatever the page is behind.
+     pickCursor() rebuilds this variable, and only when the colour in it has changed. */
+  #drawStage { --pickcur: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='21'%3E%3Cg stroke='white' stroke-width='3' opacity='.85'%3E%3Cpath d='M10.5 0.5v4M10.5 16.5v4M0.5 10.5h4M16.5 10.5h4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.2'%3E%3Cpath d='M10.5 0.5v4M10.5 16.5v4M0.5 10.5h4M16.5 10.5h4'/%3E%3C/g%3E%3Ccircle cx='10.5' cy='10.5' r='5' fill='grey' stroke='white' stroke-width='1.2'/%3E%3C/svg%3E") 10 10; }
+  #drawStage.picking .pane img, #drawStage.picking canvas.paint { cursor: var(--pickcur), crosshair; }
   /* the same download button the stage has, on the square that holds the render */
   .twoup .pane .save { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: grid;
                        place-items: center; background: rgba(0,0,0,.6); border: 0; border-radius: var(--radius-sm);
@@ -1910,10 +1904,6 @@
       </div>
     </div>
     <div class="twoup" id="drawStage" hidden>
-      <!-- The dropper's own cursor: a ring filled with the colour under it. A div rather than a
-           CSS cursor because the fill changes as you move, and a cursor that is rebuilt on every
-           pointer event is a data URI parsed on every pointer event. -->
-      <div id="pickRing" hidden></div>
       <div class="pane" id="panePaint"><img id="drawSrc" alt=""><canvas class="paint" id="cvPaint"></canvas><b>draw</b></div>
       <div class="pane"><img id="drawOut" alt=""><b>out</b>
         <button class="save" id="drawSave" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg></button></div>
@@ -4676,30 +4666,29 @@ function colourUnder(e) {
   if (e.target === $('drawOut') || e.target === $('drawSrc')) return pickFromImg(e.target, e);
   return null;
 }
-// The ring that follows the dropper. Reading a pixel back means a 1x1 draw of the ground and a
-// flush of the WebGL buffer, so it happens once a frame at most however fast the hand moves --
-// the ring itself follows every event, because a cursor that lags is worse than one a frame
-// behind on its colour.
-var ringAt = null, ringRaf = 0;
-function pickRing(e) {
-  const ring = $('pickRing'); if (!ring) return;
-  const on = e && drawOn() && drawState().tool === 'pick';
-  if (!on) { ring.hidden = true; ringAt = null; return; }
-  const box = $('drawStage').getBoundingClientRect();
-  ring.hidden = false;
-  ring.style.left = (e.clientX - box.left) + 'px';
-  ring.style.top = (e.clientY - box.top) + 'px';
+// The dropper's cursor, with what it is over in the middle of it. Reading a pixel back means a
+// 1x1 draw of the ground and a flush of the WebGL buffer, so that happens once a frame at most
+// however fast the hand moves -- and the cursor itself is only rebuilt when the colour in it has
+// changed, which over any one mark is hardly ever. Where it goes costs nothing: the system draws
+// a cursor where the pointer is, which is the whole reason for making this one the cursor.
+const RING = fill =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='21'%3E%3Cg stroke='white' stroke-width='3' opacity='.85'%3E%3Cpath d='M10.5 0.5v4M10.5 16.5v4M0.5 10.5h4M16.5 10.5h4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.2'%3E%3Cpath d='M10.5 0.5v4M10.5 16.5v4M0.5 10.5h4M16.5 10.5h4'/%3E%3C/g%3E%3Ccircle cx='10.5' cy='10.5' r='5' fill='${encodeURIComponent(fill)}' stroke='white' stroke-width='1.2'/%3E%3C/svg%3E") 10 10`;
+var ringAt = null, ringRaf = 0, ringHex = '';
+function pickCursor(e) {
+  if (!(e && drawOn() && drawState().tool === 'pick')) { ringAt = null; return; }
   ringAt = e;
   if (ringRaf) return;
   ringRaf = requestAnimationFrame(() => {
     ringRaf = 0;
-    if (!ringAt || ring.hidden) return;
+    if (!ringAt) return;
     const hex = colourUnder(ringAt);
-    if (hex) ring.style.background = hex;
+    if (!hex || hex === ringHex) return;
+    ringHex = hex;
+    $('drawStage').style.setProperty('--pickcur', RING(hex));
   });
 }
-$('drawStage').addEventListener('pointermove', pickRing);
-$('drawStage').addEventListener('pointerleave', () => pickRing(null));
+$('drawStage').addEventListener('pointermove', pickCursor);
+$('drawStage').addEventListener('pointerleave', () => pickCursor(null));
 // Having taken a colour, the dropper hands the brush back. Shared, because a colour can be
 // taken from either square and what happens next is the same.
 function usePicked(hex) {
@@ -4727,12 +4716,13 @@ function altDropper(on) {
   if (on) {
     if (altPick || view !== 'draw' || !drawOn() || d.tool === 'pick') return;
     altPick = d.tool;
-    d.tool = 'pick'; renderDraw();
+    d.tool = 'pick';
+    $('drawStage').classList.add('picking');   // the cursor changes; the card deliberately does not
   } else {
     if (!altPick) return;
     d.tool = altPick; altPick = '';
-    d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
-    renderDraw();
+    $('drawStage').classList.remove('picking');
+    ringHex = ''; $('drawStage').style.removeProperty('--pickcur');
   }
 }
 addEventListener('keydown', e => {
@@ -4878,7 +4868,18 @@ function autoFrame() {
   autoPend = false;
   startJob('frame');
 }
+// Held alt BORROWS the dropper; it does not choose it. So the card goes on showing the tool you
+// will have back the moment you let go -- its styles, its dials, its size and pressure -- because
+// collapsing all of that and growing it again is the panel jumping under your hand, and under the
+// scrollbar, for the sake of a key you are holding down. Only the cursor changes.
+// Done by lending the state the old tool for the length of the paint and putting it back after,
+// rather than threading a second "which tool is this card about" through forty lines of it.
 function renderDraw() {
+  const d = drawState(), was = d.tool;
+  if (altPick) d.tool = altPick;
+  try { paintDrawCard(); } finally { d.tool = was; }
+}
+function paintDrawCard() {
   const on = drawOn(), d = drawState();
   $('drawBox').hidden = isH3() || adOn();
   [...$('drawOn').children].forEach(b =>
@@ -4930,8 +4931,9 @@ function renderDraw() {
   $('drawSize').value = d.size;
   $('drawSizeV').textContent = `${d.size}px`;
   $('drawPressRow').hidden = $('drawSpeedRow').hidden = d.tool === 'fill' || d.tool === 'pick';
-  $('drawStage').classList.toggle('picking', on && d.tool === 'pick');
-  if (!(on && d.tool === 'pick') && $('pickRing')) $('pickRing').hidden = true;   // alt let go
+  const dropper = on && (d.tool === 'pick' || altPick);
+  $('drawStage').classList.toggle('picking', dropper);
+  if (!dropper) { ringHex = ''; $('drawStage').style.removeProperty('--pickcur'); }
   $('drawRecSpeed').innerHTML = [1, 2, 4, 8].map(v =>
     `<button data-rs="${v}" class="${recSpeed() === v ? 'on' : ''}">${v}\u00d7</button>`).join('');
   paintRecBtn();
