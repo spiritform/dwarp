@@ -657,6 +657,10 @@
   /* A matte tile shows the matte: inverted when it is inverted, so the card and the stage agree.
      The media only -- the MATTE caption over it stays legible. */
   #layers .lay .tile.inv video, #guideSrc .lay .tile.inv video, #ddCards .lay .tile.inv video, #layers .lay .tile.inv img, #guideSrc .lay .tile.inv img, #ddCards .lay .tile.inv img, #layers .lay .tile.inv canvas, #guideSrc .lay .tile.inv canvas, #ddCards .lay .tile.inv canvas { filter: invert(1); }
+  /* The drawing's tile sits on a chequer, because a drawing is mostly holes and a thumbnail that
+     did not say so would read as a sheet of one colour with a mark on it. */
+  #layers .lay .tile .clear { position: absolute; inset: 0;
+    background: conic-gradient(#3a3942 25%, #2b2a31 0 50%, #3a3942 0 75%, #2b2a31 0) 0 0/12px 12px; }
   /* A hidden layer stays where it is, with everything it was set to, and simply stops counting. */
   #layers .lay.off .tile, #guideSrc .lay.off .tile, #ddCards .lay.off .tile, #layers .lay.off .dials, #guideSrc .lay.off .dials, #ddCards .lay.off .dials, #layers .lay.off select, #guideSrc .lay.off select, #ddCards .lay.off select, #layers .lay.off .ctl, #guideSrc .lay.off .ctl, #ddCards .lay.off .ctl, #layers .lay.off .beat, #guideSrc .lay.off .beat, #ddCards .lay.off .beat, #layers .lay.off .nm, #guideSrc .lay.off .nm, #ddCards .lay.off .nm { opacity: .38; }
   #layerAdds { display: flex; gap: 6px; margin-bottom: 12px; }
@@ -2424,7 +2428,14 @@ function camJob() {
 function liveLayers() {
   const job = layerJob();
   if (job.length || !state.t2v || stillBase() || isH3()) return job;
-  return drawLayers();
+  const at = drawRowAt();
+  if (at < 0) return [];
+  // Whatever the card has ABOVE the drawing goes up with it. Those rows are in the plate already,
+  // so they are composited twice and an opacity below 1 will read a little strong -- the price of
+  // the alternative is worse: a stroke made mid-render would land over the lot, and moving the
+  // drawing down the stack would stop meaning anything the moment you pressed Render.
+  const over = layers().slice(0, at).map(L => layerDefaults(L)).filter(L => !L.hidden);
+  return [...withDrawing(over), ...drawLayers()];
 }
 var layerTimer = null;
 function pushLayers() {
@@ -4218,7 +4229,7 @@ function layerJob() {
   // An eye that is off takes the layer out of the job, which is the only list anything reads:
   // the live preview, the server's plate and the render all come through here.
   const stack = t2vSplit()[1];
-  if (!stack.length && plain && !drawLayers().length) return [];   // all of them hidden is the clip on its own, not a flatten
+  if (!withDrawing(stack).length && plain) return [];   // all of them hidden is the clip on its own, not a flatten
   const src = baseSrc();
   // Where it goes in is where it sits in the panel, counted in VISIBLE layers: an eye that is off
   // takes a card out of this list, and the source should not move because something over it was
@@ -4229,13 +4240,11 @@ function layerJob() {
     stack.splice(above, 0, { path: src.path, mode: baseBottom() ? 'normal' : (b.mode || 'normal'),
                              matte: false, opacity: b.opacity, blur: b.blur });
   }
-  // The drawing sits over the lot -- it is the thing you just put there -- and after the source
-  // has been spliced in, so its two rows do not shift the index that was counted for it.
-  stack.unshift(...drawLayers());
   // A pulse row goes over with its envelope on it. One float per frame is small next to a clip,
   // and it is the only part of a pulse the engine cannot work out for itself.
-  const drawn = stack.filter(L => !L.matte);
-  return drawn.length ? stack : [];      // a stack of nothing but mattes is not a plate
+  const full = withDrawing(stack);
+  const drawn = full.filter(L => !L.matte);
+  return drawn.length ? full : [];      // a stack of nothing but mattes is not a plate
 }
 // ---------------------------------------------------------------- Draw
 // A canvas that is a layer. Not a new kind of input: strokes are written as two pictures -- the
@@ -4313,10 +4322,39 @@ function drawBox() {
 }
 // The two rows the stack gets: the matte sits directly above the layer it mattes, which is the
 // rule the engine already reads (pair_index, the After Effects one).
-function drawLayers() {
+// THE DRAWING IS A ROW IN THE STACK, where you can see it and move it. It used to be pushed in
+// over everything, always, and nothing in the Layers card could say otherwise -- so noise laid on
+// top at full opacity covered the solid under it and not the drawing, and there was no way to ask
+// for anything else. The card is the order now; there is no hidden rule above it.
+// The row itself holds no pixels. It is `{ draw: true }` plus the mode, opacity and blur every
+// row has, and it is expanded into the two files the canvas writes -- a matte and the paint --
+// wherever it happens to sit, at the last moment before the stack is used.
+function drawRowAt() { return layers().findIndex(L => L && L.draw); }
+function drawPair(L) {
   const d = drawState();
-  return drawOn() && d.path && d.matte
-    ? [{ path: d.matte, mode: 'normal', matte: true }, { path: d.path, mode: 'normal', matte: false }] : [];
+  if (!drawOn() || !d.path || !d.matte) return [];
+  const s = layerDefaults(L || {});
+  return [{ path: d.matte, mode: 'normal', matte: true, blur: 0 },
+          { path: d.path, mode: s.mode, matte: false, opacity: s.opacity, blur: s.blur }];
+}
+function drawLayers() { return drawPair(layers()[drawRowAt()]); }
+// Expand the placeholder in place. Done AFTER the source has been spliced in and after the
+// hidden rows have gone, because both of those count rows as the card shows them and a drawing
+// is one row there however many files it turns into here.
+function withDrawing(stack, skip) {
+  const out = [];
+  for (const L of stack) {
+    if (!L || !L.draw) { out.push(L); continue; }
+    if (!skip) out.push(...drawPair(L).map(x => layerDefaults(x)));
+  }
+  return out;
+}
+// Switching the canvas on gives it a row; switching it off takes the row away. Its place in the
+// stack is remembered for the session the way everything else in the panel is.
+function drawRowSync() {
+  const at = drawRowAt();
+  if (drawOn() && at < 0) layers().unshift({ draw: true, mode: 'normal', opacity: 1, blur: 0 });
+  else if (!drawOn() && at >= 0) layers().splice(at, 1);
 }
 // The sheet a drawing is on when there is nothing else: a solid, the same generated layer the
 // Layers card adds. Without it the paint would be the bottom of the stack, and a matte on the
@@ -4612,10 +4650,44 @@ function usePicked(hex) {
   if (!hex) return;
   const d = drawState();
   d.colour = hex;
-  d.tool = d.lastPaint || 'paint';
-  d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
+  // Held alt is a visit, not a choice of tool: the brush comes back when the key goes up, and
+  // taking a colour in the middle of that must not hand it back early -- you may want two.
+  if (!altPick) {
+    d.tool = d.lastPaint || 'paint';
+    d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
+  }
   renderDraw(); save();
 }
+// ALT: the dropper, for as long as you hold it. Every paint program does this and the hand
+// expects it -- reaching for the tool row to borrow a colour and reaching back is most of the
+// work of using one. The tool you were on is remembered rather than assumed, so alt over the
+// eraser or a smear gives you the eraser or the smear back.
+// Two things to be careful of. Alt on its own moves focus to the browser's menu bar on Windows,
+// so the keydown is swallowed. And if alt+tab takes the window away the keyup never arrives, so
+// the blur puts the tool back as well -- otherwise you return to a page stuck in the dropper.
+var altPick = '';
+function altDropper(on) {
+  const d = drawState();
+  if (on) {
+    if (altPick || view !== 'draw' || !drawOn() || d.tool === 'pick') return;
+    altPick = d.tool;
+    d.tool = 'pick'; renderDraw();
+  } else {
+    if (!altPick) return;
+    d.tool = altPick; altPick = '';
+    d.size = d.sizes[d.tool] ?? DRAW_SIZES[d.tool] ?? d.size;
+    renderDraw();
+  }
+}
+addEventListener('keydown', e => {
+  if (e.key !== 'Alt' || e.repeat || e.ctrlKey || e.metaKey) return;
+  if (typingHere(document.activeElement)) return;
+  if (view !== 'draw' || !drawOn()) return;
+  e.preventDefault();                          // or the menu bar takes the key and we never see it
+  altDropper(true);
+}, true);
+addEventListener('keyup', e => { if (e.key === 'Alt') altDropper(false); }, true);
+addEventListener('blur', () => altDropper(false));
 // A colour off a picture element. The squares letterbox what they show (object-fit: contain), so
 // where you clicked in the pane is not where you clicked in the picture until the bars are taken
 // off -- and clicking a bar is clicking nothing.
@@ -4844,7 +4916,12 @@ function drawEdgeNet() {
 $('drawOn').onclick = e => {
   if (e.target.dataset.a) return void drawAct(e.target.dataset.a);
   const v = e.target.dataset.d; if (v == null) return;
-  drawState().on = v === '1';
+  drawSwitch(v === '1');
+};
+// The canvas, switched. Its own button does this and so does the cross on its row in the stack:
+// there is one drawing, and both of those mean the same thing about it.
+function drawSwitch(on) {
+  drawState().on = on;
   // Nothing loaded and nothing in the stack: the drawing would be strokes on black. A solid is
   // what the Layers card would add, and it is the grey sheet every drawing program opens with.
   if (drawState().on && !state.clip && !layers().length && typeof makeNoise === 'function') {
@@ -4863,8 +4940,9 @@ $('drawOn').onclick = e => {
   needPlate();
   if (drawState().on) { view = 'draw'; } else if (view === 'draw') { view = viewRun ? 'out' : 'src'; }
   state.view = view;                          // switching the canvas on IS choosing the Draw tab
-  setControlTabs(); renderDraw(); paintSums(); save();
-};
+  drawRowSync();                              // and it gains or loses its row in the stack
+  setControlTabs(); renderDraw(); renderLayers(); paintSums(); save();
+}
 $('drawStyle').onclick = e => {
   const b = e.target.closest('[data-s]'); if (!b) return;
   const d = drawState();
@@ -5062,13 +5140,18 @@ addEventListener('keydown', e => {
 // What gets FLATTENED: the picture half in Text -> Video, and everywhere else the same list the
 // render reads, because there the plate and the stack are the same thing.
 function plateJob() {
-  const pic = t2vSplit()[0], drew = drawLayers();
-  // In Text -> Video the stack is the picture the render starts from, so the drawing goes on top
-  // of it here rather than in layerJob, which is only what is laid over a clip. A drawing on its
-  // own is a picture too -- strokes on black, which is what the canvas is until you give it a
-  // background.
-  if (drew.length) return pic.length ? [...drew, ...pic] : [...drew, drawGround()];
-  if (pic.length) return pic;
+  // What is FLATTENED, which in Text -> Video is what the render starts from. This had its own
+  // copy of "the drawing goes on top", so once the canvas became a row the preview obeyed the
+  // card and the render did not: at 100% normal the noise covered your paint on the stage and
+  // the rendered frame came back with the character over it. The row is the only answer to where
+  // the drawing goes, and both paths ask it the same way now.
+  const pic = withDrawing(t2vSplit()[0]);
+  if (pic.length) {
+    // A drawing at the bottom has its matte over nothing, which cuts it out against black. The
+    // sheet of paper goes under it -- the same one it gets when it is the only thing there.
+    const floor = [...pic].reverse().find(L => !L.matte);
+    return floor && floor.path && floor.path === drawState().path ? [...pic, drawGround()] : pic;
+  }
   return layerJob();
 }
 // The grey handle sits where it does because of what it means: an input at that point comes out
@@ -5997,6 +6080,13 @@ function layerTile(L, i) {
   // Both generated kinds are a canvas the ticker paints: nothing to fetch, nothing to decode,
   // and a tile that is the layer rather than a recording of one.
   if (L.noise || L.pulse) return `<canvas data-gen="${i}" width="192" height="108"></canvas>`;
+  // The drawing: the paint as it was last written out, on the chequer that says it has holes in
+  // it. An empty canvas has no file yet and gets the chequer on its own.
+  if (L.draw) {
+    const d = drawState();
+    return `<span class="clear"></span>` + (d.path
+      ? `<img src="/api/image/file?${qs({ path: d.path })}" alt="" draggable="false">` : '');
+  }
   if (L.mask) {
     const [pw, ph] = maskPreviewSize();
     return `<video src="/api/masks/preview?${qs({ pattern: L.mask, width: pw, height: ph })}" autoplay muted loop playsinline></video>`;
@@ -6075,7 +6165,8 @@ function pulseRow(i, L) {
     Object.keys(d).map(k => dial(i, k, d[k].label, pulseDial(L, k), d[k].note, '', 's2')).join('')}</div></span>`;
 }
 function renderLayers() {
-  $('layersBox').hidden = !layersShown();
+  drawRowSync();                      // before the early return: the row is part of the stack,
+  $('layersBox').hidden = !layersShown();     // not part of the card that shows it
   if (!layersShown()) return;
   const rows = layers().slice(0, LAYER_MAX);
   // Three numbers on one track: black point, the grey that bends everything between, white point.
@@ -6109,14 +6200,14 @@ function renderLayers() {
       ? `<span class="beat"><div class="bl">${levels(i, L)}</div></span>` : '');
     return `<div class="lay${L.matte ? ' is-matte' : ''}${L.hidden ? ' off' : ''}" data-i="${i}">
       <span class="hd" draggable="true">
-        <span class="nm">${L.name || (L.mask ? 'drawn matte' : 'layer')}</span>
+        <span class="nm">${L.draw ? 'drawing' : (L.name || (L.mask ? 'drawn matte' : 'layer'))}</span>
         ${!beats(L) ? '' : `<button class="chip ico${L.pinvert ? ' on' : ''}" data-pinv="${i}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 2v15a7.5 7.5 0 0 1 0-15Z"/></svg></button>`}
-        ${L.matte ? '' : `<button class="chip ico" data-matte="${i}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2.5 2.5h19v19h-19v-19Zm9.5 4.6a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Z"/></svg></button>`}
+        ${L.matte || L.draw ? '' : `<button class="chip ico" data-matte="${i}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2.5 2.5h19v19h-19v-19Zm9.5 4.6a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Z"/></svg></button>`}
         <button class="eye${L.hidden ? ' off' : ''}" data-eye="${i}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${L.hidden ? '<path d="m3 3 18 18"/>' : ''}</svg></button>
         <button class="x">\u2715</button>
       </span>
       <span class="tile${L.matte && L.invert ? ' inv' : ''}${noiseColours(L) ? ' pick' : ''}" data-swap="${i}">${
-        layerTile(L, i)}<b class="band">${L.matte ? 'MATTE' : 'LAYER ' + (i + 1)}</b></span>
+        layerTile(L, i)}<b class="band">${L.draw ? 'DRAW' : L.matte ? 'MATTE' : 'LAYER ' + (i + 1)}</b></span>
       <span class="side">
         <span class="ctl">${L.matte ? `
           <button class="chip${L.invert ? ' on' : ''}" data-inv="${i}">invert</button>
@@ -6343,22 +6434,24 @@ function plateLive() {
 // gets flattened into frame 1 and what gets laid over every frame, together, which is the picture.
 function plateStack() {
   if (state.t2v && !stillBase() && !isH3()) {
-    const all = layers().slice(0, LAYER_MAX).map(L => layerDefaults(L)).filter(L => !L.hidden);
-    // The drawing is part of THIS picture, not something laid over it afterwards, so the preview
-    // carries it -- except in Draw, where the canvas on the stage is already showing it and
-    // compositing it twice would leave a cleared stroke on screen.
-    const drew = (view === 'draw' ? [] : drawLayers()).map(L => layerDefaults(L));
-    const st = [...drew, ...all];
+    // Except in Draw, where the canvas on the stage is already showing the drawing and
+    // compositing it here as well would leave a cleared stroke on screen.
+    const st = withDrawing(layers().slice(0, LAYER_MAX).map(L => layerDefaults(L))
+                             .filter(L => !L.hidden), view === 'draw');
     const floor = [...st].reverse().find(L => !L.matte);
     // Nothing but a canvas: the preview gets the same sheet of grey paper the render gets, rather
     // than falling through to whatever picture the stage was showing a moment ago.
     if (!floor) return drawOn() ? [layerDefaults(drawGround())] : [];
-    return drew.includes(floor) ? [...st, layerDefaults(drawGround())] : st;
+    // A drawing at the BOTTOM has a matte under nothing, which cuts it out against black. The
+    // sheet of paper goes under it, the same one it gets when it is alone.
+    return floor.path && floor.path === drawState().path ? [...st, layerDefaults(drawGround())] : st;
   }
   // In Draw the strokes are on the canvas over this, so compositing them here as well would
   // draw them twice -- and leave the last ones showing after a clear.
   const job = layerJob();
-  return (view === 'draw' ? job.slice(drawLayers().length) : job).map(L => layerDefaults(L));
+  if (view !== 'draw') return job.map(L => layerDefaults(L));
+  const mine = new Set(drawLayers().map(L => L.path));
+  return job.filter(L => !mine.has(L.path)).map(L => layerDefaults(L));
 }
 // Which frame of it, on whichever timeline the stage is scrubbing.
 function plateFrame() { return clipMode() ? clipFrame : t2vFrame; }
@@ -6629,6 +6722,10 @@ $('layers').onclick = e => {
   }
   if (row && e.target.closest('button.x')) {
     if (row.classList.contains('base')) return clearClip();
+    // Taking the drawing out of the stack IS switching the canvas off: there is one drawing and
+    // the row is where it sits, not a copy of it. Going through the same switch keeps the Draw
+    // card, the stage tab and the row telling the same story.
+    if (layers()[+row.dataset.i]?.draw) return drawSwitch(false);
     layers().splice(+row.dataset.i, 1); renderLayers(); paintSums(); save();
   }
 };
@@ -10564,7 +10661,9 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
        <b>brush</b> (soft-edged), a <b>pen</b> (hard), a <b>paint bucket</b> and an <b>eraser</b>, with
        eight colours and one you pick yourself, a size each tool remembers, undo and clear.
        <b>Ctrl+Z</b> undoes a stroke while the canvas is up, <b>Ctrl+Shift+Z</b> puts it back, and
-       undo on an empty canvas brings a cleared drawing back.</p>
+       undo on an empty canvas brings a cleared drawing back. Hold <b>Alt</b> for the dropper and let
+       go to have your brush back — it works over the render on the right as well as your own paint,
+       so a colour out of the picture is two clicks away.</p>
     <p><b>What a stroke is.</b> Not a new kind of input: when you lift the brush the drawing is written
        as two pictures — the paint, and a white-on-black of where the paint is — and they go into the
        layer stack as a matted pair, which is how a layer has always had transparency here. So the
@@ -12267,6 +12366,10 @@ async function useUi(ui, where) {
       // A generated layer has no file that could have gone missing: it is a kind, a grain and a
       // size, all of them written down in the run, so it comes back exactly as it was.
       if (L.noise) { live.push(JSON.parse(JSON.stringify(L))); continue; }
+      // The drawing's row is a place in the stack, not a file: the pictures it stands for are
+      // checked separately, just below. Dropped here, taking a run's settings would quietly move
+      // the drawing back to the top.
+      if (L.draw) { live.push(JSON.parse(JSON.stringify(L))); continue; }
       if (!L.path) continue;
       const e = await api(`/api/fs/exists?${qs({ path: L.path })}`).catch(() => ({}));
       if (e && e.exists) live.push(JSON.parse(JSON.stringify(L)));

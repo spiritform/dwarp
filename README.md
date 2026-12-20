@@ -217,8 +217,11 @@ trim, FPS on twos, prompt travel and the warp all apply, and optical flow has re
 instead of guessing between unrelated frames. **1× to 8×** winds it forward, since in real time most of
 the frames are a hand not moving.
 
-The drawing is a **layer** — paint plus a matte of its own alpha — injected at the top of the stack, so it
-composites into the frame like anything else and breaks down frame by frame the same way. **Strokes reach a
+The drawing is a **layer** — paint plus a matte of its own alpha — with a **row of its own in the Layers
+card**: drag it where you want it in the stack, give it a blend mode, an opacity, a blur. Switching the canvas
+on puts the row at the top, which is where a drawing usually wants to be, but nothing makes it stay there — so
+grain, a gradient or a second clip can go over your paint rather than always under it. Its cross switches the
+canvas off, since there is one drawing and the row is where it sits. **Strokes reach a
 render that is already running**, like Live and the dials do. **Ctrl+Z** undoes, and because undo steps whole
 states of the canvas, a bucket fill and even **clear** undo like anything else.
 

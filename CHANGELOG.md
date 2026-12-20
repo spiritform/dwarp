@@ -48,6 +48,20 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   direction, because the corner sweeps through paint the last stamp did not cover. It now keeps one **Angle**
   (a dial, 0–180°) for the whole stroke, so a curve comes out the way a calligraphy nib draws one — fat
   across the blade, thin along it. What it *drags* still follows your hand; that is the hand, not the blade.
+- **The drawing is a layer.** (And the flatten obeys the card, not its own copy of the old rule —
+  the plate had a second "drawing goes on top" in it, so for one build the stage showed noise
+  covering your paint and the render came back with the paint over the noise.) It was pushed in over everything, always, and nothing in the Layers
+  card could say otherwise — so noise laid on top at full opacity covered the solid beneath it and
+  not your paint, and there was no way to ask for anything else. The canvas now has a **row**, which
+  you drag where you like, with the blend mode, opacity, blur and eye every other row has. The card
+  is the order; there is no hidden rule above it. Its cross switches the canvas off, because there
+  is one drawing and the row is where it sits rather than a copy of it. (Decided against once —
+  the drawing was simpler as "always the top" until the day you want something over it.)
+- **Hold Alt for the dropper.** Let go and your brush is back, whichever one it was — the eraser
+  and the smear tools included. Taking a colour while you hold it does not hand the brush back
+  early, in case you want two. (Two small things it has to get right: alt on its own moves focus to
+  the browser's menu bar on Windows, and alt+tab means the key never comes back up, so the window
+  losing focus puts your tool back as well.)
 - **The stage no longer highlights blue when a stroke leaves the canvas.** A drag over there is a
   brush stroke, a scrub or a divider and never a text selection, but the browser was treating it as
   one, so overshooting the canvas lit the whole pane. The log, the help, the Runs window and the
