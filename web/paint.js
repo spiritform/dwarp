@@ -68,6 +68,9 @@
   //             bristle brush wants to follow; a blade does not -- a held knife meets the paint
   //             at the attitude your wrist is at, and the same attitude all the way round a curve
   //   tilt      that angle, in degrees
+  //   skip      how much each bristle BREAKS CONTACT as it travels. A dry brush does not draw a
+  //             line, it draws a line with holes in it, and the holes are what the eye reads as
+  //             dry. Each hair keeps its own rhythm, so the gaps never line up into stripes
   // A dial is [key, label, min, max, step] and may carry a sixth number, the CURVE of its travel.
   // Above 1 the low end gets more of the slider: for anything whose effect is all spent in the
   // first fifth of its range -- a bleed, a blur -- that is the difference between a dial and a
@@ -80,8 +83,18 @@
     grain: 0, hairs: 0, spread: 0.95, jitter: 0, thirst: 0, wander: 0, scatter: 0, smudge: 0,
     lng: 1, square: 0, hairR: 0, hairL: 1,
     wet: 0, spread: 1.5, dryRate: 0.985, run: 0.3, rim: 0.45, warp: 0, soften: 0,
-    curl: 0, swirl: 1, fixed: 0, tilt: 45, bite: 1.2,
+    curl: 0, swirl: 1, fixed: 0, tilt: 45, bite: 1.2, skip: 0,
   };
+  // Smooth 1-D noise, for things that vary along a stroke. A sine would do it in one line and is
+  // exactly what not to use: anything periodic reads as a pattern, and the eye finds a pattern in
+  // a brush mark instantly.
+  function nz1(x) {
+    var i = Math.floor(x), f = x - i;
+    f = f * f * (3 - 2 * f);
+    var a = Math.sin(i * 127.1) * 43758.5453, b = Math.sin((i + 1) * 127.1) * 43758.5453;
+    a -= Math.floor(a); b -= Math.floor(b);
+    return a + (b - a) * f;
+  }
   // What the tool is before a style says otherwise.
   var TOOLS = {
     paint: { size: 44, spacing: 0.035, speedW: 0.30 },
@@ -99,15 +112,17 @@
       // The rake, and the only one that should look like one: separate hairs, each drawn out
       // along the stroke so it leaves a streak instead of a row of rungs.
       { k: 'dry', label: 'dry',
-        set: { hairs: 18, spread: 0.95, hairL: 2.2, flow: 0.45, thirst: 0.18, grain: 0.30,
-               hard: 0.42, mix: 0.45, drag: 0.60, wander: 0.30, jitter: 0.10, spacing: 0.035 },
-        dials: [['thirst', 'Dry out', 0, 1, 0.01], ['grain', 'Tooth', 0, 1, 0.01]] },
+        set: { hairs: 18, spread: 0.95, hairL: 1.7, flow: 0.45, thirst: 0.18, grain: 0.30,
+               hard: 0.42, mix: 0.45, drag: 0.60, wander: 0.10, jitter: 0.10, spacing: 0.020,
+               skip: 0.38 },
+        dials: [['skip', 'Break', 0, 1, 0.01], ['thirst', 'Dry out', 0, 1, 0.01],
+                ['grain', 'Tooth', 0, 1, 0.01]] },
       // A loaded brush does not show its bristles. Five fat overlapping hairs give the uneven
       // ridges of thick paint without the comb.
       { k: 'oil', label: 'oil',
-        set: { hairs: 5, spread: 0.55, hairR: 0.55, hairL: 1.4, flow: 0.80, thirst: 0.03,
+        set: { hairs: 5, spread: 0.55, hairR: 0.55, hairL: 1.2, flow: 0.80, thirst: 0.03,
                grain: 0.10, hard: 0.55, mix: 0.62, drag: 1.10, wander: 0.10, jitter: 0.18,
-               spacing: 0.030 },
+               spacing: 0.020 },
         dials: [['mix', 'Mix', 0, 1, 0.01], ['drag', 'Smear', 0, 2.5, 0.05]] },
       // The wet one: it creeps into the paper, runs downhill and dries with the dark ring at its
       // edge. Loaded, though -- at full pressure it lays real pigment, the way ink does, rather
@@ -264,6 +279,12 @@ uniform sampler2D u_under;
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   // Round or square, or anywhere between: a bristle fades off in every direction, a knife has
   // corners and a straight edge.
@@ -275,9 +296,24 @@ void main() {
   // undefined -- it happens to work on most drivers, and that is not a thing to rely on.
   float a = 1.0 - smoothstep(clamp(u_hard, 0.0, 0.99), 1.0, d);
   if (u_grain > 0.0) {
-    // Locked to the canvas, not to the stamp, so going over the same spot hits the same tooth.
-    float g = hash(floor(gl_FragCoord.xy * 0.8) + v_seed * 17.0);
-    a *= mix(1.0, 0.25 + g * 0.9, u_grain);
+    // PAPER TOOTH. This did almost nothing, for two reasons. It was per-pixel white noise, which
+    // at any size averages out to a flat dimming -- paper has a weave, not static. And it was
+    // seeded per STAMP (v_seed), so every dab scrambled it afresh and going over the same place
+    // twice could not hit the same tooth, which is the only way a texture builds. Now: value
+    // noise at two scales, locked to the canvas, and it is a THRESHOLD rather than a dimmer --
+    // where the paper dips the brush misses it entirely, which is what makes a dry mark broken
+    // instead of pale.
+    vec2 g0 = gl_FragCoord.xy;
+    float g = vnoise(g0 * 0.09) * 0.62 + vnoise(g0 * 0.27) * 0.38;
+    float dip = 1.0 - smoothstep(0.30, 0.72, g);     // 1 in the hollows of the weave
+    // The tooth RESISTS the brush, it does not forbid it. Locked to the canvas it has to be, or
+    // a texture could never build in the same places twice -- but as an absolute mask the hollows
+    // were holes nothing could ever reach, however hard you pressed or how many passes you made,
+    // and that is not paper, that is a stencil. So how deep it bites depends on how loaded the
+    // stamp is: a dry touch skips across the top of the weave, a full one presses into it. And it
+    // never bites the whole way, so even a light hand fills the hollows eventually.
+    float bite = u_grain * 0.92 * (1.0 - 0.75 * smoothstep(0.20, 0.95, v_col.a));
+    a *= 1.0 - bite * dip;
   }
   float fall = a;                 // the stamp's own shape, before the brush's weight
   a *= v_col.a;
@@ -349,6 +385,44 @@ vec2 curlAt(vec2 p) {
   return vec2(vnoise(p + vec2(0.0, e)) - vnoise(p - vec2(0.0, e)),
               vnoise(p - vec2(e, 0.0)) - vnoise(p + vec2(e, 0.0)));
 }
+// How much of a pixel is free to run, and how fast its column is running. Both are asked about
+// the pixel the paint is LEAVING, never the one it arrives at: that is what makes what leaves me
+// exactly what arrives below me, however random the two get.
+//
+// GO and KEEP are different numbers on purpose, and that is what makes a drip long. One threshold
+// did both jobs and could not: high enough that a pool had to build before it went, and so high
+// that the run laid that much down again on every pixel it crossed -- the head was bled dry in a
+// few dozen pixels. Now paint has to reach GO to start moving at all (pooling under a held brush,
+// going only once there is enough of it), and once moving it leaves only KEEP behind, so a bead
+// keeps most of itself and travels.
+// It also matters what it is running INTO. Paint goes readily into paper that is already damp and
+// resists pushing into dry -- surface tension at the advancing tip -- so a run does not simply
+// extend at a flat front: it piles up just behind the frontier, which is the bead a real drip
+// carries at its bottom, darker than the tail it leaves behind.
+// Both sides of a transfer ask this about the same PAIR of pixels, so it stays conserved: what I
+// shed into the one below me is what it works out it gained from me.
+float freeAt(float src, float dst) {
+  const float GO = 0.34, KEEP = 0.11;
+  float into = 0.30 + 0.70 * smoothstep(0.0, 0.14, dst);
+  // Heavier goes faster. A bead gathers mass as it runs, that mass pulls harder, and it leaves
+  // the thin stuff behind -- which is the whole look of gravity: nothing much happens, then one
+  // run gets away. A thin film barely moves however long you wait.
+  float heavy = 0.55 + 1.05 * smoothstep(0.18, 0.80, src);
+  return smoothstep(GO - 0.14, GO, src) * max(0.0, src - KEEP) * into * heavy;
+}
+// A column's speed, and it is not one number: the lane is slow or fast (squared, so most lanes
+// are slow and a few run away), and along its length a slow noise makes it stall and surge. Real
+// drips do not arrive in a row at the same speed, and a curtain that does reads as a comb.
+float rateAt(vec2 px) {
+  // The lane is a SMOOTH field across x, not a row of six-pixel buckets. A bucket hands every
+  // column in it one speed and its neighbour another, and those seams are what made the runs a
+  // picket fence: straight sides, and a flat bottom where a whole bucket stopped at once. Two
+  // octaves, so a wide lane carries narrower ones inside it.
+  float lane = vnoise(vec2(px.x * 0.055, 3.7)) * 0.75 + vnoise(vec2(px.x * 0.17, 9.1)) * 0.25;
+  float along = vnoise(vec2(px.x * 0.02, px.y * 0.012));   // and it stalls and surges on the way
+  return min(0.9, u_run * (0.20 + 1.5 * lane * lane) * (0.45 + 1.1 * along)
+                  * 0.09 * (0.35 + 0.65 * u_wet));
+}
 void main() {
   vec2 t = u_texel * u_spread;
   vec2 cell = floor(gl_FragCoord.xy * 0.5);
@@ -381,13 +455,11 @@ void main() {
   // What leaves me is exactly what arrives below me -- same column, same rate -- so the paint is
   // moved and never made. The buffer counts rows up, so +y is ABOVE in the picture.
   if (u_run > 0.0) {
-    const float HOLD = 0.30;
     vec4 up = texture(u_src, v_uv + u_texel * vec2(0.0, 2.0));
     vec4 me = texture(u_src, v_uv);
-    float lane = hash(vec2(floor(gl_FragCoord.x / 6.0), 17.0));
-    float rate = min(0.45, u_run * (0.30 + 1.2 * lane * lane) * 0.06 * (0.2 + 0.8 * u_wet));
-    float gain = max(0.0, up.a - HOLD) * rate;
-    float shed = max(0.0, me.a - HOLD) * rate;
+    vec4 dn = texture(u_src, v_uv - u_texel * vec2(0.0, 2.0));
+    float gain = freeAt(up.a, me.a) * rateAt(gl_FragCoord.xy + vec2(0.0, 2.0));
+    float shed = freeAt(me.a, dn.a) * rateAt(gl_FragCoord.xy);
     c += up * (gain / max(up.a, 0.002)) - me * (shed / max(me.a, 0.002));
   }
   c *= u_dry;
@@ -625,7 +697,7 @@ void main() { o_col = texture(u_src, v_uv); }`;
     var dr = Math.min(0.9995, Math.max(0.5, B.dryRate));
     // Drip is how much water went down with the stroke, so it buys drying time as well as pull:
     // a loaded brush is still moving long after a damp one has set.
-    wetLife = Math.min(900, Math.max(40, Math.round(Math.log(0.1) / Math.log(dr) * (1 + 0.8 * (B.run || 0)))));
+    wetLife = Math.min(1400, Math.max(40, Math.round(Math.log(0.1) / Math.log(dr) * (1 + 1.6 * (B.run || 0)))));
     wetFull = wetLife;
     if (!raf) raf = requestAnimationFrame(tick);
   }
@@ -738,6 +810,8 @@ void main() { o_col = texture(u_src, v_uv); }`;
         jit: 1 + (rnd() - 0.5) * (B.jitter || 0) * 2,
         phase: rnd() * 6.2832,
         freq: 0.5 + rnd() * 1.6,
+        skf: 0.8 + rnd() * 2.4,                          // how often this hair lifts off
+        skp: rnd() * 97,
       });
     }
     return out;
@@ -770,12 +844,23 @@ void main() { o_col = texture(u_src, v_uv); }`;
         px = x + Math.cos(th) * out; py = y + Math.sin(th) * out;
         rad *= 1.5; lng = rad; at = th;
       } else {
-        var wob = B.wander ? Math.sin(trav * h.freq * 2.4 + h.phase) * B.wander * 0.5 : 0;
+        // Two frequencies rather than one. A single sine put every hair on a regular wave and the
+        // eighteen of them crossing each other read as basket weave -- the "wiggle" of it.
+        var wob = B.wander ? (Math.sin(trav * h.freq * 2.4 + h.phase) * 0.62
+                            + Math.sin(trav * h.freq * 5.9 + h.phase * 2.3) * 0.38) * B.wander * 0.5 : 0;
         var off = (h.off + wob) * r;
         px = x + nx * off; py = y + ny * off;
       }
+      // Contact. A hair rides the paper, lifts, catches again -- on its own rhythm, so the gaps
+      // never queue up across the brush. This is what dry looks like, far more than any wobble.
+      var touch = 1;
+      if (B.skip > 0) {
+        touch = (nz1(trav * h.skf + h.skp) - B.skip * 0.72) * 3.2;
+        if (touch <= 0) continue;
+        if (touch > 1) touch = 1;
+      }
       push(px, py, rad, lng, at, c[0] * h.jit, c[1] * h.jit, c[2] * h.jit,
-           a0 * load, S.seed + i * 3.7);
+           a0 * load * touch, S.seed + i * 3.7);
     }
   }
 
@@ -791,7 +876,11 @@ void main() { o_col = texture(u_src, v_uv); }`;
     S.speed += (d / dt - S.speed) * 0.35;                // smoothed, or the width flickers
     // Direction, smoothed as well: bristles that snap round on every wobble look like a comb.
     var ux = ddx / d, uy = ddy / d;
-    S.dx += (ux - S.dx) * 0.5; S.dy += (uy - S.dy) * 0.5;
+    // Smoothed hard. A bristle row turning to follow the stroke is correct -- that is what makes
+    // the hairs streak ALONG it rather than comb across it -- but at 0.5 it snapped round on
+    // every wobble, and on a curve the long hair stamps swept through each other and left the
+    // rungs of a ladder. Turning gently costs nothing and the crossing goes.
+    S.dx += (ux - S.dx) * 0.25; S.dy += (uy - S.dy) * 0.25;
     var dl = Math.hypot(S.dx, S.dy) || 1;
     var nx = -S.dy / dl, ny = S.dx / dl;                 // across the stroke
     var ang = Math.atan2(S.dy, S.dx);                    // and the way it is going

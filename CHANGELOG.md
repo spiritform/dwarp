@@ -48,6 +48,56 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   direction, because the corner sweeps through paint the last stamp did not cover. It now keeps one **Angle**
   (a dial, 0–180°) for the whole stroke, so a curve comes out the way a calligraphy nib draws one — fat
   across the blade, thin along it. What it *drags* still follows your hand; that is the hand, not the blade.
+- **The stage no longer highlights blue when a stroke leaves the canvas.** A drag over there is a
+  brush stroke, a scrub or a divider and never a text selection, but the browser was treating it as
+  one, so overshooting the canvas lit the whole pane. The log, the help, the Runs window and the
+  prompt still select — those are words you might want to copy out.
+- **Bristle brushes stop laddering on a curve.** The row of hairs turns to follow the stroke, which
+  is what makes them streak along it instead of combing across it, but it was snapping round on
+  every wobble — and on a curve the long hair stamps swept through each other and left the rungs
+  of a ladder. The turn is smoothed four times harder, the hairs are a little shorter, and dry and
+  oil stamp closer together so successive rows overlap rather than leaving gaps to read as rungs.
+- **The stage comes back on the tab you left it on.** Draw, Depth, Split — whichever you pressed is
+  part of the session now, so a reload does not drop you back on Output. Only a tab you *chose* is
+  remembered: the stage moves the view about by itself, to Output when a render lands or off a tab
+  whose layer has gone, and none of that is a decision you made. If the tab has nothing behind it
+  by the time you come back, it falls back to Output or Source as it always did.
+- **Tooth is paper now, and the dry brush actually breaks.** Tooth did almost nothing for two
+  reasons: it was per-pixel white noise, which at any size averages out to a flat dimming — paper
+  has a weave, not static — and it was seeded **per stamp**, so every dab scrambled it afresh and
+  going over the same place twice could never hit the same tooth, which is the only way a texture
+  builds. It is value noise at two scales, locked to the canvas, and it is a threshold rather than
+  a dimmer: where the paper dips the brush misses it, so a dry mark is broken instead of pale.
+  (Every style with grain gets this — air and stipple included.) It **resists** the brush rather
+  than forbidding it: locked to the canvas it must be, or a texture could never build in the same
+  places twice, but as an absolute mask the hollows were holes nothing could ever reach however
+  hard you pressed — paper, not a stencil. How deep it bites depends on how loaded the stamp is,
+  so a dry touch skips across the top of the weave and a full one presses into it, and it never
+  bites the whole way, so even a light hand fills in eventually.
+  The dry brush's bristles also **lift and catch** as they travel, each on its own rhythm so the
+  gaps never queue up across the ferrule — a new **Break** dial, and far more of what reads as
+  "dry" than any amount of waving. Which is the other half: its wander was a single sine per hair,
+  so eighteen regular waves crossing each other came out as basket weave. Two frequencies now, and
+  a third of the travel it had.
+- **Weight makes a drip fall faster.** A bead gathers mass as it runs, that mass pulls harder, and
+  it leaves the thin stuff standing — which is what gravity actually looks like: nothing much
+  happens, then one run gets away from the rest. A thin film now barely moves however long you wait,
+  and the top of the Drip dial is half as fast again as it was.
+- **Drips are rounder, and they carry a bead.** They came out as a picket fence — straight sides,
+  flat bottoms — because a column's speed was drawn per six-pixel bucket: every column inside one
+  bucket ran at the same rate and stopped at the same moment, and the seam to the next was a hard
+  edge. The lane is a smooth field across the frame now, two octaves of it, so a wide run carries
+  narrower ones inside it and the sides wander. And paint moves readily into paper that is already
+  damp while resisting dry — surface tension at the advancing tip — so instead of extending at a
+  flat front, a run piles up just behind its frontier. That is the darker, rounded bead a real drip
+  carries at the bottom.
+- **Drips run further, and no two the same.** One threshold was doing two jobs it could not do at
+  once: it had to be high enough that paint pooled before it went anywhere, and that same height was
+  laid back down on every pixel the run crossed, so the head bled dry within a few dozen pixels.
+  They are two numbers now — paint must reach **GO** to start moving, and leaves only **KEEP**
+  behind once it is — so a bead keeps most of itself and travels. A column's speed also varies
+  *along* its length now, on a slow noise, so runs stall and surge instead of descending in a row at
+  one speed; and a wet stroke stays live longer, which is the other half of getting anywhere.
 - **Watercolour's dark edge stopped changing colour.** The rim is pigment piling up at the perimeter
   as the water evaporates inward, and it is meant to *darken* a colour, not replace it. The buffer is
   premultiplied, so scaling every channel together should mean "more pigment, same colour" — but the

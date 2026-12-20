@@ -37,6 +37,17 @@
   html, body { margin: 0; height: 100%; }
   /* controls don't highlight when clicked or dragged across (text in prompts, help and the log still selects) */
   button, a, label, select, .seg, .card-head, .slider-head, .ons > span, .sublabel, aside { user-select: none; -webkit-user-select: none; }
+  /* The stage side as well. A drag there is a brush stroke, a scrub or a divider -- never a text
+     selection -- and letting the browser treat it as one lit the whole pane blue the moment a
+     stroke left the canvas. The log, the help panel and the prompt still select: those are words
+     you might want to take away with you. */
+  main, .stage-bar, .stage-wrap, .stage, .twoup, #view, #scrub, #runs, .stage-foot
+    { user-select: none; -webkit-user-select: none; }
+  /* ...but the log, the help and the Runs window live inside main, and those are words you may
+     well want to copy out. */
+  #logPanel, #helpPanel, #setPanel, #runsPanel, #err
+    { user-select: text; -webkit-user-select: text; }
+  .twoup img, .stage img, #runs img { -webkit-user-drag: none; }
   aside textarea, aside input[type="text"] { user-select: text; -webkit-user-select: text; }
   body {
     background: var(--bg); color: var(--text);
@@ -4851,6 +4862,7 @@ $('drawOn').onclick = e => {
                                             // and a net that reads what you drew
   needPlate();
   if (drawState().on) { view = 'draw'; } else if (view === 'draw') { view = viewRun ? 'out' : 'src'; }
+  state.view = view;                          // switching the canvas on IS choosing the Draw tab
   setControlTabs(); renderDraw(); paintSums(); save();
 };
 $('drawStyle').onclick = e => {
@@ -11663,6 +11675,11 @@ function carryPlayhead(wasClip) {
 $('view').onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
   const wasClip = clipMode(); view = v;
+  // Which tab you chose is part of the session, like everything else in the panel: come back to a
+  // reload still on Draw rather than on whatever the stage decided to open. Only a tab you PRESSED
+  // is remembered -- the stage moves the view about by itself (to Output when a render lands, off
+  // a tab whose layer has gone) and none of that is a choice you made.
+  state.view = v; save();
   document.body.classList.toggle('drawing', view === 'draw');
   [...$('view').children].forEach(b => b.classList.toggle('on', b === e.target));
   stopPlay();
@@ -13691,6 +13708,10 @@ function fillState() {
   renderClip();
   intro();
   await refreshRuns();
+  // The tab you were last on. Set BEFORE the stage opens something, because showRun only moves
+  // the view when it finds it on the source -- so a remembered Draw or Depth survives it. If that
+  // tab has nothing behind it any more, setControlTabs drops back to Output or Source as usual.
+  if (state.view) view = state.view;
   if (runsCache.length) showRun(runsCache[0].id); else if (state.clip && !state.t2v) showClip(); else clearStage();
   // re-attach to a render that is still running (e.g. after a page reload)
   const jobs = await api('/api/jobs').catch(() => []);
