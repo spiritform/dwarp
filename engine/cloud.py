@@ -374,6 +374,10 @@ def upload(key: str, base: str, path: Path) -> str:
     return r["name"]
 
 
+MIMES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+         ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm"}
+
+
 def _asset(r) -> dict:
     """The asset out of an /api/assets answer, whether it came back bare or wrapped."""
     if not isinstance(r, dict):
@@ -382,17 +386,25 @@ def _asset(r) -> dict:
     return inner if isinstance(inner, dict) else r
 
 
-def upload_video(key: str, base: str, path: Path,
+def upload_asset(key: str, base: str, path: Path,
                  log: Callable[[str], None] = lambda s: None) -> str:
-    """A clip into the asset store. /api/upload/image is for pictures only, so a video goes through
-    /api/assets.
+    """Anything into the account's ASSET store, which is a different place from the input folder
+    that /api/upload/image fills.
 
-    LoadVideo names its files by content, not by what the file was called here, so the answer's `hash`
-    is the name to put in the graph — it already carries the extension ("b5def...157a.mp4"). Sending
-    `display_name` instead gets "the input file ... doesn't exist" back from the node. `asset_hash`
+    Which of the two a graph can see depends on where it runs. Stock Cloud runs the graph in a
+    ComfyUI that HAS that input folder, so a picture put there is a picture LoadImage can open. A
+    DEPLOYMENT of your own does not: it checks every input against the asset store before it will
+    take the job at all, and answers `missing_asset`, "does not match any uploaded asset". Videos
+    have always come this way — /api/upload/image is pictures only — which is exactly why a clip
+    worked on a deployment and a reference picture did not.
+
+    The name to put in the graph is the answer's `hash`: content, not what the file was called
+    here, and it already carries the extension ("b5def...157a.mp4"). Sending `display_name`
+    instead gets "the input file ... doesn't exist" back from the node. `asset_hash`
     (`blake3:<hex>`, no extension) is the spelling in the API docs; both are accepted here."""
     body, ctype = _multipart({"tags": "input", "name": path.name,
-                              "mime_type": "video/mp4"}, "file", path)
+                              "mime_type": MIMES.get(path.suffix.lower(), "application/octet-stream")},
+                             "file", path)
     asset = _asset(_call(key, base, "/api/assets", body, ctype, timeout=UPLOAD, log=log))
     if not asset:
         raise CloudError(f"upload of {path.name} gave back no asset")
@@ -400,9 +412,16 @@ def upload_video(key: str, base: str, path: Path,
     if not name and asset.get("asset_hash"):
         name = asset["asset_hash"].split(":")[-1] + (path.suffix or ".mp4")
     if not name:
-        raise CloudError("Comfy Cloud stored the clip but gave back no content hash, so the graph "
-                         f"can't name it: {json.dumps(asset)[:300]}")
+        raise CloudError(f"Comfy Cloud stored {path.name} but gave back no content hash, so the "
+                         f"graph can't name it: {json.dumps(asset)[:300]}")
     return name
+
+
+def upload_video(key: str, base: str, path: Path,
+                 log: Callable[[str], None] = lambda s: None) -> str:
+    """A clip into the asset store. Named for what it has always carried; the store itself does
+    not care what kind of file it is given."""
+    return upload_asset(key, base, path, log=log)
 
 
 def seconds_of(path: Path) -> float:
@@ -539,8 +558,14 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
             value = min(spec["options"], key=lambda o: abs(float(o) - float(value)))
         main[spec.get("input", "length")] = value
 
-    for node_id, node in list(g.items()):              # whatever the graph shipped as its example
-        if node.get("class_type") in (w.get("drop") or []):
+    # Whatever the graph shipped as its example. Not the loaders a manifest means to FILL, though:
+    # `drop: ["LoadImage"]` and `refs.loaders` would otherwise cancel each other out silently --
+    # the loaders deleted here, the list below finding nothing left to fill, and synthetic nodes
+    # quietly built instead. Which is a whole evening of 422s from a deployment that will not
+    # resolve a file named by a node its release has never seen.
+    keep = {str(x) for x in ((w.get("refs") or {}).get("loaders") or [])}
+    for node_id, node in list(g.items()):
+        if node.get("class_type") in (w.get("drop") or []) and node_id not in keep:
             del g[node_id]
 
     spec = w.get("refs") or {}
@@ -570,7 +595,15 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
         # from one (HappyWan's image1), and a picture in image0 is a picture in a socket that does
         # not exist -- so the manifest says where the counting starts rather than the code guessing.
         base = int(spec.get("base", 0))
-        taken = refs[:int(spec.get("max", 0))]
+        # A graph may come with its loaders already in it, wired into the sockets and published
+        # that way. Then they are the ones to fill: a DEPLOYMENT of your own is a release of one
+        # particular graph, and it will not resolve a file named by a node that was not in it --
+        # "does not match any uploaded asset", however well uploaded the file is. Stock Cloud
+        # takes any graph you hand it, which is why synthetic loaders were fine until the first
+        # deployment.
+        loaders = [str(x) for x in (spec.get("loaders") or []) if str(x) in g]
+        cap = int(spec.get("max", 0))
+        taken = refs[:min(cap, len(loaders)) if loaders else cap]
         # A node that chooses how many sockets it has wants the number as well as the pictures, and
         # a graph may hand the same row to a second node -- his writer reads every pair too.
         others = [str(x) for x in (spec.get("also") or []) if str(x) in g]
@@ -581,12 +614,18 @@ def build(w: dict, graph: dict, prompt: str, refs: list[str], width: int, height
             for n in [str(w["node"]), *others]:
                 g[n]["inputs"][spec["count"]] = str(len(taken))
         for i, name in enumerate(taken):
-            node_id = str(900 + i)
-            g[node_id] = {"class_type": "LoadImage", "inputs": {"image": name},
-                          "_meta": {"title": f"Picture {i + 1}"}}
+            if loaders:
+                node_id = loaders[i]
+                g[node_id]["inputs"]["image"] = name       # the loader the graph was published with
+            else:
+                node_id = str(900 + i)
+                g[node_id] = {"class_type": "LoadImage", "inputs": {"image": name},
+                              "_meta": {"title": f"Picture {i + 1}"}}
             main[spec["slot"].replace("{i}", str(i + base))] = [node_id, 0]
             for n in others:
                 g[n]["inputs"][spec["slot"].replace("{i}", str(i + base))] = [node_id, 0]
+        for spare in loaders[len(taken):]:
+            g.pop(spare, None)                             # a loader with nothing to load
     elif spec.get("node") and refs:                    # one picture, onto a loader the graph already has
         g[str(spec["node"])]["inputs"][spec.get("input", "image")] = refs[0]
 
@@ -1142,13 +1181,12 @@ def render_cloud(job, progress: Callable = lambda *a: None, cancelled: Callable[
     progress("uploading", 0, frames, "sending the references")
     names = []
     for i, p in enumerate(refs[:max_refs], 1):
+        # Both endpoints land in the same place -- a file sent to /api/upload/image is listed by
+        # /api/assets afterwards -- so pictures go the one way whatever runs the graph.
         names.append(upload(key, base, p) if p else "")      # "" is a slot left empty
         if p:
             log(f"  {tag(w, 'picture', i)} {p.name}")
     if v2 and any(names):
-        # The pictures go to the account's own store either way; the deployment is handed the names
-        # it answered with. Said out loud because it is the one thing about a deployment that is
-        # taken on trust here -- if it cannot see them, the job says so and this line says why.
         log("  the pictures went to your Comfy account's store, which the deployment reads")
 
     videos = []                               # [(stored name, carry its sound)] in <Video k> order

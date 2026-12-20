@@ -2,6 +2,17 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-20
+
+- **A deployment gets the graph it published.** A workflow may now say `refs.loaders`: the LoadImage
+  nodes the graph already carries, filled in order, instead of the synthetic ones DWARP builds for
+  everything else. Stock Cloud takes any graph you hand it; a deployment of your own is a release of
+  one particular graph. Along with it, the manifest's `drop` list no longer deletes the loaders a
+  manifest means to fill — the two would otherwise cancel out in silence, the loaders deleted and
+  synthetic nodes quietly built in their place.
+- **The AnimateDiff Flow workflow is hidden** while its Comfy build is sorted out: it runs on a
+  deployment rather than on stock Cloud, and its node pack has moved on a version.
+
 ## 2026-12-19
 
 - **Draw's OUT square stays empty no longer.** A frame URL that fails is remembered so a repaint

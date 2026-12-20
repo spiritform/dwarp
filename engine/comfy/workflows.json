@@ -320,7 +320,8 @@
     },
     {
       "id": "h3_flow_kents",
-      "label": "AnimateDiff Flow (Kentskooking)",
+      "hidden": true,
+"label": "AnimateDiff Flow (Kentskooking)",
       "short": "flow",
       "model": "MiniMax-H3 FL2VA + AnimateDiff V2 768, on a build of your own",
       "note": "Kentskooking's own Multi Image Flow, run whole. Up to eight pictures go into one job: his continuation sampler renders every journey in sequence, carrying context frames across each junction rather than cutting there, and trims the ends so loop plays round with no seam. The LoRA is on his bypass loader with its sigma window (1.0 to 0.60), which is how 0.78 morphs without going waxy. Needs the custom build: his node pack is not on stock Comfy Cloud, so this one renders on your own deployment.",
@@ -363,8 +364,9 @@
       },
       "refs": {
         "slot": "image_count.images.image_{i}",
+        "loaders": ["353", "354", "355", "356"],
         "base": 1,
-        "max": 8,
+        "max": 4,
         "count": "image_count",
         "also": [
           "334"
