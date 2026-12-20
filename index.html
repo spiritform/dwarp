@@ -92,7 +92,12 @@
   /* No hover lift on a card. It said "you are here", which you already knew from the pointer, and it
      cost the only thing that mattered: with the card at #222227 the rows and slots sitting on it at
      #25242b stopped reading as controls at all. The panel is flat; the fills do the talking. */
-  .card-head { display: flex; align-items: center; gap: 7px; padding: 11px 12px; cursor: pointer; user-select: none; }
+  /* A header is the handle the whole card moves by, and that is the half of its job you cannot
+     guess: folding is what a chevron already promises. So it wears the hand, the way the layer
+     rows and the reference cards inside it do, and a click still folds. The thumbnails and
+     buttons within keep the finger -- those open something rather than move it. */
+  .card-head { display: flex; align-items: center; gap: 7px; padding: 11px 12px; cursor: grab; user-select: none; }
+  .card-head:active { cursor: grabbing; }
   /* The header reads at full strength all the time. It was two steps down (#a9a7b1 / #9a98a3)
      and lifted to --text on hover, which made every card look asleep until the pointer was over
      it -- and a card's name is the one thing in the panel you navigate by. Hover still answers,
@@ -1235,7 +1240,10 @@
   .run.more .thumb { display: grid; place-items: center; background: #1b1b20; color: var(--dim);
                      font-size: 13px; font-weight: 600; }
   .run.more:hover .thumb { background: #22222a; color: var(--text); }
-  .run { flex: none; width: 124px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  /* No cursor of its own: the strip above sets the hand and puts the finger back on .thumb, and a
+     pointer here was quietly overriding both across the whole card -- so the two label lines, which
+     are a third of the grab band, said "click me" while behaving like a handle. */
+  .run { flex: none; width: 124px; user-select: none; -webkit-user-select: none; }
   .run .thumb { width: 124px; height: 70px; border-radius: var(--radius-sm); border: 1px solid transparent; overflow: hidden; background: #000; position: relative; }
   /* the thumbnail stays natively draggable: that is how a run is dropped on a video / picture slot */
   .run .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

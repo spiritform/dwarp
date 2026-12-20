@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-20
 
+- **The cursor says what moves.** A card header is the handle its whole panel drags by, but it wore
+  the finger — folding is the half a chevron already promises, so the hand goes to the half you
+  cannot guess, and a click still folds. And in the runs strip, which is thrown by hand from
+  anywhere that is not a thumbnail, the card's own `cursor: pointer` was quietly beating the strip's
+  rules across its whole width: the two label lines under each run are a third of that grab band and
+  they all said "click me". Finger on the picture, hand everywhere else, fist while you throw it.
 - **A deployment gets the graph it published.** A workflow may now say `refs.loaders`: the LoadImage
   nodes the graph already carries, filled in order, instead of the synthetic ones DWARP builds for
   everything else. Stock Cloud takes any graph you hand it; a deployment of your own is a release of
