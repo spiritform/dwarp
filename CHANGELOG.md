@@ -57,6 +57,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
   is the order; there is no hidden rule above it. Its cross switches the canvas off, because there
   is one drawing and the row is where it sits rather than a copy of it. (Decided against once —
   the drawing was simpler as "always the top" until the day you want something over it.)
+- **The dropper says it is the dropper.** Holding alt changed nothing you could see, because the
+  canvas is a crosshair already. There is a ring-and-sight cursor for it now — drawn twice, black
+  and wide under white and thin, so it reads on a white sheet and on black paint alike — and a
+  swatch that follows the pointer holding the colour under it, filling the cursor's own ring — a
+  native cursor draws over the page, so the sight stays on top and the colour shows through the
+  middle, which is one mark rather than a mark and a badge beside it. It
+  reads a pixel at most once a frame, because that means flushing the WebGL buffer, but it
+  *follows* every event — a cursor that lags is worse than one a frame behind on its colour.
 - **Hold Alt for the dropper.** Let go and your brush is back, whichever one it was — the eraser
   and the smear tools included. Taking a colour while you hold it does not hand the brush back
   early, in case you want two. (Two small things it has to get right: alt on its own moves focus to
