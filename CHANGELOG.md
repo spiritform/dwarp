@@ -4,6 +4,26 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-20
 
+- **A solid under your footage no longer renders nothing.** Put a generated layer — a solid, some
+  noise — at the BOTTOM of the stack and every render came back empty: a black card, 0 frames, and
+  a job that said it had completed. The engine asks the bottom layer how long the stack runs, and a
+  generated layer is drawn rather than read, so it has no frames to count and answered zero. Its
+  size was never in doubt; only its length. The length is the render's own window now — the one
+  the base would have been read over — or what is left of the longest layer after the trim.
+- **A single frame can be upscaled.** The two-frame rule belonged to interpolation, which needs a
+  pair to invent between; an upscale never needed more than the frame in front of it, and the two
+  were one guard. What comes out is a **PNG** rather than one frame wrapped in an mp4, listed and
+  downloadable beside the enhanced videos. The Enhance panel says so on a one-frame run — the
+  Smooth row stands down — and smoothing is clamped off when the job is sent, since those prefs
+  are shared across runs. Cloud upscales are unchanged: they take a video and say so.
+- **An enhance gives the card back first.** `free_models()` has existed in `engine/warp.py` since
+  the pipeline cache did, and nothing had ever called it — so an upscaler loaded a second model on
+  top of a resident checkpoint and a 12 GB card went to 11.4. A post job now unloads the renderer
+  before it starts, unless a render is actually running, in which case the pipeline is held by that
+  job's own locals and freeing would reclaim nothing.
+- **A run that painted nothing says so** when you click it, instead of being a card that does
+  nothing when pressed.
+
 - **The cursor says what moves.** A card header is the handle its whole panel drags by, but it wore
   the finger — folding is the half a chevron already promises, so the hand goes to the half you
   cannot guess, and a click still folds. And in the runs strip, which is thrown by hand from

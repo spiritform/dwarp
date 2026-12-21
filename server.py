@@ -1555,8 +1555,9 @@ def build_app() -> FastAPI:
         hidden = hidden_outputs(folder)
         # Only what an enhance finished: a .part.mp4 is being written (or was left by one that
         # failed), and a .snd.mp4 is the sound being copied on by an older build of this.
-        files = [f for f in folder.glob("*.mp4")
-                 if not f.name.endswith((".part.mp4", ".snd.mp4"))
+        # A still is an output too: a one-frame run upscales to a picture rather than an mp4.
+        files = [f for f in (*folder.glob("*.mp4"), *folder.glob("*.png"))
+                 if not f.name.endswith((".part.mp4", ".snd.mp4", ".part.png"))
                  and hidden.get(f.name) != int(f.stat().st_mtime)]
         return [{"name": f.name, "bytes": f.stat().st_size, "modified": f.stat().st_mtime}
                 for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
@@ -1591,8 +1592,8 @@ def build_app() -> FastAPI:
 
     @app.delete("/api/runs/{run_id}/post/{name}")
     def hide_output(run_id: str, name: str):
-        """Take an enhanced mp4 off the list — the file stays in the run's post folder."""
-        if not re.fullmatch(r"[\w.\-]+\.mp4", name):
+        """Take an enhanced output off the list — the file stays in the run's post folder."""
+        if not re.fullmatch(r"[\w.\-]+\.(mp4|png)", name):
             raise HTTPException(400, detail="Bad file name")
         folder = run_or_404(run_id) / "post"
         path = folder / name
@@ -1605,12 +1606,12 @@ def build_app() -> FastAPI:
 
     @app.get("/api/runs/{run_id}/post/{name}")
     def output_file(run_id: str, name: str):
-        if not re.fullmatch(r"[\w.\-]+\.mp4", name):
+        if not re.fullmatch(r"[\w.\-]+\.(mp4|png)", name):
             raise HTTPException(400, detail="Bad file name")
         path = run_or_404(run_id) / "post" / name
         if not path.is_file():
             raise HTTPException(404, detail="No such output")
-        return FileResponse(path, media_type="video/mp4")
+        return FileResponse(path, media_type="image/png" if path.suffix == ".png" else "video/mp4")
 
     return app
 

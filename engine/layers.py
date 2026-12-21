@@ -653,6 +653,18 @@ class FrameStack:
         self._next = len(self.stack)
         base = [] if self.over else (self.frames[self.pairs[0][0]] or [])
         n = int(getattr(job, "source_frames", 0) or 0) if len(base) == 1 else 0
+        # A GENERATED layer at the bottom is drawn rather than read, so it has no frames to count
+        # and the stack came out zero frames long: nothing was extracted, nothing was painted, and
+        # the run finished empty. The size of a generated base was always known (above) -- its
+        # LENGTH is the thing it cannot supply, and the answer is the render's own window, the one
+        # the base would have been read over. What the trim asks for, or failing that whatever is
+        # left of the longest layer once the trim's offset is taken off it.
+        if not self.over and not base:
+            start = max(0, int(getattr(job, "frame_start", 0) or 0))
+            end = int(getattr(job, "frame_end", -1))
+            longest = max((len(f) for f in self.frames.values() if f), default=0)
+            n = (end - start + 1) if end >= 0 else max(0, longest - start)
+            n = max(1, n or int(getattr(job, "source_frames", 0) or 0))
         self.paths = [] if self.over else [self.dir / f"{i:06d}.jpg" for i in range(max(n, len(base)))]
         self.done: dict[int, str] = {}
 

@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -122,8 +123,16 @@ def start(run_dir: Path, batch: str, *, fps: float, smooth: int, upscaler_path: 
         if active_job():
             raise RuntimeError("A post-process job is already running")
         frames = run_frames(run_dir, batch)
-        if len(frames) < 2:
-            raise RuntimeError("This run has fewer than 2 frames")
+        # A single frame can be UPSCALED. The two-frame rule was interpolation's -- RIFE and FILM
+        # invent what goes BETWEEN a pair and have nothing to work from without one -- and an
+        # upscale has never needed more than the frame in front of it. What comes out is a
+        # picture: wrapping one frame in an mp4 would make a video nobody asked for, and the run
+        # it came from already is one.
+        still = len(frames) == 1 and smooth <= 1 and bool(upscaler_path)
+        if len(frames) < 2 and not still:
+            raise RuntimeError("Smoothing needs at least two frames to invent one between them"
+                               if len(frames) == 1 and smooth > 1 else
+                               "This run has fewer than 2 frames")
         parts = []
         if upscaler_path:
             parts.append(f"x{scale}-{Path(upscaler_path).stem}")
@@ -133,17 +142,19 @@ def start(run_dir: Path, batch: str, *, fps: float, smooth: int, upscaler_path: 
             parts.append("film")
         if slowmo:
             parts.append(f"slowmo{smooth}x")
-        parts.append(f"{out_fps:g}fps")
-        name = re.sub(r"[^\w.\-]+", "_", "_".join(parts))[:120] + ".mp4"
+        if not still:
+            parts.append(f"{out_fps:g}fps")   # a picture has no frame rate to put in its name
+        name = re.sub(r"[^\w.\-]+", "_", "_".join(parts))[:120] + (".png" if still else ".mp4")
         job = {
             "id": uuid.uuid4().hex[:12], "run_id": run_dir.name, "state": "queued",
             "progress": 0.0, "message": "queued", "error": None, "output": name, "logs": [],
-            "frames_in": len(frames), "frames_out": (len(frames) - 1) * smooth + 1,
+            "frames_in": len(frames), "frames_out": 1 if still else (len(frames) - 1) * smooth + 1,
             "started": time.time(), "cancel": False,
         }
         bits = ([f"upscale x{scale} with {Path(upscaler_path).stem}"] if upscaler_path else []) + \
                ([f"{interp.upper()} {smooth}x" + (" as slow motion" if slowmo else "")] if smooth > 1 else [])
-        say(job, f"{' + '.join(bits)} on your card · {len(frames)} frames "
+        say(job, f"{' + '.join(bits)} on your card · one frame → a picture" if still else
+                 f"{' + '.join(bits)} on your card · {len(frames)} frames "
                  f"→ {(len(frames) - 1) * smooth + 1} at {out_fps:g} fps")
         _jobs[job["id"]] = job
     # The output folder is made now rather than when the first frame lands: it is what marks this
@@ -151,7 +162,7 @@ def start(run_dir: Path, batch: str, *, fps: float, smooth: int, upscaler_path: 
     # other runs are thinned the moment one of them is opened.
     (run_dir / "post").mkdir(parents=True, exist_ok=True)
     threading.Thread(target=_run, args=(job, frames, run_dir / "post" / name, out_fps, smooth,
-                                        upscaler_path, scale, interp), daemon=True).start()
+                                        upscaler_path, scale, interp, still), daemon=True).start()
     return job
 
 
@@ -333,6 +344,7 @@ def _guarded(fn, job, *args):
 
 
 def _run_tracks(job, src, dest_dir, points, length, width, height, trim, fps):
+    _free_renderer(job)
     # everything inside the try, the import included: a thread that dies above it leaves the job on
     # "queued" for ever and the page waits on a worker that is already gone
     try:
@@ -470,13 +482,58 @@ def _load(path: str) -> torch.Tensor:
     return torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).cuda()
 
 
-def _run(job, frames, out_path: Path, fps, smooth, upscaler_path, scale, interp="rife"):
+def _free_renderer(job) -> None:
+    """Give the card back before a post job takes it.
+
+    The renderer keeps its pipeline, its RAFT and its annotators on the card BETWEEN jobs -- which is
+    the right trade for rendering, where the alternative is reloading several gigabytes off disk for
+    every press of Frame. It is the wrong one here: an upscaler is a second model, and on a 12 GB
+    card an SR pass on top of a resident checkpoint is most of the way to the ceiling before it has
+    begun. `free_models()` has existed in engine/warp.py since the cache did, and nothing had ever
+    called it.
+
+    Not while a render is actually running: the pipeline in its hands is held by its own locals, so
+    clearing the dict would not free a byte and would only cost it a reload next time round."""
+    try:
+        from engine import warp
+    except Exception:
+        return
+    if not getattr(warp, "_CACHE", None):
+        return                                   # nothing of the renderer's is loaded
+    try:
+        # The queue is an instance living on the server module, not a module API -- reached through
+        # sys.modules so that post.py never imports server and makes a circle of the two.
+        mgr = getattr(sys.modules.get("server"), "jobs", None)
+        if mgr and any(j["state"] not in ("completed", "cancelled", "failed") for j in mgr.list()):
+            return                               # a render is on the card; it got there first
+    except Exception:
+        pass                                     # cannot tell: freeing is still the safer answer
+    warp.free_models()
+    say(job, "unloaded the renderer to make room")
+
+
+def _run(job, frames, out_path: Path, fps, smooth, upscaler_path, scale, interp="rife", still=False):
     proc = None
     try:
         job["state"], job["message"] = "running", "loading models"
+        _free_renderer(job)
         first = _load(frames[0])
         if smooth > 1:
             _film(job) if interp == "film" else _rife()
+        # One frame, one picture, no encoder in the middle.
+        if still:
+            t0 = time.time()
+            out_path.parent.mkdir(exist_ok=True)
+            say(job, "upscaling the frame", keep=False)   # one tiled pass, and no per-frame counter
+            frame = _upscale(first, upscaler_path, scale)
+            buf = frame[0].permute(1, 2, 0).mul(255).round().clamp(0, 255).byte().cpu().numpy()
+            from PIL import Image
+            tmp = out_path.with_suffix(".part.png")
+            Image.fromarray(buf).save(tmp)
+            os.replace(tmp, out_path)
+            say(job, f"{buf.shape[1]}×{buf.shape[0]} in {time.time() - t0:.0f}s")
+            job["state"], job["progress"] = "completed", 100.0
+            return
         factor = scale if upscaler_path else 1
         h, w = first.shape[2] * factor, first.shape[3] * factor
         w2, h2 = w - w % 2, h - h % 2                  # yuv420p wants even sizes

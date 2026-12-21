@@ -11604,7 +11604,12 @@ async function showRun(runId, { follow = false } = {}) {
   // painted into a view nobody was looking at.
   if ((switched || follow) && (view === 'src' || view === 'mask')) view = 'out';
   setControlTabs(desc.layers.filter(l => l.id.startsWith('control_')));
-  if (!frames.length) return;
+  if (!frames.length) {
+    // A run that painted nothing cannot be opened, and saying nothing at all reads as a dead
+    // click on a card that looks like every other one. It says what it is instead.
+    setStatus(`that run has no frames — it finished without painting any`, 'bad');
+    return;
+  }
   // following a render jumps to each new frame, unless it's playing: then the loop just grows
   // a picked run opens at its start
   if (switched && !follow) frameIdx = 0;
@@ -13438,8 +13443,9 @@ async function renderOutputs(runId) {
   const outs = await api(`/api/runs/${runId}/outputs`).catch(() => []);
   if (runId !== viewRun) return;
   $('outputs').innerHTML = outs.map(o => {
-    const label = o.name.replace(/\.mp4$/, '').replace(/_/g, ' ');
-    return `<span class="outchip"><a href="/api/runs/${runId}/post/${encodeURIComponent(o.name)}?v=${Math.round(o.modified)}" target="_blank">▶ ${label}</a><a class="outx" data-name="${o.name}">✕</a></span>`;
+    const still = /\.png$/.test(o.name);          // a one-frame run upscales to a picture
+    const label = o.name.replace(/\.(mp4|png)$/, '').replace(/_/g, ' ');
+    return `<span class="outchip"><a href="/api/runs/${runId}/post/${encodeURIComponent(o.name)}?v=${Math.round(o.modified)}" target="_blank">${still ? '▣' : '▶'} ${label}</a><a class="outx" data-name="${o.name}">✕</a></span>`;
   }).join('');
   $('outputs').querySelectorAll('.outx').forEach(x => x.onclick = async () => {
     await api(`/api/runs/${runId}/post/${encodeURIComponent(x.dataset.name)}`, { method: 'DELETE' }).catch(() => {});
@@ -13466,11 +13472,18 @@ function paintEnhance() {
   const w = frames.length && $('imgOut')?.naturalWidth, h = $('imgOut')?.naturalHeight;
   $('enhScaleHint').textContent = !p.upscaler ? 'no upscale' : w ? `${w}×${h} → ${w * p.scale}×${h * p.scale}` : '';
   const n = r?.frames || frames.length;
+  // One frame can be upscaled but not smoothed: there is nothing for RIFE to invent BETWEEN. The
+  // row says so and stands down rather than letting you set a number the job would refuse.
+  const lone = n === 1;
+  ['enhSmooth', 'enhInterp', 'enhTiming'].forEach(id => $(id).classList.toggle('idle', lone || p.smooth === 1));
   const slow = p.slowmo && p.smooth > 1, secs = x => `${(x / enhFps).toFixed(1)}s`;
-  $('enhSmoothHint').textContent = (p.interp || 'rife') === 'rife' && !POST_OPTS.rife ? 'RIFE weights missing'
+  $('enhSmoothHint').textContent = lone ? 'one frame — nothing to smooth between'
+    : (p.interp || 'rife') === 'rife' && !POST_OPTS.rife ? 'RIFE weights missing'
     : slow ? `${n} → ${(n - 1) * p.smooth + 1} frames at ${enhFps.toFixed(0)} fps · ${secs(n)} → ${secs((n - 1) * p.smooth + 1)}`
     : `${enhFps.toFixed(0)} → ${(enhFps * p.smooth).toFixed(0)} fps · ${n} → ${(n - 1) * p.smooth + 1} frames`;
-  $('enhGo').disabled = !!postJob || (!p.upscaler && p.smooth === 1) || (job && !['completed', 'cancelled', 'failed'].includes(job.state));
+  if (lone && p.upscaler) $('enhScaleHint').textContent += ' · a picture, not a clip';
+  $('enhGo').disabled = !!postJob || (!p.upscaler && p.smooth === 1) || (lone && !p.upscaler)
+                        || (job && !['completed', 'cancelled', 'failed'].includes(job.state));
   $('enhGo').textContent = postJob ? 'working…' : 'Enhance';
 }
 // The cloud side: the picker, then whatever controls the picked entry declares.
@@ -13703,8 +13716,12 @@ $('enhInterp').onclick = e => { if (e.target.dataset.v) { postPrefs().interp = e
 $('enhTiming').onclick = e => { if (e.target.dataset.v) { postPrefs().slowmo = e.target.dataset.v === 'slow'; save(); paintEnhance(); } };
 $('enhGo').onclick = async () => {
   const p = postPrefs(), runId = viewRun, u = p.where === 'cloud' && cloudUps().length ? cloudUp() : null;
+  // The prefs are shared by every run, so a Smooth left at 2x from the last clip would follow you
+  // onto a single frame and be refused by the job. One frame is an upscale and nothing else.
+  const r0 = runsCache.find(x => x.id === runId);
+  const smooth = (r0?.frames || frames.length) === 1 ? 1 : p.smooth;
   const body = u ? { cloud: u.id, params: cloudParams(u) }
-                 : { upscaler: p.upscaler || null, scale: p.scale, smooth: p.smooth, slowmo: !!p.slowmo, interp: p.interp || 'rife' };
+                 : { upscaler: p.upscaler || null, scale: p.scale, smooth, slowmo: !!p.slowmo, interp: p.interp || 'rife' };
   // What this panel was set to as the button went down. These prefs are one set shared by every run,
   // so by the time you look at the upscale again they are whatever you last did -- and the run's own
   // `post` line is a sentence ("x2 4x-UltraSharp"), not settings. The run it makes keeps them.
