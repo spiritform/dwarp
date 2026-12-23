@@ -6822,6 +6822,11 @@ $('layerAdds').onclick = e => {
   if (add.dataset.add === 'solid') return makeNoise('solid');
   if (add.dataset.add === 'noise') return toggleMaskLib(true, -1, 'noise');
   if (add.dataset.add === 'pulse') return toggleMaskLib(true, -1, 'pulse');
+  // Say outright that this is an ADD. The picker is shared with the swap a tile asks for, and a
+  // cancelled dialog fires no change event -- so a tile clicked and thought better of left its row
+  // number behind, and the next Media put the file INTO that row instead of adding one. Worse
+  // after a delete, when the number now points at somebody else.
+  LAYER_SWAP = null;
   $('layerFile').click();
 };
 // A different lever from Denoise: that asks the model to invent more, this changes the pixels it is
@@ -6921,38 +6926,54 @@ $('layerFile').onchange = e => {
   api(`/api/upload?${qs({ filename: file.name })}`, { method: 'POST', body: file })
     .then(r => {
       if (swap == null) return addLayer(r, { image });
-      const L = layers()[+swap];
-      if (!L) return addLayer(r, { image });          // it went away while the picker was open
-      // Keep how it is being used -- blend mode, opacity, matte, levels -- and change only what is
-      // in it. Replacing the picture in a layer is not the same as starting the layer again.
-      delete L.mask;
-      Object.assign(L, { path: r.path, name: r.name, image });
-      renderLayers(); paintPlate(); pushLayers(); paintSums(); save(); stageSource();
+      swapLayer(+swap, r, image);
       setStatus(`${r.name} \u2192 layer ${+swap + 1}`);
     })
     .catch(err => setStatus('upload failed: ' + err.message, 'bad'));
 };
 $('layers').addEventListener('dragover', e => e.preventDefault());
+// New media into a row that already has some. What is in the layer changes; how it is being used
+// -- the blend, the opacity, the blur, whether it is a matte and its levels -- does not. Replacing
+// the picture in a layer is not the same as starting the layer again.
+function swapLayer(at, r, image) {
+  const L = layers()[at];
+  if (!L) return addLayer(r, { image });     // it went away while the picker or the drag was open
+  delete L.mask;
+  Object.assign(L, { path: r.path, name: r.name, image: !!image });
+  renderLayers(); paintPlate(); needPlate(); pushLayers(); paintSums(); save(); stageSource();
+}
+// Which row a drop landed on, when that row is one whose media could be replaced. A generated row
+// is drawn rather than loaded and has no file to swap; the drawing is the canvas; the source has
+// its own slot and its own route. Anywhere else in the card -- the gaps, the dials, below the
+// stack -- means "add", which is what the whole card used to mean.
+function dropOnto(e) {
+  const row = e.target.closest('.lay');
+  if (!row || row.classList.contains('base') || row.dataset.i == null) return null;
+  const at = +row.dataset.i, L = layers()[at];
+  return L && L.path && !L.draw && !L.noise && !L.pulse ? at : null;
+}
 $('layers').addEventListener('drop', e => {
   e.preventDefault(); e.stopPropagation(); dragDepth = 0; document.body.classList.remove('dragging');
   // A take dragged out of Capture: a video like any other, so it joins the stack as one. The
   // markers half comes in as itself -- a skeleton over the picture is a thing people composite.
+  const onto = dropOnto(e);                // a row to replace, or null for "add it to the stack"
+  const put = (r, image) => onto == null ? addLayer(r, { image }) : swapLayer(onto, r, image);
   let take = null; try { take = JSON.parse(e.dataTransfer?.getData(TAKE_MIME) || 'null'); } catch { take = null; }
-  if (take?.path) return addLayer({ path: take.path, name: take.name || 'take' });
+  if (take?.path) return put({ path: take.path, name: take.name || 'take' });
   const run = runDragData(e);
-  if (run?.clip) return addLayer({ path: run.clip, name: run.name || 'clip' });
+  if (run?.clip) return put({ path: run.clip, name: run.name || 'clip' });
   if (run) return (async () => {
     if (run.count < 2) return setStatus('a single frame is a picture, not a layer', 'bad');
     setStatus(`run ${run.run} → layer…`, 'live');
     await ensureMp4(run.run);
-    addLayer(await api(`/api/runs/${run.run}/as_input`, { method: 'POST' }));
+    put(await api(`/api/runs/${run.run}/as_input`, { method: 'POST' }));
   })().catch(err => setStatus('could not use that run: ' + err.message, 'bad'));
   const file = e.dataTransfer?.files?.[0];
   if (!file) return setStatus('drop a video, a picture, a take, or a run off the strip', 'bad');
   const image = /^image\//.test(file.type);
   if (!image && !/^video\//.test(file.type)) return setStatus('a layer is a video or a picture', 'bad');
   api(`/api/upload?${qs({ filename: file.name })}`, { method: 'POST', body: file })
-    .then(r => addLayer(r, { image })).catch(err => setStatus('upload failed: ' + err.message, 'bad'));
+    .then(r => put(r, image)).catch(err => setStatus('upload failed: ' + err.message, 'bad'));
 });
 
 // ---- Video contexts: H3 reads up to three clips at once, not one

@@ -2,6 +2,21 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-23
+
+- **Adding a layer stopped quietly replacing one.** The file picker is shared between "add a layer"
+  and "put new media in this one", and which it was doing lived in a variable set when you click a
+  tile — cleared only when a file came back. Cancel the dialog and nothing cleared it, so the next
+  **Media** found a leftover row number and put the file *into* that row instead of adding one.
+  After a delete, that number pointed at a different layer than the one you had clicked. The add
+  button now says outright that it is an add.
+- **Dropping media onto a layer replaces it.** The Layers card had one answer to a drop — add —
+  wherever it landed, so dropping a picture onto a layer left the old one there with a new one
+  above it. A drop onto a row now swaps what is in it and keeps how it is being used: the blend
+  mode, the opacity, the blur, whether it is a matte. The gaps, the dials and the space below the
+  stack still mean add, and generated rows, the drawing and the source are left alone — they are
+  drawn rather than loaded, or have a slot of their own. Both routes go through one `swapLayer()`.
+
 ## 2026-12-22
 
 *On speed. Three of the changes below and one from Sunday are the same story: DWARP was paying
