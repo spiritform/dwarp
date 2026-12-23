@@ -8314,7 +8314,7 @@ function paintKeys() {
     const k = keyAt(i);
     // a keyframe past the end (the clip / duration got shorter) sits at the end, dimmed, until there's room again
     return `<b class="key ${i === state.keySel ? 'on' : ''}${k.f > n ? ' out' : ''}" data-i="${i}" style="left:${Math.min(k.f, n) / n * 100}%"></b>`;
-  }).join('') + (state.keys.length ? '' : '<span class="hint">hover to look · click to add</span>');
+  }).join('') + (state.keys.length ? '' : '<span class="hint">hover to look · double-click to add</span>');
   lane.querySelectorAll('.key').forEach(el => {
     const k = keyAt(+el.dataset.i);
     el.title = `${(k.f / fps).toFixed(1)}s${k.f > n ? ' — past the end, not used until the timeline is longer' : ''} · ${k.prompt || '(empty prompt)'}`;
@@ -8507,6 +8507,7 @@ function bindKeys() {
         liveRewrite = true; paintLive(); setStatus(`live: cued keyframe ${i + 2}`, 'live'); return;
       }
       selectKey(i);
+      goToFrame(keyAt(i).f);                 // and the stage goes to the frame its words start on
       drag = i; lane.setPointerCapture(e.pointerId);   // prompt 1 too: dragged past others, it reorders them
       return;
     }
@@ -8542,7 +8543,14 @@ function bindKeys() {
     if (!click) return;                    // that was a scrub
     if (liveRewrite) { liveRewrite = false; paintLive(); }   // a click on the strip: back to adding keyframes
     if (f === 0) return selectKey(-1);
-    addKeyAt(f);
+  });
+  // A keyframe is added by DOUBLE click. Single was too easy to do by accident on a lane you also
+  // drag along and press keyframes on, and an accidental keyframe is not a nothing -- it splits
+  // the prompt travel and the render you get back is not the one you asked for.
+  lane.addEventListener('dblclick', e => {
+    if (e.target.closest('.key')) return;  // that is a keyframe, not a place to put one
+    const f = frameAt(e);
+    if (f > 0) addKeyAt(f);
   });
 }
 // A keyframe at a frame: from the lane under the pointer, or from the (+) standing at the playhead.
@@ -10842,8 +10850,11 @@ the whole frame is redrawn, buildings and smoke and crowd included.</pre>
     <h4>Prompt keyframes — prompt travel</h4>
     <p>The thin lane under the prompt box changes the prompt over time. The main prompt is keyframe 1, at the start.</p>
     <ul>
-      <li><b>Hover</b> the lane to scrub, <b>click</b> to add a keyframe there, <b>drag</b> one to move it,
-          click one to <b>edit</b> its prompt in the box (the badge says which keyframe you're editing).</li>
+      <li><b>Hover</b> the lane to see the frame there — it does not move the playhead — and
+          <b>double-click</b> to add a keyframe. <b>Drag</b> one to move it; <b>click</b> one to edit its prompt
+          in the box, and the stage goes to the frame its words start on (the badge says which you're editing).</li>
+      <li>Scrubbing the video puts an empty <b>(+)</b> in the lane at the playhead: click it and the keyframe
+          lands on exactly the frame you were looking at.</li>
       <li>From each keyframe the video <b>morphs into its prompt over Blend frames</b> — 0 is a hard cut, 12–30 a
           smooth change. The look's style words are added to every keyframe.</li>
       <li><b>delete</b> (next to the keyframe's blend, under the box) removes the selected keyframe.</li>
@@ -11871,14 +11882,32 @@ function carryPlayhead(wasClip) {
     if (n != null) clipFrame = capClip((t.frame_start + n) * nth);
     return;
   }
-  // clip -> run: the rendered frame nearest that moment. On twos and threes most clip frames have
-  // no frame of their own in the run, and the gaps are uneven once a Preview skips about, so this
-  // picks the closest rather than trusting the arithmetic to land on one.
-  const want = clipFrame / nth - t.frame_start;
+  frameIdx = nearestRunFrame();            // clip -> run: the rendered frame nearest that moment
+}
+// On twos and threes most clip frames have no frame of their own in the run, and the gaps are
+// uneven once a Preview has skipped about, so this picks the closest rather than trusting the
+// arithmetic to land on one.
+function nearestRunFrame() {
+  const t = runTiming;
+  if (!t || !frames.length || !state.clip || (t.video && t.video !== state.clip.path)) return frameIdx;
+  const nth = Math.max(1, t.nth || 1), want = clipFrame / nth - t.frame_start;
   let best = 0;
   for (let i = 1; i < frames.length; i++)
     if (Math.abs(frames[i] - want) < Math.abs(frames[best] - want)) best = i;
-  frameIdx = best;
+  return best;
+}
+// Put the transport on a source frame, whichever timeline the stage happens to be on. PICKING a
+// keyframe is something you meant -- unlike a pointer wandering across the lane, which is why that
+// stopped moving anything -- and the frame it sits on is the one worth looking at while you edit
+// the words that start there.
+function goToFrame(f) {
+  if (state.t2v) t2vFrame = Math.max(0, Math.min(Math.max(0, laneFrames() - 1), Math.round(f)));
+  else if (state.clip) {
+    clipFrame = capClip(Math.round(f));
+    if (!clipMode()) frameIdx = nearestRunFrame();   // a run on the stage: its own closest frame
+  } else return;
+  setupTransport();
+  paintFrame();
 }
 $('view').onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
