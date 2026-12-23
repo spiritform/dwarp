@@ -14,6 +14,13 @@ twice. The numbers are in the entries: 23× on a scrub at the far end of a long 
 decode saved on every render after the first, and 11.4 GB of a 12 GB card handed back before an
 enhance begins.*
 
+- **Playing a stack composites at the render's size, not the clip's.** The preview builds every
+  frame in the browser, and over a clip it used the clip's own box — so a 1080×1920 file was
+  composited at 1080×1920 thirty times a second and then scaled into a stage a third of that. At
+  your sizes that is **3.5× to 14× more pixels per frame** than the render itself uses, and the
+  matte path walks every one of them in JavaScript to build its alpha. Playback now uses the
+  render's box, which is what the engine composites at anyway. Stills are untouched and stay as
+  sharp as the file is; stopping playback repaints and puts the sharp one back.
 - **A layer only reads the frames the render will look at.** An overlay was read *whole* — all
   1446 frames of a clip to paint one of them — which on a stack was the whole cost of a Frame: 17
   seconds of decoding against 1.9 seconds of diffusion. It was read whole for a reason, mind: a

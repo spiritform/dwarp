@@ -6669,7 +6669,18 @@ function paintPlate(soft) {
   if (!plateLive()) return;
   const stack = plateStack();
   if (!stack.length) return;
-  const at = plateFrame(), dim = plateSize();
+  // The box to composite in. Text -> Video has no source to take it from and says outright what the
+  // render will be; over a clip it is the clip's own size, so a still preview is as sharp as the
+  // file is.
+  // WHILE IT PLAYS, though, that is 1080x1920 composited every frame and then scaled into a stage
+  // a third of the size -- four times the pixels for nothing, and the matte path walks every one
+  // of them in JavaScript to build its alpha. Playing drops to the render's box, which is what the
+  // engine composites at anyway, so what you watch is if anything closer to what you will get.
+  // Keyed on PLAYING rather than on `soft`, which a slider drag also sets: a drag would leave the
+  // preview soft until something else happened to repaint it, where stopping playback repaints by
+  // itself (stopLive) and puts the sharp one back.
+  const at = plateFrame();
+  const dim = plateSize() || (playing === 'live' && state.clip && !state.t2v ? renderSize() : null);
   // Asked for by a drag: if neither the stack nor the frame has moved since the last one, the
   // picture would come out identical. Anything that asks outright still draws -- the stage may have
   // been showing something else entirely.
