@@ -13,10 +13,12 @@ Written from the idea of WarpFusion (Alex Spirin / Sxela) — no code taken from
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field, asdict
@@ -251,6 +253,185 @@ from engine import vram                 # noqa: E402  (asks the driver, imports 
 
 
 # ------------------------------------------------------------------ frames
+# A CACHE OF DECODED FRAMES, kept between runs.
+#
+# Every render used to decode its clip again from scratch, write the frames into its own folder,
+# and then have sweep() bin them the moment it finished -- so the same seconds of ffmpeg were paid
+# on every press of the button, and a Frame render paid for the WHOLE clip to use one of them.
+# Layers made it worse: an overlay is read whole, so a 1400-frame video in the stack was decoded
+# in full however few frames the render wanted.
+#
+# The frames live here instead, named by their ABSOLUTE number in the source. Nothing in a run
+# owns them, so nothing sweeps them; a run gets hard links into this folder, which cost no bytes
+# and let the run's own copy be deleted exactly as before. The cache fills SPARSELY -- whatever a
+# render asked for is what gets kept -- so a Frame caches one frame and a full render caches the
+# lot, and either way the next render of that clip at that size pays nothing.
+#
+# The key is the file, when it was last written, the size it is being decoded to and how it is
+# fitted. Not the trim and not every-nth: those pick frames out of the same sequence.
+FRAMES_CACHE = Path(__file__).resolve().parent.parent / "inputs" / ".frames"
+CACHE_MAX_GB = 12.0                        # what the whole cache may take; oldest keys pruned first
+
+
+def cache_key(video: str, width: int, height: int, fit: str) -> str:
+    try:
+        stamp = os.path.getmtime(video)
+    except OSError:
+        stamp = 0.0
+    raw = f"{os.path.abspath(video)}|{stamp:.0f}|{width}x{height}|{fit}"
+    return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+_PRUNED = 0.0
+
+
+def cache_prune(keep: Path | None = None) -> None:
+    """Hold the cache under its ceiling, oldest key first. A key is a whole clip at one size, so
+    they go in one piece rather than leaving a sequence with holes in it."""
+    global _PRUNED
+    if time.time() - _PRUNED < 120:          # walking it costs a stat per frame: not every layer
+        return
+    _PRUNED = time.time()
+    try:
+        keys = [d for d in FRAMES_CACHE.iterdir() if d.is_dir()]
+    except OSError:
+        return
+    sized = []
+    for d in keys:
+        try:
+            sized.append((max((f.stat().st_mtime for f in d.glob("*.jpg")), default=0),
+                          sum(f.stat().st_size for f in d.glob("*.jpg")), d))
+        except OSError:
+            continue
+    total = sum(s for _, s, _ in sized)
+    for _, size, d in sorted(sized):
+        if total <= CACHE_MAX_GB * 2 ** 30:
+            return
+        if keep and d == keep:
+            continue
+        shutil.rmtree(d, ignore_errors=True)
+        total -= size
+
+
+def cache_fill(job: RenderJob, want: list[int], cdir: Path) -> bool:
+    """Decode the frames of `want` that are not in the cache yet, in as few passes as possible.
+
+    One ffmpeg pass per CONTIGUOUS run of missing frames, seeking to its first (`-ss` before `-i`,
+    a quarter-frame early so the seek cannot overshoot by one) and selecting the wanted ones out of
+    what follows. A full render is one pass; a Frame is one pass over one frame."""
+    missing = [f for f in want if not (cdir / f"{f:06d}.jpg").exists()]
+    if not missing:
+        return True
+    whole = True
+    fps = probe_fps(job.video)
+    runs_: list[list[int]] = []
+    for f in missing:
+        if runs_ and f - runs_[-1][-1] <= max(1, job.nth):
+            runs_[-1].append(f)
+        else:
+            runs_.append([f])
+    cdir.mkdir(parents=True, exist_ok=True)
+    for group in runs_:
+        first, last = group[0], group[-1]
+        # `n` restarts at 0 on the first frame the seek lands on, which is `first`, so the frame
+        # being looked at is n + first. Without a frame rate there is nothing to seek by, and the
+        # old whole-file scan is still correct -- only slower.
+        pick = "+".join(rf"eq(n\,{f - first})" for f in group) if len(group) < 64 else                rf"not(mod(n\,{max(1, job.nth)}))"
+        vf = f"select={pick}," + scale_vf(job.width, job.height, getattr(job, "fit", "stretch"))
+        cmd = ["ffmpeg", "-v", "error", "-y"]
+        if fps > 0:
+            cmd += ["-ss", f"{max(0.0, (first - 0.25) / fps):.6f}"]
+        else:
+            vf = rf"select=gte(n\,{first})*lte(n\,{last})*({pick})," + scale_vf(
+                job.width, job.height, getattr(job, "fit", "stretch"))
+        cmd += ["-i", job.video, "-vf", vf, "-vsync", "vfr", "-q:v", "2",
+                "-frames:v", str(len(group)), "-start_number", "0",
+                str(cdir / "_new_%06d.jpg")]
+        subprocess.run(cmd, check=False)
+        got = sorted(cdir.glob("_new_*.jpg"))
+        # What came back, in order, IS what was asked for -- but only if ALL of it came back. One
+        # frame short and every name after the gap would be wrong, and a wrong frame cached under
+        # a right-looking number is worse than no cache at all. Short means nothing is kept.
+        if len(got) == len(group):
+            for f, made in zip(group, got):
+                try:
+                    made.replace(cdir / f"{f:06d}.jpg")
+                except OSError:
+                    made.unlink(missing_ok=True)
+                    whole = False
+        else:
+            whole = False
+        for leftover in cdir.glob("_new_*.jpg"):
+            leftover.unlink(missing_ok=True)
+    return whole
+
+
+def link_into(src: Path, dest: Path) -> None:
+    """The cached frame, in the run's folder. A hard link, so the run can be swept without taking
+    the cache with it and the bytes are only ever on disk once; a copy where links are refused."""
+    if dest.exists():
+        return
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copy2(src, dest)
+
+
+_PROBED: dict[str, tuple[float, float, int]] = {}      # path -> (mtime, fps, frames)
+
+
+def _probe(video: str) -> tuple[float, int]:
+    """(frame rate, frame count), asked of ffprobe once per file. A clip is extracted a layer at a
+    time and a render has several, so this is asked a dozen times for one press of the button."""
+    try:
+        stamp = os.path.getmtime(video)
+    except OSError:
+        return 0.0, 0
+    hit = _PROBED.get(video)
+    if hit and hit[0] == stamp:
+        return hit[1], hit[2]
+    got = (stamp, _probe_fps(video), _probe_length(video))
+    _PROBED[video] = got
+    return got[1], got[2]
+
+
+def probe_fps(video: str) -> float:
+    return _probe(video)[0]
+
+
+def source_length(video: str) -> int:
+    return _probe(video)[1]
+
+
+def _probe_fps(video: str) -> float:
+    import runs as rr
+    rate = rr.probe_field(video, "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate") or "0/0"
+    num, _, den = rate.partition("/")
+    try:
+        return float(num) / float(den or 1)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return 0.0
+
+
+def _probe_length(video: str) -> int:
+    """How many frames the file holds, so a window can be clipped to it rather than asking ffmpeg
+    for frames that are not there."""
+    import runs as rr
+    for args in (("-select_streams", "v:0", "-show_entries", "stream=nb_frames"),
+                 ("-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets")):
+        got = rr.probe_field(video, *args)
+        try:
+            if int(got) > 0:
+                return int(got)
+        except (TypeError, ValueError):
+            continue
+    secs, fps = rr.probe_field(video, "-show_entries", "format=duration"), _probe_fps(video)
+    try:
+        return max(0, int(float(secs) * fps))
+    except (TypeError, ValueError):
+        return 0
+
+
 def extract_frames(job: RenderJob, dest: Path) -> list[Path]:
     """Source frames at render size, numbered from 0 in extracted-frame units. `job.video` may also be a
     folder of PNGs (Refine: a run's output frames), resized with Lanczos.
@@ -272,10 +453,27 @@ def extract_frames(job: RenderJob, dest: Path) -> list[Path]:
         if not pngs:
             raise RuntimeError(f"no frames in {job.video}")
         return sorted(dest.glob("*.jpg"))
+    # WHICH frames of the source this asks for, by absolute number. The window, on its every-nth.
     start = job.frame_start * nth
-    end = "" if job.frame_end < 0 else f"*lte(n\\,{job.frame_end * nth})"
-    vf = (f"select=gte(n\\,{start}){end}*not(mod(n\\,{nth})),"
-          + scale_vf(job.width, job.height, getattr(job, "fit", "stretch")))
+    total = source_length(job.video)
+    last = job.frame_end * nth if job.frame_end >= 0 else (total - 1 if total else -1)
+    fit = getattr(job, "fit", "stretch")
+    if last >= 0:
+        want = list(range(start, last + 1, nth))
+        cdir = FRAMES_CACHE / cache_key(job.video, job.width, job.height, fit)
+        try:
+            if cache_fill(job, want, cdir):
+                for k, f in enumerate(want):
+                    link_into(cdir / f"{f:06d}.jpg", dest / f"{k:06d}.jpg")
+                cache_prune(cdir)
+                return sorted(dest.glob("*.jpg"))
+        except OSError:
+            pass                              # a cache that will not play is not a reason to fail
+    # No end to the window and no length to give it one (an odd container, a probe that failed):
+    # the old whole-file scan, which is always correct and only ever slower.
+    end = "" if job.frame_end < 0 else rf"*lte(n\,{job.frame_end * nth})"
+    vf = (rf"select=gte(n\,{start}){end}*not(mod(n\,{nth}))," 
+          + scale_vf(job.width, job.height, fit))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", job.video, "-vf", vf, "-vsync", "vfr",
                     "-q:v", "2", "-start_number", "0", str(dest / "%06d.jpg")], check=True)
     frames = sorted(dest.glob("*.jpg"))

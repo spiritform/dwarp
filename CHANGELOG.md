@@ -4,6 +4,16 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-22
 
+- **Decoded frames are kept between renders.** Every render used to decode its clip from scratch,
+  write the frames into its own folder, and have the sweep bin them the moment it finished — so the
+  same seconds of ffmpeg were paid on every press of the button, a **Frame** render paid for the
+  whole clip to use one frame of it, and a video sitting in the **layer stack** was read whole
+  however few frames were wanted. They live in `inputs/.frames` now, named by their absolute number
+  in the source, and a run gets hard links into that folder: no extra bytes, and the run's copy is
+  still swept exactly as before. It fills with whatever was actually asked for, so a Frame caches
+  one frame and a full render caches the lot — either way the next render of that clip at that size
+  pays nothing. Keyed by the file, when it was last written, the render size and the fit; capped at
+  12 GB and pruned oldest-first.
 - **Scrubbing a long clip stops being slow at the far end.** Both routes that pull a single frame
   out of a video asked ffmpeg for `select=eq(n,N)` with no seek at all — which decodes the clip
   from frame 0 and discards everything in front of the frame it wants, once for every position the
