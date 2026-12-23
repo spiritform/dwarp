@@ -206,6 +206,14 @@
                  color: #d4d2da; font-size: 11px; line-height: 9px; text-align: center; }
   .keys .ghost::before { content: "+"; }
   .keys:hover .ghost.show { display: block; }
+  /* The playhead's own (+). The one above follows the POINTER and only while it is over the lane,
+     which is no help when the thing you are lining a prompt up with is the frame on the stage. This
+     one stands where the transport is, is clickable rather than decoration, and gets out of the way
+     the moment the pointer arrives -- two of these at once would be a question about which is which. */
+  .keys .head { pointer-events: auto; cursor: pointer; border-color: var(--accent); color: var(--accent); }
+  .keys .head.show { display: block; }
+  .keys:hover .head { display: none; }
+  .keys .head:hover { background: var(--accent); border-color: var(--accent); color: #17161c; }
   /* scrub peek: the source frame under the pointer, floating over the filmstrip */
   .keys .peek { position: absolute; bottom: 20px; width: 112px; margin-left: -56px; display: none; pointer-events: none;
                 border-radius: var(--radius-sm); overflow: hidden; background: #000; z-index: 3;
@@ -1486,7 +1494,7 @@
     <textarea id="prompt" placeholder="a marble sculpture in an abandoned apartment"></textarea>
     <div class="hint" id="promptWeak" style="margin:6px 0 2px"></div>
     <div class="keywrap">
-    <div class="keys" id="keys" hidden><div class="marks" id="keyMarks"></div><i class="ghost" id="keyGhost"></i><div class="peek" id="keyPeek"><img alt=""><span></span></div></div>
+    <div class="keys" id="keys" hidden><div class="marks" id="keyMarks"></div><i class="ghost" id="keyGhost"></i><i class="ghost head" id="keyHead"></i><div class="peek" id="keyPeek"><img alt=""><span></span></div></div>
     <div class="keybar" id="keyBar" hidden>
       <b id="keyWhich"></b>
       <div class="slider">
@@ -8321,6 +8329,7 @@ function paintKeys() {
   $('keyWhich').innerHTML = `prompt ${state.keySel + 2} <span class="at">${(k.f / fps).toFixed(1)}s</span>`;
   $('keyWhich').title = `keyframe ${state.keySel + 2} of ${all}, at frame ${k.f} · ${(k.f / fps).toFixed(2)}s`;
   $('blend').value = state.blend; $('blendV').textContent = `${state.blend} f · ${(state.blend / fps).toFixed(1)}s`;
+  paintKeyHead();
   pushPrompts();
 }
 // Live prompts: while a Preview / Render of this clip runs, prompt, keyframe and blend edits go to it
@@ -8530,13 +8539,38 @@ function bindKeys() {
     if (!click) return;                    // that was a scrub
     if (liveRewrite) { liveRewrite = false; paintLive(); }   // a click on the strip: back to adding keyframes
     if (f === 0) return selectKey(-1);
-    // a new keyframe starts from the prompt in effect there, ready to edit
-    const before = [-1, ...state.keys.keys()].map(keyAt).filter(k => k.f <= f).pop();
-    state.keys.push({ f, prompt: before.prompt });
-    state.keySel = state.keys.length - 1; sortKeys();
-    selectKey(state.keySel); $('prompt').focus();
+    addKeyAt(f);
   });
 }
+// A keyframe at a frame: from the lane under the pointer, or from the (+) standing at the playhead.
+// It starts from the prompt in effect THERE, which is the one you were just looking at the result of.
+function addKeyAt(f) {
+  const before = [-1, ...state.keys.keys()].map(keyAt).filter(k => k.f <= f).pop();
+  state.keys.push({ f, prompt: before.prompt });
+  state.keySel = state.keys.length - 1; sortKeys();
+  selectKey(state.keySel); $('prompt').focus();
+}
+// Where the transport is, in the lane's own frames. The lane counts source frames, which is what a
+// run's playhead already maps back to; Text -> Video has no clip under it and counts its own.
+function laneHead() {
+  if (!(state.clip || state.t2v) || isH3()) return null;
+  const n = laneFrames() - 1;
+  if (n < 1) return null;
+  const f = state.t2v ? t2vFrame : playheadFrame();
+  return f == null ? null : Math.max(0, Math.min(n, Math.round(f)));
+}
+// Drawn on every repaint of the stage, which is what a scrub is: a class and a percentage, no work.
+// Hidden at the very start (prompt 1 lives there) and on top of a keyframe that already exists.
+function paintKeyHead() {
+  const el = $('keyHead'); if (!el) return;
+  const f = laneHead(), n = Math.max(1, laneFrames() - 1);
+  const near = Math.max(1, Math.round(n * 0.005));
+  const show = f != null && f > 0 && !$('keys').hidden
+               && !state.keys.some(k => Math.abs(k.f - f) <= near);
+  el.classList.toggle('show', !!show);
+  if (show) el.style.left = f / n * 100 + '%';
+}
+$('keyHead').onclick = () => { const f = laneHead(); if (f) addKeyAt(f); };
 $('blend').oninput = e => { state.blend = +e.target.value; paintKeys(); save(); };
 
 async function setClipPath(path, name) {
@@ -11919,6 +11953,7 @@ function paintFrame() {
   // setControlTabs) BEFORE it gets here -- so without this the square keeps whatever it had, which
   // on the first render of a session is nothing at all.
   if (view === 'draw') paintDrawPanes();
+  paintKeyHead();                          // the lane's (+) stands where the transport does
 }
 $('scrubRange').oninput = e => {
   if (shapeMode()) { stopPlay(); shapeFrame = +e.target.value; paintFrame(); return; }

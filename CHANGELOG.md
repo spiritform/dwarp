@@ -2,6 +2,16 @@
 
 What changed in DWARP, newest first. Small styling tweaks are left out; the commit history has everything.
 
+## 2026-12-22
+
+- **The playhead gets a keyframe of its own.** Scrub the video and an empty **(+)** now stands in the
+  prompt lane exactly where the transport is — click it and a keyframe lands on that frame, starting
+  from the prompt in effect there, which is the one whose result you were just looking at. The lane
+  already drew a (+) under the pointer, but that one follows the *pointer* and only while it is over
+  the lane, which is no help when the thing you are lining a prompt up with is the frame on the
+  stage. It steps aside when your pointer arrives, stays out of frame 0 where prompt 1 lives, and
+  hides on top of a keyframe that already exists.
+
 ## 2026-12-20
 
 - **A solid under your footage no longer renders nothing.** Put a generated layer — a solid, some
