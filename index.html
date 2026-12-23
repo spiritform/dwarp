@@ -210,9 +210,11 @@
      which is no help when the thing you are lining a prompt up with is the frame on the stage. This
      one stands where the transport is, is clickable rather than decoration, and gets out of the way
      the moment the pointer arrives -- two of these at once would be a question about which is which. */
+  /* Clickable, so it must NOT be hidden on hover -- which it was, by a rule meant to stop two
+     plus-marks showing at once. The pointer arriving to press it made it disappear, and the click
+     landed on the lane underneath. The other one stands down instead (see the pointermove). */
   .keys .head { pointer-events: auto; cursor: pointer; border-color: var(--accent); color: var(--accent); }
   .keys .head.show { display: block; }
-  .keys:hover .head { display: none; }
   .keys .head:hover { background: var(--accent); border-color: var(--accent); color: #17161c; }
   /* scrub peek: the source frame under the pointer, floating over the filmstrip */
   .keys .peek { position: absolute; bottom: 20px; width: 112px; margin-left: -56px; display: none; pointer-events: none;
@@ -8550,7 +8552,10 @@ function bindKeys() {
     const scrubbing = press && Math.abs(e.clientX - press.x) > 4;
     if (ghost) {                           // the (+) under the pointer; hidden over a keyframe or while scrubbing
       ghost.style.left = pos(e) * 100 + '%';
-      ghost.classList.toggle('show', drag === null && !scrubbing && !e.target.closest('.key'));
+      // ...and not over the playhead's own (+), which is a button: two of them under one pointer
+      // is a question about which is about to be pressed.
+      ghost.classList.toggle('show', drag === null && !scrubbing
+                                     && !e.target.closest('.key') && !e.target.closest('.head'));
     }
     lane.classList.toggle('peeking', drag === null);
     if (drag === null) peek(e);
@@ -8607,9 +8612,16 @@ function laneHead() {
 function paintKeyHead() {
   const el = $('keyHead'); if (!el) return;
   const f = laneHead(), n = Math.max(1, laneFrames() - 1);
-  const near = Math.max(1, Math.round(n * 0.005));
+  // Out of the way of a keyframe -- measured in PIXELS, not frames. The mark is 12 px across, and
+  // on a long clip that is sixty frames either side: a frame-based gap of "near enough" was a
+  // tenth of its own width, so it sat squarely on top of a keyframe and ate the click meant for
+  // it. What matters is whether the two overlap on screen, which is a question about the lane's
+  // width and not about how many frames are in it.
+  const w = $('keys').clientWidth || 1;
+  const px = x => x / n * w;
   const show = f != null && f > 0 && !$('keys').hidden
-               && !state.keys.some(k => Math.abs(k.f - f) <= near);
+               && !state.keys.some(k => Math.abs(px(k.f) - px(f)) < 14)
+               && px(f) > 14;                // prompt 1 lives at the start: do not cover it either
   el.classList.toggle('show', !!show);
   if (show) el.style.left = f / n * 100 + '%';
 }

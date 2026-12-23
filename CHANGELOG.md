@@ -4,6 +4,12 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-23
 
+- **The playhead's (+) stops stealing clicks from keyframes.** It kept clear of a keyframe by a
+  gap measured in *frames* — on a long clip about a pixel and a half, against a mark 12 px wide —
+  so it sat on top of one and ate the click meant for it. The gap is in pixels now, which is the
+  only unit the question makes sense in. It was also unclickable: the rule meant to stop two
+  plus-marks showing at once hid it on hover, so the pointer arriving to press it made it vanish.
+  The other one stands down instead.
 - **Adding a layer stopped quietly replacing one.** The file picker is shared between "add a layer"
   and "put new media in this one", and which it was doing lived in a variable set when you click a
   tile — cleared only when a file came back. Cancel the dialog and nothing cleared it, so the next
