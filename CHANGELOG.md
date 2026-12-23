@@ -4,6 +4,16 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-22
 
+*On speed. Three of the changes below and one from Sunday are the same story: DWARP was paying
+twice for work it had already done. A frame decoded for one render was thrown away and decoded
+again for the next. A scrub asked ffmpeg to read a clip from its first frame to hand back its
+thousandth — and again for every position the pointer passed through. An upscaler loaded a second
+model onto a card the renderer had never let go of. None of it was a slow algorithm; it was work
+repeated, and in each case the fix was to keep what had already been paid for, or not to ask for it
+twice. The numbers are in the entries: 23× on a scrub at the far end of a long clip, a whole clip's
+decode saved on every render after the first, and 11.4 GB of a 12 GB card handed back before an
+enhance begins.*
+
 - **Decoded frames are kept between renders.** Every render used to decode its clip from scratch,
   write the frames into its own folder, and have the sweep bin them the moment it finished — so the
   same seconds of ffmpeg were paid on every press of the button, a **Frame** render paid for the
