@@ -4,6 +4,11 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-22
 
+- **The prompt lane stops moving the playhead.** Hovering it used to scrub the stage, which was a
+  fair trade when the lane was the only place to go looking for a frame. With the playhead now
+  drawing its own mark in the lane the two drove each other — the pointer crossing the lane dragged
+  the video with it, and the mark that means *where you are* chased the mouse. The frame peek still
+  shows what is at the point you are over; it just costs the stage nothing.
 - **The playhead gets a keyframe of its own.** Scrub the video and an empty **(+)** now stands in the
   prompt lane exactly where the transport is — click it and a keyframe lands on that frame, starting
   from the prompt in effect there, which is the one whose result you were just looking at. The lane

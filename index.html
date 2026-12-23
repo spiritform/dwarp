@@ -8314,7 +8314,7 @@ function paintKeys() {
     const k = keyAt(i);
     // a keyframe past the end (the clip / duration got shorter) sits at the end, dimmed, until there's room again
     return `<b class="key ${i === state.keySel ? 'on' : ''}${k.f > n ? ' out' : ''}" data-i="${i}" style="left:${Math.min(k.f, n) / n * 100}%"></b>`;
-  }).join('') + (state.keys.length ? '' : '<span class="hint">hover to scrub · click to add</span>');
+  }).join('') + (state.keys.length ? '' : '<span class="hint">hover to look · click to add</span>');
   lane.querySelectorAll('.key').forEach(el => {
     const k = keyAt(+el.dataset.i);
     el.title = `${(k.f / fps).toFixed(1)}s${k.f > n ? ' — past the end, not used until the timeline is longer' : ''} · ${k.prompt || '(empty prompt)'}`;
@@ -8464,8 +8464,8 @@ function sortKeys() {                      // keep keyframes in time order, sele
   state.keySel = sel ? state.keys.indexOf(sel) : -1;
 }
 function bindKeys() {
-  // Hover / drag on empty lane = scrub (frame peek follows the pointer); a clean click adds a keyframe
-  // there; dragging an existing keyframe moves it.
+  // Hover / drag on the empty lane shows the frame there (the peek follows the pointer) and leaves
+  // the playhead where it is; a clean click adds a keyframe there; dragging an existing one moves it.
   const lane = $('keys'); let drag = null, press = null, peekTimer = null, peekFrame = -1;
   $('keyDel').onclick = () => {
     if (state.keySel < 0) {                 // prompt 1: the next keyframe's prompt takes over from the start
@@ -8483,9 +8483,12 @@ function bindKeys() {
     el.style.left = Math.min(100 - 5, Math.max(5, pos(e) * 100)) + '%';     // keep it inside the card
     el.querySelector('span').textContent = `${(f / laneFps()).toFixed(1)}s`;
     if (state.t2v) { el.querySelector('img').removeAttribute('src'); return; }   // no clip frames to show
-    if (clipMode() && clipFrame !== capClip(f)) {   // clip view: the stage follows the lane scrub
-      clipFrame = capClip(f); $('scrubRange').value = clipFrame; paintFrame();
-    }
+    // The lane does NOT move the playhead. It used to -- hovering it scrubbed the stage -- and that
+    // was a fair trade when the lane was the only place a frame could be looked for. Now the
+    // playhead has its own (+) in the lane, so the two would drive each other: the pointer passing
+    // over the lane would drag the video with it, and the mark that is meant to say WHERE YOU ARE
+    // would follow the mouse. The peek above is the answer to "what is at this point" and it costs
+    // the stage nothing.
     if (f === peekFrame) return;
     peekFrame = f; clearTimeout(peekTimer);                                  // fetch at most every ~80 ms
     peekTimer = setTimeout(() => {
