@@ -14,6 +14,12 @@ twice. The numbers are in the entries: 23× on a scrub at the far end of a long 
 decode saved on every render after the first, and 11.4 GB of a 12 GB card handed back before an
 enhance begins.*
 
+- **A layer only reads the frames the render will look at.** An overlay was read *whole* — all
+  1446 frames of a clip to paint one of them — which on a stack was the whole cost of a Frame: 17
+  seconds of decoding against 1.9 seconds of diffusion. It was read whole for a reason, mind: a
+  layer shorter than the clip **loops**, and you cannot loop frames you never read. So now the
+  length is checked, and a layer long enough to cover the window without coming round again is
+  asked for exactly `[start, start + frames)`. Short ones still read whole and still loop.
 - **Decoded frames are kept between renders.** Every render used to decode its clip from scratch,
   write the frames into its own folder, and have the sweep bin them the moment it finished — so the
   same seconds of ffmpeg were paid on every press of the button, a **Frame** render paid for the

@@ -147,6 +147,16 @@ def label(L) -> str:
     return Path(L["path"]).name
 
 
+def warp_source_length(path: str) -> int:
+    """How many frames a file holds, asked of the engine (which memoises it per file). Imported at
+    call time: engine.warp imports THIS module, so a top-level import would be a circle."""
+    try:
+        from engine.warp import source_length
+        return int(source_length(path) or 0)
+    except Exception:                          # noqa: BLE001 -- not knowing just means "read it whole"
+        return 0
+
+
 def generated(L) -> bool:
     """Is this row drawn rather than read? One question, asked in a dozen places."""
     return bool(L.get("noise") or L.get("pulse"))
@@ -632,12 +642,25 @@ class FrameStack:
             one.video = L["path"]
             # Fill the frame and keep the shape, as the flatten does. The clip itself is left alone:
             # the render size comes from it, so there is nothing to crop.
+            off = 0 if self.over or k == base_k else max(0, job.frame_start)
             if k != base_k:
                 one.fit = "fill"
                 one.frame_start, one.frame_end = 0, -1   # read whole; the trim is the clip's, not its
+                # ...unless the window is known and this layer is long enough to cover it without
+                # coming round again. An overlay is read whole BECAUSE a layer shorter than the clip
+                # loops -- `(off + i) % len(got)` -- and you cannot loop frames you did not read.
+                # A long one never wraps, so all that was ever read of it is [off, off + n), and
+                # reading the rest is a 1446-frame decode to use one frame of it. Which is most of
+                # what a Frame render on a stack was spending its time on.
+                want = (job.frame_end - job.frame_start + 1) if job.frame_end >= 0 else 0
+                if want > 0 and not self.over:
+                    have = warp_source_length(L["path"]) // max(1, job.nth)
+                    if have and off + want <= have:
+                        one.frame_start, one.frame_end = off, off + want - 1
+                        off = 0                  # it holds exactly the window now, from its own 0
             elif still_base:
                 one.frame_start, one.frame_end = 0, -1   # the one frame there is
-            self.off[k] = 0 if self.over or k == base_k else max(0, job.frame_start)
+            self.off[k] = off
             self.frames[k] = extract(one, Path(out) / "layers" / f"{k}")
             log(f"  {Path(L['path']).name} \u00b7 {len(self.frames[k])} frames"
                 + (" \u00b7 matte" if L["matte"] else f" \u00b7 {L['mode']} {L['opacity'] * 100:.0f}%"))
