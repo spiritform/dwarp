@@ -4,6 +4,14 @@ What changed in DWARP, newest first. Small styling tweaks are left out; the comm
 
 ## 2026-12-22
 
+- **Scrubbing a long clip stops being slow at the far end.** Both routes that pull a single frame
+  out of a video asked ffmpeg for `select=eq(n,N)` with no seek at all — which decodes the clip
+  from frame 0 and discards everything in front of the frame it wants, once for every position the
+  pointer passes through. The cost *was* the position, so a transport felt fine on the left and
+  stuck on the right. They seek now (`-ss` before `-i`), which lands on the keyframe before that
+  time and decodes a handful of frames wherever you are. On a 1446-frame 1080×1920 clip: frame 100
+  0.74s → 0.26s, frame 700 3.79s → 0.20s, frame 1300 4.35s → 0.19s, for a byte-identical JPEG.
+  The file's rate is read once and kept, since that is what turns a frame number into a time.
 - **The prompt lane stops moving the playhead.** Hovering it used to scrub the stage, which was a
   fair trade when the lane was the only place to go looking for a frame. With the playhead now
   drawing its own mark in the lane the two drove each other — the pointer crossing the lane dragged

@@ -678,13 +678,56 @@ def build_app() -> FastAPI:
             raise HTTPException(404, detail="No video at that path")
         return FileResponse(path)
 
+    # A frame out of a clip, found by SEEKING to it rather than decoding everything in front of it.
+    #
+    # `select=eq(n,N)` reads the file from frame 0 and throws away all but one, so a scrub at the
+    # right-hand end of a long clip decoded the whole thing -- and did it again for every position
+    # the pointer passed through. On a 1446-frame 1080x1920 file that is most of a second per
+    # frame, which is exactly the "not scrubbing well" of a transport that feels stuck.
+    #
+    # `-ss` BEFORE `-i` is an input seek: ffmpeg jumps to the keyframe before that time and decodes
+    # forward from there, which is a handful of frames whatever the position. It needs a TIME, so
+    # the file's frame rate has to be known -- read once per file and kept, since a clip's rate
+    # does not change while it sits on disk. Without a rate (an odd container, a probe that failed)
+    # it falls back to the old exact-but-slow select, which is still correct.
+    _FPS: dict[str, tuple[float, float]] = {}        # path -> (fps, mtime it was read at)
+
+    def clip_fps(path: str) -> float:
+        try:
+            stamp = os.path.getmtime(path)
+        except OSError:
+            return 0.0
+        hit = _FPS.get(path)
+        if hit and hit[1] == stamp:
+            return hit[0]
+        rate = runs.probe_field(path, "-select_streams", "v:0",
+                                "-show_entries", "stream=r_frame_rate") or "0/0"
+        num, _, den = rate.partition("/")
+        try:
+            fps = float(num) / float(den or 1)
+        except (TypeError, ValueError, ZeroDivisionError):   # a rate we cannot read is not an error
+            fps = 0.0
+        _FPS[path] = (fps, stamp)
+        return fps
+
+    def one_frame(path: str, frame: int, vf: str, quality: int):
+        frame = max(0, frame)
+        fps = clip_fps(path)
+        if fps > 0:
+            # A hair before the frame, so rounding never lands on the one after it; -ss takes the
+            # first frame at or after the time it is given.
+            at = max(0.0, (frame - 0.25) / fps)
+            cmd = ["ffmpeg", "-v", "error", "-ss", f"{at:.6f}", "-i", path, "-vf", vf]
+        else:
+            cmd = ["ffmpeg", "-v", "error", "-i", path, "-vf", f"select=eq(n\\,{frame})," + vf]
+        return subprocess.run([*cmd, "-frames:v", "1", "-f", "image2pipe",
+                               "-vcodec", "mjpeg", "-q:v", str(quality), "-"], capture_output=True)
+
     @app.get("/api/video/thumbnail")
     def video_thumbnail(path: str = "", frame: int = 0):
         if not path or not os.path.isfile(path):
             raise HTTPException(404, detail="No video at that path")
-        vf = f"select=eq(n\\,{max(0, frame)}),scale=480:480:force_original_aspect_ratio=decrease"
-        out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", vf, "-frames:v", "1",
-                              "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"], capture_output=True)
+        out = one_frame(path, frame, "scale=480:480:force_original_aspect_ratio=decrease", 4)
         if out.returncode != 0 or not out.stdout:
             raise HTTPException(422, detail="Could not read that frame")
         return StreamingResponse(iter([out.stdout]), media_type="image/jpeg",
@@ -707,9 +750,7 @@ def build_app() -> FastAPI:
             if not path or not os.path.isfile(path):
                 raise HTTPException(404, detail="No video at that path")
             from engine.warp import scale_vf
-            vf = f"select=eq(n\\,{max(0, frame)})," + scale_vf(max(8, width), max(8, height), fit)
-            out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", vf, "-frames:v", "1",
-                                  "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "2", "-"], capture_output=True)
+            out = one_frame(path, frame, scale_vf(max(8, width), max(8, height), fit), 2)
             if out.returncode != 0 or not out.stdout:
                 raise HTTPException(422, detail="Could not read that frame")
             data = out.stdout
